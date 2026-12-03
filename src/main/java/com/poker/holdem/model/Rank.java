@@ -31,4 +31,13 @@ public enum Rank {
     public String label() {
         return label;
     }
+
+    public static Rank fromLabel(char label) {
+        for (Rank rank : values()) {
+            if (rank.label.charAt(0) == label) {
+                return rank;
+            }
+        }
+        throw new IllegalArgumentException("Unknown rank label: " + label);
+    }
 }
