@@ -1,0 +1,25 @@
+name: CI
+
+# Runs on every push. Pull requests opened by auto-pr.yml use GITHUB_TOKEN, which does not
+# trigger pull_request workflows, so the push run's result is what the PR's required check uses.
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Compile and run tests
+        run: ./mvnw --batch-mode verify
