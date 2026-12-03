@@ -16,7 +16,8 @@ RUN ./mvnw --batch-mode --quiet package -DskipTests \
 # ---- Runtime stage: JRE only, non-root --------------------------------------
 FROM eclipse-temurin:21-jre
 RUN groupadd --system --gid 10001 holdem \
-    && useradd --system --uid 10001 --gid holdem --no-create-home holdem
+    && useradd --system --uid 10001 --gid holdem --no-create-home holdem \
+    && mkdir -p /var/log/holdem && chown holdem:holdem /var/log/holdem
 WORKDIR /app
 COPY --from=build /workspace/app.jar app.jar
 USER holdem

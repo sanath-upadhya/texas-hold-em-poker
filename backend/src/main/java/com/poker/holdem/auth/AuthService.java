@@ -4,6 +4,7 @@ import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.LoginRequest;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.config.AuthProperties;
+import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.entity.UserEntity;
@@ -11,6 +12,8 @@ import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     /** BCrypt ignores everything after 72 bytes, so longer passwords are refused. */
     static final int MAX_PASSWORD_BYTES = 72;
@@ -71,12 +76,15 @@ public class AuthService {
             // Flush now so a concurrent signup that won the race surfaces here as a 409.
             users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
+            log.info("Sign-up lost a race for username={} email={}", username, LogValues.maskEmail(email));
             throw new ConflictException("username", "Username or email is already taken");
         }
         if (bonus > 0) {
             transactions.save(new ChipTransactionEntity(
                     user, ChipTransactionType.BONUS, bonus, user.getChipBalance(), null));
         }
+        log.info("Account created: user={} id={} email={} bonusChips={}",
+                user.getUsername(), user.getId(), LogValues.maskEmail(user.getEmail()), bonus);
         return authResponse(user);
     }
 
@@ -85,6 +93,7 @@ public class AuthService {
     public AuthResponse login(LoginRequest request) {
         String login = request.login().trim();
         if (passwordBytes(request.password()) > MAX_PASSWORD_BYTES) {
+            log.info("Login failed: login={} reason=password-too-long", LogValues.loginName(login));
             throw new InvalidCredentialsException();
         }
         // Usernames can't contain '@', so this tells the two apart.
@@ -94,11 +103,14 @@ public class AuthService {
 
         if (user.isEmpty()) {
             passwordEncoder.matches(request.password(), dummyHash);
+            log.info("Login failed: login={} reason=unknown-user", LogValues.loginName(login));
             throw new InvalidCredentialsException();
         }
         if (!passwordEncoder.matches(request.password(), user.get().getPasswordHash())) {
+            log.info("Login failed: user={} reason=wrong-password", user.get().getUsername());
             throw new InvalidCredentialsException();
         }
+        log.info("Login: user={}", user.get().getUsername());
         return authResponse(user.get());
     }
 

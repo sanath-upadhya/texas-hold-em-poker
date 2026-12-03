@@ -3,3 +3,6 @@ target/
 *.iml
 .vscode/
 .DS_Store
+
+# Log files copied out of the backend container (docker compose cp backend:/var/log/holdem ./logs)
+/logs/
