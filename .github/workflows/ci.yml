@@ -39,6 +39,7 @@ jobs:
               - 'backend/**'
               - 'frontend/**'
               - 'infra/**'
+              - 'scripts/check-logs.sh'
               - 'docker-compose.yml'
 
   backend:
@@ -135,6 +136,13 @@ jobs:
             -d '{"login":"ci_user","password":"ci-password-123"}' \
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/users/me | jq .
+
+      # Every container's logs reach Loki (via Alloy), including ci_user's sign-up and login above,
+      # and Grafana's provisioned Loki data source and dashboard work.
+      - name: Logs reach Loki and Grafana
+        run: |
+          GRAFANA_PASSWORD=$(docker compose exec -T grafana cat /run/secrets/grafana/admin-password) \
+            ./scripts/check-logs.sh ci_user
 
       - name: Show logs on failure
         if: failure()

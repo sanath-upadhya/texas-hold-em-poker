@@ -18,12 +18,14 @@ Requirements: Docker. To run the backend outside Docker as well: JDK 21+.
 ### Everything in containers
 
 ```bash
-docker compose up --build -d     # OpenBao, Postgres, backend, frontend, Mailpit; app on http://localhost:3000
+docker compose up --build -d     # OpenBao, Postgres, backend, frontend, Mailpit, Loki/Alloy/Grafana; app on http://localhost:3000
 docker compose down              # stop (data is kept)
 docker compose down -v           # stop and delete all data, including secrets
 ```
 
 Verification emails are not delivered anywhere locally: [Mailpit](https://mailpit.axllent.org) catches them. Read them (and the registration codes) at **http://localhost:8025**.
+
+All logs are searchable in Grafana at **http://localhost:3001** (see [Logs](#logs)).
 
 ### Backend from your IDE or terminal
 
@@ -66,7 +68,24 @@ The `[3f9c2a1b]` part is the request id. Every line written while handling one r
 | Errors | `c.p.h.web.ApiExceptionHandler` | stack trace of any unexpected 500, failed verification emails |
 | Games | `holdem.game` | table opened/closed, player seated/left, hand started/finished (ready for the game engine) |
 
-Where to read them with `docker compose up`:
+### Grafana and Loki (all logs in one place)
+
+Every container's output (backend, frontend/nginx, Postgres, OpenBao, Mailpit, and the logging tools themselves) is shipped to [Grafana Loki](https://grafana.com/oss/loki/) by [Grafana Alloy](https://grafana.com/oss/alloy/), and searched in [Grafana](https://grafana.com/oss/grafana/). All three are open source (Loki and Grafana AGPL-3.0, Alloy Apache-2.0), free, and run as part of `docker compose up`. The app itself doesn't change: Alloy reads container output through the Docker socket (mounted read-only).
+
+- Open **http://localhost:3001** and log in as `admin`. The password is generated on first start and kept in OpenBao (`secret/grafana`):
+  `docker compose exec grafana cat /run/secrets/grafana/admin-password`
+- The home page is the **Hold'em logs** dashboard: log volume per service, backend warnings and errors, sign-ups and logins, and all logs with a service filter and text search.
+- For your own queries use **Explore** (LogQL). Labels: `service` (Compose service), `container`, `stream`, and `level` on backend lines. The backend's request id is searchable as `request_id`:
+  ```text
+  {service="backend", level="ERROR"}
+  {service="backend"} |= "Login failed"
+  {service="backend"} | request_id="3f9c2a1b"
+  {service="frontend"} |= "POST /api/auth/login"
+  ```
+- Loki keeps 14 days of logs on the `loki-data` volume, so they survive `docker compose down`. `docker compose down -v` deletes them.
+- `./scripts/check-logs.sh [username]` checks that every service's logs are in Loki (and, with a username, that user's sign-up and login). CI runs it after registering a user. Set `GRAFANA_PASSWORD` to also check Grafana's data source and dashboard.
+
+### Reading logs without Grafana
 
 ```bash
 docker compose logs -f backend                                  # live output (also: Docker Desktop > Containers > backend > Logs)

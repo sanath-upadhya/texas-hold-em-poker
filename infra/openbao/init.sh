@@ -9,15 +9,18 @@
 #   /bootstrap            unseal key + root token          (only this container mounts it)
 #   /backend-credentials  AppRole role-id + secret-id      (mounted read-only into backend)
 #   /db-secrets           Postgres password file           (mounted read-only into db)
+#   /grafana-secrets      Grafana admin password file      (mounted read-only into grafana)
 set -eu
 
 export BAO_ADDR="${BAO_ADDR:-http://openbao:8200}"
 BOOTSTRAP=/bootstrap
 CREDS=/backend-credentials
 DB_SECRETS=/db-secrets
+GRAFANA_SECRETS=/grafana-secrets
 ROLE=holdem-backend
 BACKEND_UID=10001   # user in backend/Dockerfile
 POSTGRES_UID=999    # user in the postgres image
+GRAFANA_UID=472     # user in the grafana image
 
 umask 077
 
@@ -70,6 +73,15 @@ fi
 bao kv get -field=spring.datasource.password secret/holdem > "$DB_SECRETS/postgres-password"
 chown "$POSTGRES_UID" "$DB_SECRETS/postgres-password"
 chmod 400 "$DB_SECRETS/postgres-password"
+
+# Grafana admin login (user "admin"). Kept apart from secret/holdem, which the backend can read.
+if ! bao kv get secret/grafana >/dev/null 2>&1; then
+  echo "Generating the Grafana admin password ..."
+  bao kv put secret/grafana admin-password="$(random_secret | tr -d '/+=' | cut -c1-24)" >/dev/null
+fi
+bao kv get -field=admin-password secret/grafana > "$GRAFANA_SECRETS/admin-password"
+chown "$GRAFANA_UID" "$GRAFANA_SECRETS/admin-password"
+chmod 400 "$GRAFANA_SECRETS/admin-password"
 
 # Backend login: AppRole bound to a read-only policy.
 bao policy write "$ROLE" /policies/holdem-backend.hcl >/dev/null
