@@ -47,6 +47,10 @@ app:
     # Comma-separated origins the browser UI may call the API from.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
 
+server:
+  # Trust X-Forwarded-* headers from the frontend's nginx (scheme, host, port as the browser sees them).
+  forward-headers-strategy: framework
+
 management:
   endpoints:
     web:
