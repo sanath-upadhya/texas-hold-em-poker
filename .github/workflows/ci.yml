@@ -31,3 +31,31 @@ jobs:
 
       - name: Compile and run tests
         run: ./mvnw --batch-mode verify
+
+  # Builds the backend image and starts the full stack (OpenBao -> Postgres -> backend) exactly
+  # as `docker compose up` does locally, then calls the API.
+  docker-stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start the stack
+        run: docker compose up --build -d --wait --wait-timeout 300
+
+      - name: Smoke test
+        run: |
+          curl -fsS http://localhost:8080/actuator/health
+          curl -fsS -H 'Content-Type: application/json' \
+            -d '{"username":"ci_user","email":"ci@example.com","password":"ci-password-123"}' \
+            http://localhost:8080/api/auth/register
+          curl -fsS -H 'Content-Type: application/json' \
+            -d '{"login":"ci_user","password":"ci-password-123"}' \
+            http://localhost:8080/api/auth/login
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
