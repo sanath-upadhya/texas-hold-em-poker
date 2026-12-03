@@ -2,6 +2,10 @@ name: CI
 
 # Runs on every push. Pull requests opened by auto-pr.yml use GITHUB_TOKEN, which does not
 # trigger pull_request workflows, so the push run's result is what the PR's required check uses.
+#
+# No path filters yet: "build" is a required check on master, so it must run on every push or
+# PRs that don't touch backend/ would wait forever. Add filters together with an always-run
+# summary job when the frontend arrives.
 on:
   push:
 
@@ -11,6 +15,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +27,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: backend/pom.xml
 
       - name: Compile and run tests
         run: ./mvnw --batch-mode verify

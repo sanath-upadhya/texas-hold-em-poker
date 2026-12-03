@@ -1,18 +1,28 @@
 # Texas Hold'em Poker
 
-A Texas Hold'em poker game. Backend: Java 21, Spring Boot, PostgreSQL.
+A Texas Hold'em poker game, played in the browser.
 
-## Running locally
+## Repository layout
+
+| Folder      | Contents |
+|-------------|----------|
+| `backend/`  | REST API and game logic: Java 21, Spring Boot, PostgreSQL (Maven project) |
+| `frontend/` | Web UI (not started yet) |
+
+`docker-compose.yml` at the root starts the services needed for local development.
+
+## Running the backend locally
 
 Requirements: JDK 21+ and Docker.
 
 ```bash
 docker compose up -d                          # local PostgreSQL 16 on port 5432
+cd backend
 export JWT_SECRET=$(openssl rand -base64 32)  # signing key for login tokens (required)
 ./mvnw spring-boot:run                        # API on http://localhost:8080
 ```
 
-Run the tests with `./mvnw test`. Database tests use Testcontainers and are skipped if Docker isn't running.
+Run the tests with `./mvnw test` from `backend/`. Database tests use Testcontainers and are skipped if Docker isn't running.
 
 ### Configuration
 
