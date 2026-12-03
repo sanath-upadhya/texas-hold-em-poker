@@ -12,7 +12,7 @@ export function AppLayout() {
   const user = me.data ?? cachedUser;
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex flex-1 flex-col">
       <AppHeader
         username={user?.username}
         balance={user?.chipBalance}

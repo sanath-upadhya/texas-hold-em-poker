@@ -5,7 +5,7 @@ import { PlayingCard } from '../../ui/PlayingCard';
 /** Felt hero + form. Side by side on wide screens, stacked on phones. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col md:flex-row">
+    <div className="flex flex-1 flex-col md:flex-row">
       <section className="relative flex flex-col justify-between gap-6 rounded-b-[28px] bg-[radial-gradient(ellipse_at_50%_45%,var(--color-felt-light)_0%,var(--color-felt-dark)_62%,var(--color-felt-rail)_100%)] px-6 py-7 md:w-1/2 md:rounded-none md:p-14">
         <Logo className="text-lg md:text-[22px]" />
         {/* The fan is laid out at desktop size and scaled down as one unit on phones. */}
