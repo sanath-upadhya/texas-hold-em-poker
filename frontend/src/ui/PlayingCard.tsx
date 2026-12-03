@@ -1,0 +1,77 @@
+export type Suit = 's' | 'h' | 'd' | 'c';
+
+const SYMBOL: Record<Suit, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const NAME: Record<Suit, string> = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
+const RANK_NAME: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: 'Ten' };
+
+function suitColor(suit: Suit, fourColor: boolean) {
+  if (suit === 'h') return 'text-suit-red';
+  if (suit === 'd') return fourColor ? 'text-suit-blue' : 'text-suit-red';
+  if (suit === 'c') return fourColor ? 'text-suit-green' : 'text-suit-black';
+  return 'text-suit-black';
+}
+
+const sizes = {
+  sm: { box: 'w-11 h-[62px] rounded-md', rank: 'text-base', corner: 'text-sm', pip: 'text-2xl' },
+  md: {
+    box: 'w-[66px] h-[92px] rounded-lg',
+    rank: 'text-xl',
+    corner: 'text-base',
+    pip: 'text-4xl',
+  },
+  lg: {
+    box: 'w-[120px] h-[168px] rounded-xl',
+    rank: 'text-3xl',
+    corner: 'text-2xl',
+    pip: 'text-6xl',
+  },
+};
+
+/**
+ * A playing card. `code` uses the backend's two-character format, e.g. "As" or "Td".
+ * Omit `code` (or set `faceDown`) for a card back.
+ */
+export function PlayingCard({
+  code,
+  faceDown = false,
+  size = 'md',
+  fourColor = false,
+  className = '',
+}: {
+  code?: string;
+  faceDown?: boolean;
+  size?: keyof typeof sizes;
+  fourColor?: boolean;
+  className?: string;
+}) {
+  const s = sizes[size];
+  if (faceDown || !code) {
+    return (
+      <div
+        role="img"
+        aria-label="Face-down card"
+        className={`${s.box} border-4 border-white bg-[repeating-linear-gradient(45deg,#1a222c_0_6px,#202b37_6px_12px)] shadow-lg ${className}`}
+      />
+    );
+  }
+  const rank = code[0];
+  const suit = code[1] as Suit;
+  const label = `${RANK_NAME[rank] ?? rank} of ${NAME[suit]}`;
+  return (
+    <div
+      role="img"
+      aria-label={label}
+      className={`relative ${s.box} bg-white font-extrabold leading-none shadow-lg ${suitColor(suit, fourColor)} ${className}`}
+    >
+      <span aria-hidden="true" className={`absolute left-[10%] top-[6%] ${s.rank}`}>
+        {rank === 'T' ? '10' : rank}
+      </span>
+      <span aria-hidden="true" className={`absolute left-[10%] top-[28%] ${s.corner}`}>
+        {SYMBOL[suit]}
+      </span>
+      <span aria-hidden="true" className={`absolute bottom-[6%] right-[10%] ${s.pip}`}>
+        {SYMBOL[suit]}
+      </span>
+    </div>
+  );
+}

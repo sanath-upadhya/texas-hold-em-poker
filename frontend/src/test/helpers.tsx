@@ -1,0 +1,55 @@
+import { render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { vi } from 'vitest';
+import { AppProviders } from '../app/AppProviders';
+import { routes } from '../app/routes';
+import { createServices } from '../app/services';
+import { memoryTokenStorage, type StoredSession } from '../core/auth/tokenStorage';
+
+export const alice = {
+  id: '3f2a9c1e-0000-4000-8000-000000000001',
+  username: 'alice',
+  email: 'alice@example.com',
+  chipBalance: 50_000,
+};
+
+export function authResponse(user = alice) {
+  return { accessToken: 'token-123', tokenType: 'Bearer', expiresIn: 14_400, user };
+}
+
+export function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
+
+/** Replaces fetch; each call is answered by `handler`. Returns the mock to inspect calls. */
+export function mockFetch(handler: Handler) {
+  const fn = vi.fn((input: RequestInfo | URL, init: RequestInit = {}) =>
+    Promise.resolve(handler(String(input), init)),
+  );
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+
+/** Renders the real app (routes, guards, services) at `path`, with in-memory token storage. */
+export function renderApp(path: string, session: StoredSession | null = null) {
+  const services = createServices(memoryTokenStorage(session));
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const user = userEvent.setup();
+  const view = render(
+    <AppProviders services={services}>
+      <RouterProvider router={router} />
+    </AppProviders>,
+  );
+  return { ...view, user, router, services };
+}
+
+export const validSession = (): StoredSession => ({
+  token: 'saved-token',
+  expiresAt: Date.now() + 60 * 60 * 1000,
+});

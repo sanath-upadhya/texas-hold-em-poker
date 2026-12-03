@@ -1,0 +1,54 @@
+@import '@fontsource-variable/inter';
+@import 'tailwindcss';
+
+/* Design tokens (see the "Design tokens" mockup board). Used as bg-surface, text-muted, etc. */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: #0f1419;
+  --color-surface: #1a222c;
+  --color-surface-2: #243041;
+  --color-border: #2a3441;
+  --color-text: #e6edf3;
+  --color-text-2: #c9d3dd;
+  --color-muted: #8b98a5;
+
+  --color-accent: #e0b040;
+  --color-accent-hover: #f2c95c;
+  --color-on-accent: #1a1405;
+  --color-danger: #d9534f;
+  --color-danger-text: #ff8f8a;
+  --color-success: #3fb37f;
+
+  --color-felt-light: #1f7a45;
+  --color-felt-dark: #14532d;
+  --color-felt-rail: #0b2e1a;
+
+  --color-suit-black: #111827;
+  --color-suit-red: #dc2626;
+  --color-suit-blue: #2563eb;
+  --color-suit-green: #15803d;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-text antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

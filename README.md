@@ -7,7 +7,7 @@ A Texas Hold'em poker game, played in the browser.
 | Folder      | Contents |
 |-------------|----------|
 | `backend/`  | REST API and game logic: Java 21, Spring Boot, PostgreSQL (Maven project) |
-| `frontend/` | Web UI (not started yet) |
+| `frontend/` | Web UI: React, TypeScript, Vite, Tailwind CSS (see `frontend/README.md`) |
 
 Other folders: `infra/openbao/` (secrets server setup), `scripts/` (developer helpers).
 
@@ -18,7 +18,7 @@ Requirements: Docker. To run the backend outside Docker as well: JDK 21+.
 ### Everything in containers
 
 ```bash
-docker compose up --build -d     # OpenBao, Postgres and the backend; API on http://localhost:8080
+docker compose up --build -d     # OpenBao, Postgres, backend and frontend; app on http://localhost:3000
 docker compose down              # stop (data is kept)
 docker compose down -v           # stop and delete all data, including secrets
 ```
@@ -31,7 +31,19 @@ eval "$(./scripts/backend-dev-env.sh)"      # OpenBao login for this shell (noth
 cd backend && ./mvnw spring-boot:run
 ```
 
-Run the tests with `./mvnw test` from `backend/`. They don't need OpenBao. Database tests use Testcontainers and are skipped if Docker isn't running.
+### Frontend dev server
+
+```bash
+cd frontend && npm ci && npm run dev        # http://localhost:5173, /api goes to the backend on :8080
+```
+
+No Node on your machine? Run the same commands in Docker:
+`docker run --rm -it -p 5173:5173 -v "$PWD/frontend":/app -v holdem-fe-node-modules:/app/node_modules -w /app -e API_PROXY_TARGET=http://host.docker.internal:8080 node:26.13.1-alpine sh -c "npm ci && npm run dev -- --host"`
+
+### Tests
+
+Backend: `./mvnw test` from `backend/`. They don't need OpenBao.
+Frontend: `npm test` from `frontend/`. Database tests use Testcontainers and are skipped if Docker isn't running.
 
 ## Secrets
 
@@ -60,6 +72,8 @@ Backend settings, normally provided by `docker-compose.yml` or `scripts/backend-
 | `JWT_SECRET`, `DB_PASSWORD` | none / `holdem`                           | Only when running without OpenBao. Values from OpenBao take precedence |
 
 ## API
+
+Browsable API docs: http://localhost:8080/swagger-ui.html (machine-readable: `/v3/api-docs`, from which the frontend generates its types).
 
 Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`detail`, `status`, and for validation errors an `errors` object keyed by field).
 
