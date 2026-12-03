@@ -18,6 +18,30 @@ export function authResponse(user = alice) {
   return { accessToken: 'token-123', tokenType: 'Bearer', expiresIn: 14_400, user };
 }
 
+export function pendingResponse(overrides: Partial<Record<string, unknown>> = {}) {
+  return {
+    registrationId: '7b0c2d4e-0000-4000-8000-000000000002',
+    email: 'a•••@example.com',
+    expiresInSeconds: 600,
+    resendInSeconds: 60,
+    ...overrides,
+  };
+}
+
+/** Puts a pending registration in sessionStorage, as the register page does. */
+export function storePending(overrides: { expiresAt?: number; resendAt?: number } = {}) {
+  sessionStorage.setItem(
+    'holdem.pendingRegistration',
+    JSON.stringify({
+      registrationId: '7b0c2d4e-0000-4000-8000-000000000002',
+      email: 'a•••@example.com',
+      expiresAt: Date.now() + 600_000,
+      resendAt: Date.now() + 60_000,
+      ...overrides,
+    }),
+  );
+}
+
 export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,

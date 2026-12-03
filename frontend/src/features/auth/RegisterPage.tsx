@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { RegisterRequest } from '../../core/api/types';
+import { fromResponse, savePendingRegistration } from '../../core/auth/pendingRegistration';
 import { validateRegistration, type FieldErrors } from '../../core/validation';
 import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
@@ -11,7 +12,7 @@ import { TextField } from '../../ui/TextField';
 import { AuthLayout } from './AuthLayout';
 
 export function RegisterPage() {
-  const { api, auth } = useServices();
+  const { api } = useServices();
   const navigate = useNavigate();
 
   const [form, setForm] = useState<RegisterRequest>({ username: '', email: '', password: '' });
@@ -19,9 +20,10 @@ export function RegisterPage() {
 
   const mutation = useMutation({
     mutationFn: api.register,
-    onSuccess: (result) => {
-      auth.getState().signIn(result);
-      navigate('/lobby', { replace: true, state: { welcome: true } });
+    onSuccess: (pending) => {
+      // No account yet: it's created once the emailed code is verified.
+      savePendingRegistration(fromResponse(pending));
+      navigate('/register/verify');
     },
     onError: (error) => {
       if (!(error instanceof ApiError)) return;
@@ -53,7 +55,9 @@ export function RegisterPage() {
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-[18px]">
         <div className="flex flex-col gap-1.5">
           <h2 className="text-[26px] font-bold tracking-tight">Create your account</h2>
-          <p className="text-[15px] text-muted">You'll get 50,000 play chips to start.</p>
+          <p className="text-[15px] text-muted">
+            We'll email you a code to confirm your address. You'll get 50,000 play chips to start.
+          </p>
         </div>
         {formError && <Alert tone="error">{formError}</Alert>}
         <TextField

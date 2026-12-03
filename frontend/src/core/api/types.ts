@@ -5,3 +5,5 @@ export type AuthResponse = components['schemas']['AuthResponse'];
 export type UserResponse = components['schemas']['UserResponse'];
 export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type LoginRequest = components['schemas']['LoginRequest'];
+export type PendingRegistrationResponse = components['schemas']['PendingRegistrationResponse'];
+export type VerifyRegistrationRequest = components['schemas']['VerifyRegistrationRequest'];

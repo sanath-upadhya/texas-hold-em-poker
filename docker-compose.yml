@@ -1,7 +1,8 @@
-# Local stack: OpenBao (secrets) -> Postgres -> backend -> frontend.
+# Local stack: OpenBao (secrets) -> Postgres -> backend -> frontend, plus Mailpit (email).
 #
 #   docker compose up --build -d      start everything: app on http://localhost:3000
 #                                     (API also directly on http://localhost:8080)
+#                                     emails (verification codes) on http://localhost:8025
 #   docker compose up -d db           only the database (+ OpenBao), for running the backend from an IDE
 #   docker compose down               stop (data is kept)
 #   docker compose down -v            stop and delete ALL data, including secrets (OpenBao and
@@ -64,6 +65,8 @@ services:
       VAULT_ENABLED: "true"
       VAULT_URI: http://openbao:8200
       VAULT_CREDENTIALS_DIR: /run/secrets/holdem
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
     volumes:
       - backend-credentials:/run/secrets/holdem:ro
     ports:
@@ -73,6 +76,14 @@ services:
         condition: service_healthy
       openbao-init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  # Catches every email the app sends (nothing is delivered) and shows it in a web inbox.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:8025:8025"   # web inbox and API; SMTP (1025) stays on the Compose network
 
   frontend:
     build: ./frontend

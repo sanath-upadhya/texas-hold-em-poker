@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { alice, authResponse, json, mockFetch, renderApp } from '../../test/helpers';
+import { json, mockFetch, pendingResponse, renderApp } from '../../test/helpers';
 
 async function fillForm(
   user: ReturnType<typeof renderApp>['user'],
@@ -13,19 +13,32 @@ async function fillForm(
 }
 
 describe('RegisterPage', () => {
-  it('creates the account and welcomes the user with their chips', async () => {
-    mockFetch((url) => {
-      if (url.endsWith('/api/auth/register')) return json(201, authResponse());
-      return json(200, alice);
-    });
-    const { user, router } = renderApp('/register');
+  it('emails a code and moves to the verify page (no account yet)', async () => {
+    const fetch = mockFetch(() => json(202, pendingResponse()));
+    const { user, router, services } = renderApp('/register');
 
     await fillForm(user);
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Welcome, alice! 50,000 chips have been added to your account.',
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
+    expect(screen.getByText('a•••@example.com')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/register/verify');
+    expect(services.auth.getState().token).toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('shows the wait time when codes are being requested too often', async () => {
+    mockFetch(() =>
+      json(429, {
+        status: 429,
+        detail: 'Please wait before requesting another code.',
+        retryAfterSeconds: 30,
+      }),
     );
-    expect(router.state.location.pathname).toBe('/lobby');
+    const { user } = renderApp('/register');
+    await fillForm(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Please wait before requesting another code.',
+    );
   });
 
   it('validates fields before calling the server', async () => {

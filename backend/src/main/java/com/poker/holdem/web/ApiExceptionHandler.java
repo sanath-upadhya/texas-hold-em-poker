@@ -3,6 +3,11 @@ package com.poker.holdem.web;
 import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.InvalidFieldException;
+import com.poker.holdem.auth.registration.CodeExpiredException;
+import com.poker.holdem.auth.registration.EmailDeliveryException;
+import com.poker.holdem.auth.registration.InvalidCodeException;
+import com.poker.holdem.auth.registration.RegistrationNotFoundException;
+import com.poker.holdem.auth.registration.TooManyRequestsException;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.http.HttpHeaders;
@@ -51,5 +56,37 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(InvalidCredentialsException.class)
     ProblemDetail invalidCredentials(InvalidCredentialsException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCodeException.class)
+    ProblemDetail invalidCode(InvalidCodeException ex) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        body.setProperty("attemptsRemaining", ex.getAttemptsRemaining());
+        return body;
+    }
+
+    @ExceptionHandler(CodeExpiredException.class)
+    ProblemDetail codeExpired(CodeExpiredException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.GONE, ex.getMessage());
+    }
+
+    @ExceptionHandler(RegistrationNotFoundException.class)
+    ProblemDetail registrationNotFound(RegistrationNotFoundException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    ResponseEntity<ProblemDetail> tooManyRequests(TooManyRequestsException ex) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        body.setProperty("retryAfterSeconds", ex.getRetryAfterSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(body);
+    }
+
+    @ExceptionHandler(EmailDeliveryException.class)
+    ProblemDetail emailDelivery(EmailDeliveryException ex) {
+        logger.warn("Verification email failed", ex);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 }

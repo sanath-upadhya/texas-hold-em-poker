@@ -91,8 +91,9 @@ jobs:
       - name: Production build
         run: npm run build
 
-  # Builds the images and starts the full stack (OpenBao -> Postgres -> backend -> frontend)
-  # exactly as `docker compose up` does locally, then uses the app through the frontend's nginx.
+  # Builds the images and starts the full stack (OpenBao -> Postgres -> backend -> frontend, plus
+  # Mailpit) exactly as `docker compose up` does locally, then uses the app through nginx,
+  # including registering with the code from the verification email.
   docker-stack:
     needs: changes
     if: needs.changes.outputs.stack == 'true'
@@ -111,10 +112,25 @@ jobs:
           # The UI is served, including deep links.
           curl -fsS http://localhost:3000/ | grep -q '<div id="root">'
           curl -fsS http://localhost:3000/lobby | grep -q '<div id="root">'
-          # The API works through nginx.
-          curl -fsS -H 'Content-Type: application/json' \
+          # Registration through nginx: the code arrives by email (captured by Mailpit).
+          ID=$(curl -fsS -H 'Content-Type: application/json' \
             -d '{"username":"ci_user","email":"ci@example.com","password":"ci-password-123"}' \
-            http://localhost:3000/api/auth/register > /dev/null
+            http://localhost:3000/api/auth/register | jq -r .registrationId)
+          for i in $(seq 1 20); do
+            MSG=$(curl -fsS 'http://localhost:8025/api/v1/search?query=to:ci@example.com' | jq -r '.messages[0].ID // empty')
+            [ -n "$MSG" ] && break; sleep 0.5
+          done
+          CODE=$(curl -fsS "http://localhost:8025/api/v1/message/$MSG" | jq -r .Text | grep -oE '[0-9]{6}' | head -1)
+          echo "Code from email: $CODE"
+          # A wrong code is refused, the right one creates the account.
+          WRONG=$([ "$CODE" = 000000 ] && echo 111111 || echo 000000)
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg id "$ID" --arg code "$WRONG" '{registrationId: $id, code: $code}')" \
+            http://localhost:3000/api/auth/register/verify)
+          [ "$STATUS" = 400 ] || { echo "Wrong code returned $STATUS, expected 400"; exit 1; }
+          curl -fsS -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg id "$ID" --arg code "$CODE" '{registrationId: $id, code: $code}')" \
+            http://localhost:3000/api/auth/register/verify > /dev/null
           TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
             -d '{"login":"ci_user","password":"ci-password-123"}' \
             http://localhost:3000/api/auth/login | jq -r .accessToken)

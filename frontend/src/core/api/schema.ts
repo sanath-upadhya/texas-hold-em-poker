@@ -20,6 +20,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/auth/register/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['verify'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/register/resend': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['resend'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/auth/login': {
     parameters: {
       query?: never;
@@ -62,6 +94,20 @@ export interface components {
       email: string;
       password: string;
     };
+    PendingRegistrationResponse: {
+      /** Format: uuid */
+      registrationId: string;
+      email: string;
+      /** Format: int64 */
+      expiresInSeconds: number;
+      /** Format: int64 */
+      resendInSeconds: number;
+    };
+    VerifyRegistrationRequest: {
+      /** Format: uuid */
+      registrationId: string;
+      code: string;
+    };
     AuthResponse: {
       accessToken: string;
       tokenType: string;
@@ -76,6 +122,10 @@ export interface components {
       email: string;
       /** Format: int64 */
       chipBalance: number;
+    };
+    ResendCodeRequest: {
+      /** Format: uuid */
+      registrationId: string;
     };
     LoginRequest: {
       login: string;
@@ -103,6 +153,30 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PendingRegistrationResponse'];
+        };
+      };
+    };
+  };
+  verify: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VerifyRegistrationRequest'];
+      };
+    };
+    responses: {
       /** @description Created */
       201: {
         headers: {
@@ -110,6 +184,30 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['AuthResponse'];
+        };
+      };
+    };
+  };
+  resend: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResendCodeRequest'];
+      };
+    };
+    responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PendingRegistrationResponse'];
         };
       };
     };
