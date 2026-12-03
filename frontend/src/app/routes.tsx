@@ -3,6 +3,8 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { LobbyPage } from '../features/lobby/LobbyPage';
+import { RulesPage } from '../features/rules/RulesPage';
+import { AppLayout } from './AppLayout';
 import { GuestOnly, RequireAuth } from './guards';
 
 export const routes: RouteObject[] = [
@@ -16,7 +18,15 @@ export const routes: RouteObject[] = [
   },
   {
     element: <RequireAuth />,
-    children: [{ path: '/lobby', element: <LobbyPage /> }],
+    children: [
+      {
+        element: <AppLayout />,
+        children: [
+          { path: '/lobby', element: <LobbyPage /> },
+          { path: '/rules', element: <RulesPage /> },
+        ],
+      },
+    ],
   },
   { path: '*', element: <Navigate to="/lobby" replace /> },
 ];
