@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+
+# ---- Build stage: full JDK + Maven wrapper ----------------------------------
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /workspace
+
+# Download dependencies first so this layer is cached until pom.xml changes.
+COPY .mvn .mvn
+COPY mvnw pom.xml ./
+RUN ./mvnw --batch-mode --quiet dependency:go-offline
+
+COPY src src
+RUN ./mvnw --batch-mode --quiet package -DskipTests \
+    && cp target/holdem-*.jar /workspace/app.jar
+
+# ---- Runtime stage: JRE only, non-root --------------------------------------
+FROM eclipse-temurin:21-jre
+RUN groupadd --system --gid 10001 holdem \
+    && useradd --system --uid 10001 --gid holdem --no-create-home holdem
+WORKDIR /app
+COPY --from=build /workspace/app.jar app.jar
+USER holdem
+
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=5 \
+    CMD curl -fsS http://localhost:8080/actuator/health/readiness || exit 1
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

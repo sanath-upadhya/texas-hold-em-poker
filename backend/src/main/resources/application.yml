@@ -1,6 +1,29 @@
 spring:
   application:
     name: holdem
+  config:
+    import:
+      # 1. OpenBao login credentials, one file per property (written by infra/openbao/init.sh).
+      - optional:configtree:${VAULT_CREDENTIALS_DIR:/run/secrets/holdem}/
+      # 2. Secrets from OpenBao at secret/holdem. They override the defaults in this file.
+      - optional:vault://
+  cloud:
+    vault:
+      # Off by default so tests and plain local runs work without OpenBao.
+      enabled: ${VAULT_ENABLED:false}
+      uri: ${VAULT_URI:http://localhost:8200}
+      # If OpenBao is enabled but unreachable, refuse to start rather than run without secrets.
+      fail-fast: true
+      authentication: APPROLE
+      app-role:
+        role-id: ${VAULT_ROLE_ID:}
+        secret-id: ${VAULT_SECRET_ID:}
+      kv:
+        enabled: true
+        backend: secret
+        application-name: holdem
+        # Only read secret/holdem, not the shared secret/application path.
+        default-context: ""
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/holdem}
     username: ${DB_USERNAME:holdem}
@@ -23,3 +46,13 @@ app:
   cors:
     # Comma-separated origins the browser UI may call the API from.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
