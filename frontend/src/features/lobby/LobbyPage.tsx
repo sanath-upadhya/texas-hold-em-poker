@@ -3,11 +3,10 @@ import { useCallback, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { Alert } from '../../ui/Alert';
-import { AppHeader } from './AppHeader';
-import { formatChips } from './format';
+import { formatChips } from '../../ui/format';
 
 export function LobbyPage() {
-  const { api, auth } = useServices();
+  const { api } = useServices();
   const cachedUser = useAuth((s) => s.user);
   const location = useLocation();
   const navigate = useNavigate();
@@ -30,12 +29,7 @@ export function LobbyPage() {
   }, [showWelcome, dismissWelcome]);
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <AppHeader
-        username={user?.username}
-        balance={user?.chipBalance}
-        onLogout={() => auth.getState().signOut()}
-      />
+    <>
       <main className="mx-auto flex w-full max-w-5xl flex-col gap-7 px-4 py-6 md:px-14 md:py-9">
         {showWelcome && user && (
           <Alert tone="success" onDismiss={dismissWelcome}>
@@ -78,6 +72,6 @@ export function LobbyPage() {
           </p>
         </section>
       </main>
-    </div>
+    </>
   );
 }

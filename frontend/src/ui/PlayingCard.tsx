@@ -63,7 +63,11 @@ export function PlayingCard({
       aria-label={label}
       className={`relative ${s.box} bg-white font-extrabold leading-none shadow-lg ${suitColor(suit, fourColor)} ${className}`}
     >
-      <span aria-hidden="true" className={`absolute left-[10%] top-[6%] ${s.rank}`}>
+      <span
+        aria-hidden="true"
+        // "10" is two characters wide: tighten it so it doesn't crowd the suit below.
+        className={`absolute left-[10%] top-[6%] ${s.rank} ${rank === 'T' ? '-ml-[3%] tracking-[-0.08em]' : ''}`}
+      >
         {rank === 'T' ? '10' : rank}
       </span>
       <span aria-hidden="true" className={`absolute left-[10%] top-[28%] ${s.corner}`}>
