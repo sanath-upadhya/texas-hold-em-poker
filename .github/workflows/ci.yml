@@ -3,9 +3,8 @@ name: CI
 # Runs on every push. Pull requests opened by auto-pr.yml use GITHUB_TOKEN, which does not
 # trigger pull_request workflows, so the push run's result is what the PR's required check uses.
 #
-# No path filters yet: "build" is a required check on master, so it must run on every push or
-# PRs that don't touch backend/ would wait forever. Add filters together with an always-run
-# summary job when the frontend arrives.
+# Only the parts that changed are checked. "ci-ok" always runs and is the single required check
+# on master: it passes when every job that ran passed (skipped jobs are fine).
 on:
   push:
 
@@ -13,7 +12,38 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      stack: ${{ steps.filter.outputs.stack }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # Feature branches: everything that differs from master. Master: the pushed commits.
+          base: ${{ github.ref == 'refs/heads/master' && github.event.before || 'master' }}
+          filters: |
+            workflow: &workflow
+              - '.github/workflows/ci.yml'
+            backend:
+              - *workflow
+              - 'backend/**'
+            frontend:
+              - *workflow
+              - 'frontend/**'
+            stack:
+              - *workflow
+              - 'backend/**'
+              - 'frontend/**'
+              - 'infra/**'
+              - 'docker-compose.yml'
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,9 +62,40 @@ jobs:
       - name: Compile and run tests
         run: ./mvnw --batch-mode verify
 
-  # Builds the backend image and starts the full stack (OpenBao -> Postgres -> backend) exactly
-  # as `docker compose up` does locally, then calls the API.
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci --no-fund --no-audit
+      - name: Formatting
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+
+  # Builds the images and starts the full stack (OpenBao -> Postgres -> backend -> frontend)
+  # exactly as `docker compose up` does locally, then uses the app through the frontend's nginx.
   docker-stack:
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,13 +105,20 @@ jobs:
 
       - name: Smoke test
         run: |
+          set -euo pipefail
           curl -fsS http://localhost:8080/actuator/health
+          echo
+          # The UI is served, including deep links.
+          curl -fsS http://localhost:3000/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:3000/lobby | grep -q '<div id="root">'
+          # The API works through nginx.
           curl -fsS -H 'Content-Type: application/json' \
             -d '{"username":"ci_user","email":"ci@example.com","password":"ci-password-123"}' \
-            http://localhost:8080/api/auth/register
-          curl -fsS -H 'Content-Type: application/json' \
+            http://localhost:3000/api/auth/register > /dev/null
+          TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
             -d '{"login":"ci_user","password":"ci-password-123"}' \
-            http://localhost:8080/api/auth/login
+            http://localhost:3000/api/auth/login | jq -r .accessToken)
+          curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/users/me | jq .
 
       - name: Show logs on failure
         if: failure()
@@ -59,3 +127,16 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  ci-ok:
+    if: always()
+    needs: [changes, backend, frontend, docker-stack]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks that ran passed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "A required job failed or was cancelled."
+            exit 1
+          fi

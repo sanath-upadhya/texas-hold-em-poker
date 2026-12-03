@@ -1,0 +1,79 @@
+import { useMutation } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useServices } from '../../app/services';
+import { ApiError } from '../../core/api/errors';
+import { validateLogin } from '../../core/validation';
+import { Alert } from '../../ui/Alert';
+import { Button } from '../../ui/Button';
+import { TextField } from '../../ui/TextField';
+import { AuthLayout } from './AuthLayout';
+
+export function LoginPage() {
+  const { api, auth } = useServices();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from ?? '/lobby';
+
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<{ login?: string; password?: string }>({});
+
+  const mutation = useMutation({
+    mutationFn: api.login,
+    onSuccess: (result) => {
+      auth.getState().signIn(result);
+      navigate(from, { replace: true });
+    },
+  });
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const found = validateLogin({ login, password });
+    setErrors(found);
+    if (Object.keys(found).length === 0) mutation.mutate({ login: login.trim(), password });
+  }
+
+  const formError =
+    mutation.error instanceof ApiError && mutation.error.status === 401
+      ? 'Invalid username or password'
+      : mutation.error?.message;
+
+  return (
+    <AuthLayout>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-[28px] font-bold tracking-tight">Sign in</h2>
+          <p className="text-[15px] text-muted">Welcome back. Use your username or email.</p>
+        </div>
+        {formError && <Alert tone="error">{formError}</Alert>}
+        <TextField
+          label="Username or email"
+          name="login"
+          autoComplete="username"
+          value={login}
+          onChange={(e) => setLogin(e.target.value)}
+          error={errors.login}
+        />
+        <TextField
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={errors.password}
+        />
+        <Button type="submit" loading={mutation.isPending} className="h-12 text-base">
+          Sign in
+        </Button>
+        <p className="text-center text-sm text-muted">
+          New here?{' '}
+          <Link to="/register" className="font-semibold text-accent hover:text-accent-hover">
+            Create an account
+          </Link>
+        </p>
+      </form>
+    </AuthLayout>
+  );
+}

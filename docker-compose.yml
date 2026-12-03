@@ -1,6 +1,7 @@
-# Local stack: OpenBao (secrets) -> Postgres -> backend.
+# Local stack: OpenBao (secrets) -> Postgres -> backend -> frontend.
 #
-#   docker compose up --build -d      start everything (API on http://localhost:8080)
+#   docker compose up --build -d      start everything: app on http://localhost:3000
+#                                     (API also directly on http://localhost:8080)
 #   docker compose up -d db           only the database (+ OpenBao), for running the backend from an IDE
 #   docker compose down               stop (data is kept)
 #   docker compose down -v            stop and delete ALL data, including secrets (OpenBao and
@@ -72,6 +73,14 @@ services:
         condition: service_healthy
       openbao-init:
         condition: service_completed_successfully
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   openbao-data:

@@ -1,0 +1,10 @@
+{
+  "name": "Hold'em",
+  "short_name": "Hold'em",
+  "description": "No-limit Texas Hold'em with play chips.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F1419",
+  "theme_color": "#0F1419",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

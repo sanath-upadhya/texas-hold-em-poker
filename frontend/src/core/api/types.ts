@@ -1,0 +1,7 @@
+import type { components } from './schema';
+
+// Friendly names for the generated API types (regenerate with `npm run gen:api`).
+export type AuthResponse = components['schemas']['AuthResponse'];
+export type UserResponse = components['schemas']['UserResponse'];
+export type RegisterRequest = components['schemas']['RegisterRequest'];
+export type LoginRequest = components['schemas']['LoginRequest'];
