@@ -8,13 +8,19 @@ import com.poker.holdem.auth.registration.EmailDeliveryException;
 import com.poker.holdem.auth.registration.InvalidCodeException;
 import com.poker.holdem.auth.registration.RegistrationNotFoundException;
 import com.poker.holdem.auth.registration.TooManyRequestsException;
+import com.poker.holdem.logging.RequestLoggingFilter;
 import java.util.Map;
 import java.util.TreeMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -27,6 +33,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  */
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
@@ -86,7 +94,26 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(EmailDeliveryException.class)
     ProblemDetail emailDelivery(EmailDeliveryException ex) {
-        logger.warn("Verification email failed", ex);
+        log.warn("Verification email failed", ex);
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+
+    /**
+     * Anything unexpected: the stack trace goes to the log, the client gets a plain 500 with the
+     * request id ({@code requestId}) so a bug report can be matched to that log entry.
+     */
+    @ExceptionHandler(Exception.class)
+    ProblemDetail unexpected(Exception ex) throws Exception {
+        if (ex instanceof AuthenticationException || ex instanceof AccessDeniedException) {
+            throw ex; // Spring Security turns these into 401/403.
+        }
+        log.error("Unhandled error", ex);
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");
+        String requestId = MDC.get(RequestLoggingFilter.MDC_KEY);
+        if (requestId != null) {
+            body.setProperty("requestId", requestId);
+        }
+        return body;
     }
 }

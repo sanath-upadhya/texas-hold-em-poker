@@ -10,6 +10,7 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | `backend/` | Spring Boot 4.1, Java 21, Maven (use `./mvnw`). Package `com.poker.holdem` |
 | `backend/.../model/` | Game POJOs (Card, Deck, Player, Table, Hand, Pot, HandRank, EvaluatedHand). No hand evaluator or game engine yet |
 | `backend/.../persistence/` | JPA entities + Spring Data repositories |
+| `backend/.../logging/` | Request log + request id (`RequestLoggingFilter`), `LogValues` (masking), `GameEventLog` (for the game engine to call) |
 | `backend/.../auth/` | Login, JWT, two-step registration (`auth/registration/`: emailed 6-digit code) |
 | `backend/src/main/resources/db/migration/` | Flyway migrations (`V1__…`, `V2__…`). Hibernate only validates (`ddl-auto: validate`) |
 | `frontend/` | React 19, TypeScript 7, Vite 8, Tailwind 4, React Router, TanStack Query, Zustand, oxlint |
@@ -49,6 +50,7 @@ docker compose down -v         # wipe ALL data; OpenBao and Postgres volumes mus
 - Response DTOs are named `*Response`; `OpenApiConfig` marks their fields required so generated TS types aren't optional.
 - New public endpoints must be added to `permitAll` in `config/SecurityConfig`; everything else requires the JWT (`Authorization: Bearer`).
 - Secrets (JWT key, DB password) live in OpenBao at `secret/holdem`, loaded via Spring Cloud Vault (AppRole). Never put secrets in the repo or `.env` files. Tests set their own JWT secret.
+- Logging: SLF4J, one line per event as `Thing happened: key=value ...`. Never log passwords, codes or tokens; mask emails with `LogValues`. Logs go to stdout and, in Docker, `/var/log/holdem/holdem.log` on the `backend-logs` volume (README "Logs").
 - Use the injected `Clock` bean (not `Instant.now()`) for any time-based rule, so tests can control time.
 - nginx (frontend container) forwards `/api` with `Host $http_host`; the backend trusts forwarded headers. Keep both, or browser POSTs get 403 (CORS).
 - Frontend: mobile-first, touch targets ≥ 44px, real labels/buttons, design tokens in `src/index.css` (`bg-surface`, `text-muted`, `bg-accent`, felt colors). Visual reference: the "Hold'em UI Mockup" design canvas.

@@ -5,6 +5,7 @@ import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.PendingRegistrationResponse;
 import com.poker.holdem.auth.dto.RegisterRequest;
+import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.PendingRegistrationEntity;
 import com.poker.holdem.persistence.repository.PendingRegistrationRepository;
 import java.nio.charset.StandardCharsets;
@@ -76,7 +77,10 @@ public class RegistrationService {
                 .orElseGet(() -> new PendingRegistrationEntity(UUID.randomUUID(), email, now));
         checkSendingLimits(registration, now);
         registration.update(username, passwordEncoder.encode(request.password()));
-        return sendNewCode(registration, now);
+        PendingRegistrationResponse response = sendNewCode(registration, now);
+        log.info("Sign-up started: user={} email={} registration={}",
+                username, LogValues.maskEmail(email), registration.getId());
+        return response;
     }
 
     /** Step 2: creates the account if the code is right and hasn't expired. */
@@ -86,12 +90,19 @@ public class RegistrationService {
                 .orElseThrow(RegistrationNotFoundException::new);
 
         if (!clock.instant().isBefore(registration.getExpiresAt())) {
+            log.info("Sign-up code expired: user={} registration={}",
+                    registration.getUsername(), registrationId);
             throw new CodeExpiredException();
         }
         if (!passwordEncoder.matches(code, registration.getCodeHash())) {
             int remaining = props.maxAttempts() - registration.recordFailedAttempt();
             if (remaining <= 0) {
                 pending.delete(registration);
+                log.warn("Sign-up discarded after too many wrong codes: user={} email={} registration={}",
+                        registration.getUsername(), LogValues.maskEmail(registration.getEmail()), registrationId);
+            } else {
+                log.info("Sign-up wrong code: user={} registration={} attemptsRemaining={}",
+                        registration.getUsername(), registrationId, remaining);
             }
             // Committed despite the exception (noRollbackFor), so attempts are counted.
             throw new InvalidCodeException(Math.max(remaining, 0));
@@ -111,7 +122,9 @@ public class RegistrationService {
                 .orElseThrow(RegistrationNotFoundException::new);
         Instant now = clock.instant();
         checkSendingLimits(registration, now);
-        return sendNewCode(registration, now);
+        PendingRegistrationResponse response = sendNewCode(registration, now);
+        log.info("Sign-up code resent: user={} registration={}", registration.getUsername(), registrationId);
+        return response;
     }
 
     /** Removes registrations whose code expired long enough ago that nobody will resend. */
@@ -130,11 +143,14 @@ public class RegistrationService {
         }
         Instant cooldownEnds = registration.getLastSentAt().plus(props.resendCooldown());
         if (now.isBefore(cooldownEnds)) {
+            log.info("Sign-up code not sent (cooldown): email={}", LogValues.maskEmail(registration.getEmail()));
             throw new TooManyRequestsException("Please wait before requesting another code.",
                     secondsUntil(now, cooldownEnds));
         }
         Instant windowEnds = registration.getWindowStartedAt().plus(SEND_WINDOW);
         if (now.isBefore(windowEnds) && registration.getSendsInWindow() >= props.maxSendsPerHour()) {
+            log.warn("Sign-up code not sent (hourly limit reached): email={}",
+                    LogValues.maskEmail(registration.getEmail()));
             throw new TooManyRequestsException("Too many codes requested. Please try again later.",
                     secondsUntil(now, windowEnds));
         }

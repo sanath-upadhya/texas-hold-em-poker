@@ -47,6 +47,40 @@ No Node on your machine? Run the same commands in Docker:
 Backend: `./mvnw test` from `backend/`. They don't need OpenBao.
 Frontend: `npm test` from `frontend/`. Database tests use Testcontainers and are skipped if Docker isn't running.
 
+## Logs
+
+The backend logs sign-ups, logins (including failed ones), every API request and every error. Passwords and verification codes are never logged, and email addresses are masked (`a***@example.com`).
+
+```text
+2026-12-03T16:34:25.878Z  INFO 1 --- [holdem] [http-nio-8080-exec-10] [3f9c2a1b] com.poker.holdem.auth.AuthService        : Login failed: user=alice reason=wrong-password
+2026-12-03T16:34:25.894Z  INFO 1 --- [holdem] [http-nio-8080-exec-10] [3f9c2a1b] holdem.requests                          : POST /api/auth/login 401 103ms user=- ip=172.18.0.1
+```
+
+The `[3f9c2a1b]` part is the request id. Every line written while handling one request has the same id, and the API returns it in the `X-Request-Id` header (and as `requestId` in a 500 response), so `grep 3f9c2a1b` finds everything about one request.
+
+| What | Logger | Examples |
+|---|---|---|
+| Requests | `holdem.requests` | `GET /api/users/me 200 7ms user=alice ip=…` (health checks are skipped) |
+| Sign-ups | `c.p.h.auth.registration.RegistrationService`, `c.p.h.auth.AuthService` | started, code resent, wrong code, expired, limits hit, account created |
+| Logins | `c.p.h.auth.AuthService` | `Login: user=alice`, `Login failed: … reason=unknown-user / wrong-password` |
+| Errors | `c.p.h.web.ApiExceptionHandler` | stack trace of any unexpected 500, failed verification emails |
+| Games | `holdem.game` | table opened/closed, player seated/left, hand started/finished (ready for the game engine) |
+
+Where to read them with `docker compose up`:
+
+```bash
+docker compose logs -f backend                                  # live output (also: Docker Desktop > Containers > backend > Logs)
+docker compose logs -f frontend                                 # nginx: every page and API request
+docker compose exec backend tail -f /var/log/holdem/holdem.log  # the log file
+docker compose cp backend:/var/log/holdem ./logs                # copy all log files to ./logs on your machine
+```
+
+- `docker compose logs` keeps up to 5 × 10 MB per container and disappears when the container is removed (`docker compose down`).
+- The log file is on the `backend-logs` volume, so it survives `down`, restarts and rebuilds. It rotates daily and at 10 MB (older files are gzipped as `holdem.log.YYYY-MM-DD.N.gz`), keeping 14 days and at most 200 MB. `docker compose down -v` deletes it with the rest of the data.
+- `docker compose cp` needs the container to exist (running or stopped, not after `down`).
+- Running the backend outside Docker logs to the console only. Set `LOG_FILE=/some/path/holdem.log` to get the file as well.
+- Make a logger quieter or louder with an environment variable, e.g. `LOGGING_LEVEL_HOLDEM_REQUESTS=WARN` or `LOGGING_LEVEL_COM_POKER_HOLDEM=DEBUG`.
+
 ## Secrets
 
 Secrets are kept in [OpenBao](https://openbao.org), an open-source secrets manager, never in the repository or in `.env` files.
