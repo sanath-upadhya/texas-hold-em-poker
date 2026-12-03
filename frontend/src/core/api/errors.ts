@@ -6,22 +6,33 @@ export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Record<string, string>;
   readonly field?: string;
+  /** The full problem-detail body, for endpoint-specific fields. */
+  readonly body: Record<string, unknown>;
 
   constructor(
     status: number,
     message: string,
     fieldErrors: Record<string, string> = {},
     field?: string,
+    body: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
     this.field = field;
+    this.body = body;
+  }
+
+  /** A numeric field from the body, e.g. `attemptsRemaining`. */
+  numberField(name: string): number | undefined {
+    const value = this.body[name];
+    return typeof value === 'number' ? value : undefined;
   }
 
   static async fromResponse(response: Response): Promise<ApiError> {
-    let body: { detail?: unknown; errors?: unknown; field?: unknown } = {};
+    let body: Record<string, unknown> & { detail?: unknown; errors?: unknown; field?: unknown } =
+      {};
     try {
       body = await response.json();
     } catch {
@@ -38,7 +49,7 @@ export class ApiError extends Error {
           )
         : {};
     const field = typeof body.field === 'string' ? body.field : undefined;
-    return new ApiError(response.status, detail, fieldErrors, field);
+    return new ApiError(response.status, detail, fieldErrors, field, body);
   }
 }
 

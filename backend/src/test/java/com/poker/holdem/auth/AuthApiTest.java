@@ -76,7 +76,7 @@ class AuthApiTest extends ApiTestBase {
 
     @Test
     void invalidFieldsAreReportedPerField() throws Exception {
-        register("a!", "not-an-email", "short")
+        startRegistration("a!", "not-an-email", "short")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.username").exists())
                 .andExpect(jsonPath("$.errors.email").exists())
@@ -86,7 +86,7 @@ class AuthApiTest extends ApiTestBase {
     @Test
     void passwordOver72BytesIsRejected() throws Exception {
         // 40 characters but 80 bytes in UTF-8.
-        register("alice", "alice@example.com", "é".repeat(40))
+        startRegistration("alice", "alice@example.com", "é".repeat(40))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.password").exists());
     }
@@ -184,9 +184,22 @@ class AuthApiTest extends ApiTestBase {
 
     // ---------------------------------------------------------------- helpers
 
-    private ResultActions register(String username, String email, String password) throws Exception {
+    /** Step 1 only: emails a code. */
+    private ResultActions startRegistration(String username, String email, String password) throws Exception {
         return mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
                 {"username": "%s", "email": "%s", "password": "%s"}""".formatted(username, email, password)));
+    }
+
+    /** Full registration: start, then verify with the emailed code. Returns the verify result. */
+    private ResultActions register(String username, String email, String password) throws Exception {
+        ResultActions started = startRegistration(username, email, password);
+        if (started.andReturn().getResponse().getStatus() != 202) {
+            return started;
+        }
+        String id = JsonPath.read(started.andReturn().getResponse().getContentAsString(), "$.registrationId");
+        String code = emails.lastCodeFor(email);
+        return mvc.perform(post("/api/auth/register/verify").contentType(MediaType.APPLICATION_JSON).content("""
+                {"registrationId": "%s", "code": "%s"}""".formatted(id, code)));
     }
 
     private ResultActions login(String login, String password) throws Exception {

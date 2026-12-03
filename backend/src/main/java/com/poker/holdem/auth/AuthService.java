@@ -2,7 +2,6 @@ package com.poker.holdem.auth;
 
 import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.LoginRequest;
-import com.poker.holdem.auth.dto.RegisterRequest;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.config.AuthProperties;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
@@ -11,7 +10,6 @@ import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,22 +44,25 @@ public class AuthService {
         this.dummyHash = passwordEncoder.encode("timing-equalisation-dummy-password");
     }
 
-    /** Creates the account, grants the signup bonus and logs the user in. */
-    @Transactional
-    public AuthResponse register(RegisterRequest request) {
-        String username = request.username().trim();
-        String email = request.email().trim().toLowerCase(Locale.ROOT);
-        if (passwordBytes(request.password()) > MAX_PASSWORD_BYTES) {
-            throw new InvalidFieldException("password", "must be at most " + MAX_PASSWORD_BYTES + " bytes");
-        }
+    /** Throws 409 if the username or email already belongs to an account. */
+    @Transactional(readOnly = true)
+    public void ensureAvailable(String username, String email) {
         if (users.existsByUsernameIgnoreCase(username)) {
             throw new ConflictException("username", "Username is already taken");
         }
         if (users.existsByEmailIgnoreCase(email)) {
             throw new ConflictException("email", "Email is already registered");
         }
+    }
 
-        UserEntity user = new UserEntity(username, email, passwordEncoder.encode(request.password()));
+    /**
+     * Creates the account from an already-hashed password, grants the signup bonus and logs the
+     * user in. Called once the email address has been verified.
+     */
+    @Transactional
+    public AuthResponse createAccount(String username, String email, String passwordHash) {
+        ensureAvailable(username, email);
+        UserEntity user = new UserEntity(username, email, passwordHash);
         long bonus = props.signupBonusChips();
         if (bonus > 0) {
             user.credit(bonus);
@@ -105,7 +106,7 @@ public class AuthService {
         return AuthResponse.bearer(tokens.issue(user), tokens.ttlSeconds(), UserResponse.from(user));
     }
 
-    private static int passwordBytes(String password) {
+    static int passwordBytes(String password) {
         return password.getBytes(StandardCharsets.UTF_8).length;
     }
 }

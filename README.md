@@ -18,10 +18,12 @@ Requirements: Docker. To run the backend outside Docker as well: JDK 21+.
 ### Everything in containers
 
 ```bash
-docker compose up --build -d     # OpenBao, Postgres, backend and frontend; app on http://localhost:3000
+docker compose up --build -d     # OpenBao, Postgres, backend, frontend, Mailpit; app on http://localhost:3000
 docker compose down              # stop (data is kept)
 docker compose down -v           # stop and delete all data, including secrets
 ```
+
+Verification emails are not delivered anywhere locally: [Mailpit](https://mailpit.axllent.org) catches them. Read them (and the registration codes) at **http://localhost:8025**.
 
 ### Backend from your IDE or terminal
 
@@ -77,7 +79,9 @@ Browsable API docs: http://localhost:8080/swagger-ui.html (machine-readable: `/v
 
 Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`detail`, `status`, and for validation errors an `errors` object keyed by field).
 
-### `POST /api/auth/register`
+### Registration (two steps, with email verification)
+
+**1. `POST /api/auth/register`** emails a 6-digit code. No account exists yet.
 
 ```json
 { "username": "alice", "email": "alice@example.com", "password": "correct-horse" }
@@ -87,7 +91,18 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`
 - `email`: valid email; unique ignoring case
 - `password`: 8–72 characters (at most 72 bytes)
 
-`201 Created`. New accounts receive 50,000 play chips.
+`202 Accepted`:
+
+```json
+{ "registrationId": "…", "email": "a•••@example.com", "expiresInSeconds": 600, "resendInSeconds": 60 }
+```
+
+Errors: `400` invalid fields, `409` username or email already registered, `429` too many codes
+requested (`retryAfterSeconds`), `503` the email could not be sent. Registering again with the
+same email replaces the previous code.
+
+**2. `POST /api/auth/register/verify`** with `{ "registrationId": "…", "code": "482913" }` creates
+the account (50,000 play chips) and logs in: `201 Created`:
 
 ```json
 {
@@ -98,7 +113,13 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`
 }
 ```
 
-Errors: `400` invalid fields, `409` username or email already taken.
+Errors: `400` wrong code (`attemptsRemaining`; after 5 wrong codes the registration is discarded),
+`410` code expired (codes last 10 minutes), `404` registration no longer exists, `409` the username
+or email was taken meanwhile.
+
+**`POST /api/auth/register/resend`** with `{ "registrationId": "…" }` emails a new code with a
+fresh 10 minutes; the previous code stops working and the wrong-attempt count resets. `202`, same
+body as step 1. At most one email per 60 seconds and 5 per hour to an address (`429` otherwise).
 
 ### `POST /api/auth/login`
 
