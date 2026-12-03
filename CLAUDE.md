@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+Texas Hold'em poker as a website: Java/Spring Boot API + React SPA, played with play chips.
+A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src/core/` free of React.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `backend/` | Spring Boot 4.1, Java 21, Maven (use `./mvnw`). Package `com.poker.holdem` |
+| `backend/.../model/` | Game POJOs (Card, Deck, Player, Table, Hand, Pot, HandRank, EvaluatedHand). No hand evaluator or game engine yet |
+| `backend/.../persistence/` | JPA entities + Spring Data repositories |
+| `backend/.../auth/` | Login, JWT, two-step registration (`auth/registration/`: emailed 6-digit code) |
+| `backend/src/main/resources/db/migration/` | Flyway migrations (`V1__…`, `V2__…`). Hibernate only validates (`ddl-auto: validate`) |
+| `frontend/` | React 19, TypeScript 7, Vite 8, Tailwind 4, React Router, TanStack Query, Zustand, oxlint |
+| `frontend/src/core/` | No React: API client, generated API types, auth store, validation |
+| `frontend/src/ui/`, `features/`, `app/` | Shared components, screens (auth, lobby, rules), routing/guards/layout |
+| `infra/openbao/` | Secrets server config, policy, and `init.sh` (generates secrets on first run) |
+| `docker-compose.yml` | openbao, openbao-init, db (Postgres 16), mailpit, backend, frontend (nginx) |
+
+## Running
+
+```bash
+docker compose up --build -d   # app http://localhost:3000, API :8080, emails http://localhost:8025, OpenBao UI :8200
+docker compose down            # stop, keep data
+docker compose down -v         # wipe ALL data; OpenBao and Postgres volumes must always be wiped together
+```
+
+- Registering needs the 6-digit code from the email: read it in Mailpit (UI or `GET :8025/api/v1/search?query=to:<email>`).
+- Swagger UI: http://localhost:8080/swagger-ui.html
+
+## Testing and checks
+
+- Backend: `cd backend && ./mvnw test`. Repository/API tests use Testcontainers (real Postgres) and are **skipped** if Docker isn't running. API tests extend `support/ApiTestBase` (MockMvc, rolled-back transaction, `RecordingEmailSender` captures codes, `MutableClock` to move time).
+- Frontend: Node is **not installed** on this Mac. Run tooling in Docker from the repo root:
+  ```bash
+  docker run --rm -v "$PWD/frontend":/app -v holdem-fe-node-modules:/app/node_modules -w /app \
+    node:26.13.1-alpine sh -c "npm ci && npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
+  ```
+  Tests are Vitest + Testing Library; `src/test/helpers.tsx` has `renderApp(path, session)` (real routes, mocked `fetch`).
+- Real-browser checks: Playwright in `mcr.microsoft.com/playwright:v1.65.2-noble` against `http://host.docker.internal:3000` (add `--add-host=host.docker.internal:host-gateway`). This has caught bugs unit tests missed (proxy 403s, layout).
+- After changing backend API DTOs/endpoints: start the stack, then regenerate frontend types and commit them:
+  `docker run --rm -v "$PWD/frontend":/app -v holdem-fe-node-modules:/app/node_modules -w /app --add-host=host.docker.internal:host-gateway -e API_DOCS_URL=http://host.docker.internal:8080/v3/api-docs node:26.13.1-alpine npm run gen:api`
+
+## Conventions
+
+- Chips are `long`/`BIGINT`. Cards are 2-char codes (`As`, `Td`): `Card.code()` / `PlayingCard code="As"`.
+- Errors are RFC 9457 problem details from `web/ApiExceptionHandler`; field errors under `errors`, extra fields like `attemptsRemaining`, `retryAfterSeconds`. Frontend reads them via `ApiError` (`fieldErrors`, `numberField()`).
+- Response DTOs are named `*Response`; `OpenApiConfig` marks their fields required so generated TS types aren't optional.
+- New public endpoints must be added to `permitAll` in `config/SecurityConfig`; everything else requires the JWT (`Authorization: Bearer`).
+- Secrets (JWT key, DB password) live in OpenBao at `secret/holdem`, loaded via Spring Cloud Vault (AppRole). Never put secrets in the repo or `.env` files. Tests set their own JWT secret.
+- Use the injected `Clock` bean (not `Instant.now()`) for any time-based rule, so tests can control time.
+- nginx (frontend container) forwards `/api` with `Host $http_host`; the backend trusts forwarded headers. Keep both, or browser POSTs get 403 (CORS).
+- Frontend: mobile-first, touch targets ≥ 44px, real labels/buttons, design tokens in `src/index.css` (`bg-surface`, `text-muted`, `bg-accent`, felt colors). Visual reference: the "Hold'em UI Mockup" design canvas.
+
+## Workflow (the user's preference)
+
+1. For larger features, propose a plan in chat and wait for answers before building. Small, clear asks can be built directly.
+2. Branch from an up-to-date `master` (`feature/…`, `docs/…`, `chore/…`). Never commit to `master`.
+3. Build, run all checks (backend, frontend, and the stack in Docker/Playwright when UI or infra changes), commit locally.
+4. **Push only when the user says so** (they usually want `docker compose down` first). Pushing auto-opens a PR (`.github/workflows/auto-pr.yml`).
+5. Wait for CI and report the PR link and job results. The user reviews and merges on GitHub; never merge.
+
+CI (`.github/workflows/ci.yml`) runs path-filtered `backend`, `frontend`, `docker-stack` jobs (the stack job registers a user end to end via Mailpit) plus `ci-ok`, the **only required check** on `master`.
