@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: holdem
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/holdem}
+    username: ${DB_USERNAME:holdem}
+    password: ${DB_PASSWORD:holdem}
+  jpa:
+    # Flyway owns the schema; Hibernate only checks that entities match it.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
