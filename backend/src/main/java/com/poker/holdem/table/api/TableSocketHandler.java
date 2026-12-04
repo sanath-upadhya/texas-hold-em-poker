@@ -136,7 +136,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
         });
         viewers.computeIfAbsent(tableId, id -> ConcurrentHashMap.newKeySet()).add(viewer);
         String me = viewer.userId().toString();
-        send(viewer, stateMessage(tableId, responses.state(tableId, tables.view(tableId, viewer.userId()), me), List.of()));
+        send(viewer, stateMessage(tableId, responses.state(tableId, tables.view(tableId, viewer.userId()), me, tables.turnClock(tableId)), List.of()));
     }
 
     /** Runs on the table's thread: sends each watcher their own view and the events they may see. */
@@ -154,7 +154,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
                     .filter(e -> TableResponses.visibleTo(e, mySeat))
                     .map(TableResponses::event)
                     .toList();
-            send(viewer, stateMessage(update.tableId(), responses.state(update.tableId(), view, me), events));
+            send(viewer, stateMessage(update.tableId(), responses.state(update.tableId(), view, me, update.clock()), events));
         }
     }
 

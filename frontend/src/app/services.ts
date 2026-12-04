@@ -6,12 +6,19 @@ import { createEndpoints, type Endpoints } from '../core/api/endpoints';
 import { ApiError } from '../core/api/errors';
 import { createAuthStore, type AuthState, type AuthStore } from '../core/auth/authStore';
 import { browserTokenStorage, type TokenStorage } from '../core/auth/tokenStorage';
+import {
+  createTableConnection,
+  sameOriginSocketUrl,
+  type TableConnection,
+} from '../core/table/tableConnection';
 
 /** Everything the UI needs from the outside world, created once per app (or per test). */
 export interface Services {
   auth: AuthStore;
   api: Endpoints;
   queryClient: QueryClient;
+  /** Live table updates over one WebSocket. */
+  tables: TableConnection;
 }
 
 export function createServices(storage: TokenStorage = browserTokenStorage): Services {
@@ -30,11 +37,19 @@ export function createServices(storage: TokenStorage = browserTokenStorage): Ser
       },
     },
   });
-  // Drop cached data from the previous user on sign-out.
-  auth.subscribe((state, prev) => {
-    if (!state.token && prev.token) queryClient.clear();
+  const api = createEndpoints(client);
+  const tables = createTableConnection({
+    getTicket: async () => (await api.socketTicket()).ticket,
+    socketUrl: sameOriginSocketUrl,
   });
-  return { auth, api: createEndpoints(client), queryClient };
+  // Drop cached data and the table socket of the previous user on sign-out.
+  auth.subscribe((state, prev) => {
+    if (!state.token && prev.token) {
+      queryClient.clear();
+      tables.close();
+    }
+  });
+  return { auth, api, queryClient, tables };
 }
 
 export const ServicesContext = createContext<Services | null>(null);

@@ -1,0 +1,481 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router';
+import { useAuth, useServices } from '../../app/services';
+import { ApiError } from '../../core/api/errors';
+import type { ActionRequest, TableStateResponse } from '../../core/api/types';
+import { clockLeft, handRankName, type TableView } from '../../core/table/tableView';
+import { seatPositions } from '../../core/table/seatLayout';
+import { Alert } from '../../ui/Alert';
+import { Button } from '../../ui/Button';
+import { ChipIcon } from '../../ui/ChipIcon';
+import { formatChips } from '../../ui/format';
+import { PlayingCard } from '../../ui/PlayingCard';
+import { formatCountdown, useNow } from '../../ui/useNow';
+import { ActionPanel } from './ActionPanel';
+import { BuyInForm } from './BuyInForm';
+import { SeatPod } from './SeatPod';
+import { useLiveTable } from './useLiveTable';
+
+const STREET_LABEL: Record<string, string> = {
+  WAITING: 'Waiting for the next hand',
+  PRE_FLOP: 'Pre-flop',
+  FLOP: 'Flop',
+  TURN: 'Turn',
+  RIVER: 'River',
+  SHOWDOWN: 'Showdown',
+};
+
+/** A live table: watch it, take a seat, and play. */
+export function TablePage() {
+  const tableId = Number(useParams().tableId);
+  // Keyed so another table starts from scratch.
+  return <LiveTable key={tableId} tableId={tableId} />;
+}
+
+function LiveTable({ tableId }: { tableId: number }) {
+  const { api, queryClient } = useServices();
+  const cachedUser = useAuth((s) => s.user);
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const user = me.data ?? cachedUser;
+  const tables = useQuery({ queryKey: ['tables'], queryFn: api.tables });
+  const summary = tables.data?.find((t) => t.id === tableId);
+  // The first state comes over REST (and tells us if the table doesn't exist); then the socket.
+  const initial = useQuery({
+    queryKey: ['table', tableId],
+    queryFn: () => api.table(tableId),
+    enabled: Number.isInteger(tableId),
+    staleTime: 0,
+  });
+  const { view, status, socketError } = useLiveTable(tableId);
+  const state = view.state ?? initial.data ?? null;
+
+  const [pickedSeat, setPickedSeat] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** Asked to leave during a hand they're dealt into: the server only allows it between hands. */
+  const [leaving, setLeaving] = useState(false);
+
+  const refreshBalance = () => {
+    void queryClient.invalidateQueries({ queryKey: ['me'] });
+    void queryClient.invalidateQueries({ queryKey: ['tables'] });
+  };
+  const onError = (e: Error) => setError(e.message);
+  const sitDown = useMutation({
+    mutationFn: ({ seat, buyIn }: { seat: number; buyIn: number }) =>
+      api.sitDown(tableId, { seat, buyIn }),
+    onSuccess: () => {
+      setPickedSeat(null);
+      setError(null);
+      refreshBalance();
+    },
+    onError,
+  });
+  const standUp = useMutation({
+    mutationFn: () => api.standUp(tableId),
+    onSuccess: () => {
+      setError(null);
+      refreshBalance();
+    },
+    onError,
+    onSettled: () => setLeaving(false),
+  });
+  const sitOutIn = useMutation({
+    mutationFn: (out: boolean) => (out ? api.sitOut(tableId) : api.sitIn(tableId)),
+    onSuccess: () => setError(null),
+    onError,
+  });
+  const act = useMutation({
+    mutationFn: (action: ActionRequest) => api.act(tableId, action),
+    onSuccess: () => setError(null),
+    onError,
+  });
+
+  const mine = state?.seats.find((s) => s.seat === state.yourSeat);
+  const dealtIn = !!mine && state?.street !== 'WAITING' && mine.status !== 'NOT_IN_HAND';
+  const { mutate: leaveSeat, isPending: leavePending } = standUp;
+  useEffect(() => {
+    if (leaving && mine && !dealtIn && !leavePending) leaveSeat();
+  }, [leaving, mine, dealtIn, leavePending, leaveSeat]);
+
+  if (
+    !Number.isInteger(tableId) ||
+    (initial.error instanceof ApiError && initial.error.status === 404)
+  ) {
+    return (
+      <TableFrame title="Table not found" balance={user?.chipBalance}>
+        <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
+          <p className="text-muted">This table doesn't exist or has closed.</p>
+          <Link to="/lobby" className="font-semibold text-accent hover:text-accent-hover">
+            Back to the lobby
+          </Link>
+        </div>
+      </TableFrame>
+    );
+  }
+
+  if (!state) {
+    return (
+      <TableFrame title={summary?.name ?? 'Table'} balance={user?.chipBalance}>
+        <div className="px-4 py-16 text-center">
+          {initial.isError ? (
+            <Alert tone="error">Couldn't load the table. {initial.error.message}</Alert>
+          ) : (
+            <p className="text-muted">Loading the table…</p>
+          )}
+        </div>
+      </TableFrame>
+    );
+  }
+
+  const seated = state.yourSeat >= 0;
+  const mySeat = state.seats.find((s) => s.seat === state.yourSeat);
+  const handRunning = state.street !== 'WAITING';
+  const inHand =
+    handRunning && !!mySeat && (mySeat.status === 'ACTIVE' || mySeat.status === 'ALL_IN');
+  const subtitle = `Blinds ${formatChips(state.smallBlind)}/${formatChips(state.bigBlind)} · ${
+    STREET_LABEL[state.street] ?? state.street
+  }`;
+
+  return (
+    <TableFrame title={state.name} subtitle={subtitle} balance={user?.chipBalance}>
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-3 pb-6 pt-3 md:px-6">
+        {status === 'reconnecting' && (
+          <p
+            role="status"
+            className="rounded-lg bg-surface px-3 py-2 text-center text-sm text-muted"
+          >
+            Connection lost. Reconnecting…
+          </p>
+        )}
+        {(error ?? socketError) && (
+          <Alert tone="error" onDismiss={() => setError(null)}>
+            {error ?? socketError}
+          </Alert>
+        )}
+
+        <Felt
+          state={state}
+          view={view}
+          canPickSeat={!seated}
+          onPickSeat={(seat) => {
+            setError(null);
+            setPickedSeat(seat);
+          }}
+        />
+
+        {pickedSeat !== null && !seated && (
+          <BuyInForm
+            seat={pickedSeat}
+            minBuyIn={summary?.minBuyIn ?? state.bigBlind * 20}
+            maxBuyIn={summary?.maxBuyIn ?? state.bigBlind * 100}
+            balance={user?.chipBalance ?? 0}
+            busy={sitDown.isPending}
+            onConfirm={(buyIn) => sitDown.mutate({ seat: pickedSeat, buyIn })}
+            onCancel={() => setPickedSeat(null)}
+          />
+        )}
+
+        {!seated && pickedSeat === null && (
+          <p className="text-center text-sm text-muted">
+            {state.seats.length < state.maxSeats
+              ? 'Pick an empty seat to join the game.'
+              : 'The table is full. You can watch.'}
+          </p>
+        )}
+
+        {seated && mySeat && (
+          <section aria-label="Your hand" className="flex flex-col gap-3">
+            <HeroCards state={state} view={view} />
+            {state.legalActions.yourTurn ? (
+              <>
+                <TurnClock view={view} />
+                <ActionPanel
+                  key={`${state.handNumber}-${state.street}-${state.currentBet}`}
+                  state={state}
+                  busy={act.isPending}
+                  onAct={(a) => act.mutate(a)}
+                />
+              </>
+            ) : (
+              <p className="text-center text-sm text-muted">
+                {waitingText(state, inHand, mySeat.sittingOut)}
+              </p>
+            )}
+            <div className="flex justify-center gap-2">
+              <Button
+                variant="ghost"
+                loading={sitOutIn.isPending}
+                onClick={() => sitOutIn.mutate(!mySeat.sittingOut)}
+              >
+                {mySeat.sittingOut ? "I'm back" : 'Sit out next hand'}
+              </Button>
+              {dealtIn ? (
+                <Button
+                  variant="ghost"
+                  aria-pressed={leaving}
+                  loading={standUp.isPending}
+                  onClick={() => setLeaving((l) => !l)}
+                >
+                  {leaving ? 'Leaving after this hand' : 'Leave after this hand'}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  loading={standUp.isPending}
+                  onClick={() => standUp.mutate()}
+                >
+                  Leave seat
+                </Button>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    </TableFrame>
+  );
+}
+
+function waitingText(state: TableStateResponse, inHand: boolean, sittingOut: boolean): string {
+  if (sittingOut) return "You're sitting out. You'll be dealt in when you come back.";
+  if (state.street === 'WAITING') {
+    return state.seats.filter((s) => !s.sittingOut).length < 2
+      ? 'Waiting for another player…'
+      : 'Next hand starting soon…';
+  }
+  if (!inHand) return "You'll be dealt in next hand.";
+  const toAct = state.seats.find((s) => s.seat === state.toActSeat);
+  return toAct ? `Waiting for ${toAct.name}…` : '';
+}
+
+/** Header of the table page: back to the lobby, the table, and the balance. */
+function TableFrame({
+  title,
+  subtitle,
+  balance,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  balance?: number;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="flex h-14 items-center justify-between gap-3 border-b border-border px-3 md:px-6">
+        <Link
+          to="/lobby"
+          aria-label="Back to the lobby"
+          className="grid size-11 place-items-center rounded-[10px] border border-border bg-surface hover:bg-surface-2"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="size-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden="true"
+          >
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+        </Link>
+        <div className="flex min-w-0 flex-col items-center">
+          <h1 className="truncate text-[15px] font-semibold">{title}</h1>
+          {subtitle && <span className="truncate text-xs text-muted">{subtitle}</span>}
+        </div>
+        <div
+          className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5"
+          title="Chip balance"
+        >
+          <ChipIcon className="size-3.5 text-accent" />
+          <span className="text-[13px] font-semibold">
+            <span className="sr-only">Balance </span>
+            {balance === undefined ? '—' : formatChips(balance)}
+          </span>
+        </div>
+      </header>
+      {children}
+    </div>
+  );
+}
+
+/** The oval table with the seats around it, the board and the pot in the middle. */
+function Felt({
+  state,
+  view,
+  canPickSeat,
+  onPickSeat,
+}: {
+  state: TableStateResponse;
+  view: TableView;
+  canPickSeat: boolean;
+  onPickSeat: (seat: number) => void;
+}) {
+  const now = useNow(250);
+  const handRunning = state.street !== 'WAITING';
+  const result = !handRunning ? view.result : null;
+  const board = handRunning ? state.board : (result?.board ?? []);
+  const bySeat = new Map(state.seats.map((s) => [s.seat, s]));
+  const positions = seatPositions(state.maxSeats, Math.max(0, state.yourSeat));
+
+  const clock = clockLeft(view, now);
+  const clockSeat = view.state?.actionClock.seat ?? -1;
+  const clockTotal = view.state
+    ? view.state.actionClock.actionMsLeft + view.state.actionClock.timeBankMsLeft
+    : 0;
+
+  return (
+    <div className="relative mx-auto aspect-[3/4] w-full max-w-[480px] md:aspect-[16/9] md:max-w-[880px]">
+      <div
+        className="absolute inset-[9%] rounded-[50%] border-[10px] border-[#0b1f14] bg-[radial-gradient(ellipse_at_50%_45%,var(--color-felt-light)_0%,var(--color-felt-dark)_72%)] shadow-[0_0_0_2px_var(--color-border),inset_0_0_30px_rgba(0,0,0,.45),0_20px_40px_rgba(0,0,0,.5)]"
+        aria-hidden="true"
+      />
+
+      <div className="absolute inset-x-[8%] top-1/2 flex -translate-y-1/2 flex-col items-center gap-2">
+        <div
+          className={`flex items-center gap-1.5 rounded-full bg-black/35 px-3 py-1 ${
+            handRunning ? '' : 'invisible'
+          }`}
+        >
+          <ChipIcon className="size-4 text-accent" />
+          <span className="text-sm font-bold">Pot {formatChips(state.potTotal)}</span>
+        </div>
+        <div className="flex gap-1" role="list" aria-label="Board">
+          {Array.from({ length: 5 }, (_, i) =>
+            board[i] ? (
+              <div role="listitem" key={board[i]}>
+                <PlayingCard code={board[i]} size="sm" />
+              </div>
+            ) : (
+              <div
+                key={`empty-${i}`}
+                aria-hidden="true"
+                className="h-[62px] w-11 rounded-md border-2 border-dashed border-white/20"
+              />
+            ),
+          )}
+        </div>
+        {result && <ResultLine state={state} view={view} />}
+      </div>
+
+      {positions.map(({ seat, x, y }) => {
+        const player = bySeat.get(seat);
+        const betX = 50 + (x - 50) * 0.55;
+        const betY = 50 + (y - 50) * 0.55;
+        return (
+          <div key={seat}>
+            {player && player.streetBet > 0 && handRunning && (
+              <span
+                className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-xs font-semibold"
+                style={{ left: `${betX}%`, top: `${betY}%` }}
+              >
+                <ChipIcon className="size-3 text-accent" />
+                {formatChips(player.streetBet)}
+              </span>
+            )}
+            <div
+              className="absolute -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${x}%`, top: `${y}%` }}
+            >
+              {player ? (
+                <SeatPod
+                  seat={player}
+                  isYou={seat === state.yourSeat}
+                  isButton={seat === state.buttonSeat && state.handNumber > 0}
+                  toAct={handRunning && seat === state.toActSeat}
+                  clockFraction={
+                    handRunning && seat === clockSeat && clockTotal > 0
+                      ? (clock.actionMs + clock.timeBankMs) / clockTotal
+                      : null
+                  }
+                  inTimeBank={clock.actionMs === 0}
+                  lastAction={view.lastActions[seat]}
+                  shownCards={result?.shown[seat]?.cards}
+                  won={result?.winnings[seat]}
+                  handRunning={handRunning}
+                />
+              ) : canPickSeat ? (
+                <button
+                  type="button"
+                  onClick={() => onPickSeat(seat)}
+                  aria-label={`Sit in seat ${seat + 1}`}
+                  className="grid min-h-11 w-[84px] place-items-center rounded-xl border-2 border-dashed border-white/30 bg-black/25 text-xs font-semibold text-text-2 hover:border-accent hover:text-text md:w-[104px]"
+                >
+                  Sit here
+                </button>
+              ) : (
+                <span
+                  className="block h-11 w-[84px] rounded-xl border border-dashed border-white/10 md:w-[104px]"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "alice wins 120 with a flush" under the board after a hand. */
+function ResultLine({ state, view }: { state: TableStateResponse; view: TableView }) {
+  const result = view.result;
+  if (!result) return null;
+  const parts = Object.entries(result.winnings).map(([seat, won]) => {
+    const n = Number(seat);
+    const name =
+      n === state.yourSeat
+        ? 'You'
+        : (state.seats.find((s) => s.seat === n)?.name ?? `Seat ${n + 1}`);
+    const rank = result.shown[n]?.rank;
+    return `${name} ${n === state.yourSeat ? 'win' : 'wins'} ${formatChips(won)}${rank ? ` with ${handRankName(rank).toLowerCase()}` : ''}`;
+  });
+  return (
+    <p
+      role="status"
+      className="rounded-lg bg-black/45 px-3 py-1 text-center text-[13px] font-semibold text-accent"
+    >
+      {parts.join(' · ')}
+    </p>
+  );
+}
+
+/** The viewer's hole cards, large, under the table. */
+function HeroCards({ state, view }: { state: TableStateResponse; view: TableView }) {
+  const mine = state.seats.find((s) => s.seat === state.yourSeat);
+  const cards =
+    mine && mine.holeCards.length > 0
+      ? mine.holeCards
+      : state.street === 'WAITING'
+        ? (view.result?.yourCards ?? [])
+        : [];
+  if (cards.length === 0) return null;
+  const folded = mine?.status === 'FOLDED' || state.street === 'WAITING';
+  return (
+    <div
+      className={`flex justify-center gap-2 ${folded ? 'opacity-50' : ''}`}
+      role="list"
+      aria-label="Your cards"
+    >
+      {cards.map((c, i) => (
+        <div role="listitem" key={c} className={i === 0 ? '-rotate-3' : 'rotate-3'}>
+          <PlayingCard code={c} size="md" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Time left to act: the action clock, then the time bank. */
+function TurnClock({ view }: { view: TableView }) {
+  const now = useNow(250);
+  const { actionMs, timeBankMs } = clockLeft(view, now);
+  if (!view.state || view.state.actionClock.seat < 0) return null;
+  const inBank = actionMs === 0;
+  return (
+    <p
+      className={`text-center text-sm font-semibold ${inBank ? 'text-danger-text' : 'text-text-2'}`}
+    >
+      Your turn · {inBank ? `time bank ${formatCountdown(timeBankMs)}` : formatCountdown(actionMs)}
+    </p>
+  );
+}

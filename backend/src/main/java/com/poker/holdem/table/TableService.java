@@ -261,6 +261,11 @@ public class TableService {
         return join(table(tableId).actor().view(viewerId == null ? null : viewerId.toString()));
     }
 
+    /** The action clock of whoever is to act at this table now. */
+    public TurnClock turnClock(long tableId) {
+        return join(table(tableId).actor().turnClock());
+    }
+
     public void subscribe(long tableId, Consumer<TableActor.Update> listener) {
         table(tableId).actor().subscribe(listener);
     }

@@ -121,6 +121,36 @@ class TableActorTest {
     }
 
     @Test
+    void updatesCarryTheClockOfThePersonToAct() {
+        List<TurnClock> clocks = new ArrayList<>();
+        actor.subscribe(update -> clocks.add(update.clock()));
+        sit(0, 1);
+        assertFalse(clocks.getLast().running(), "no clock between hands");
+
+        timers.advance(PROPS.nextHandDelay());
+        TurnClock p0 = clocks.getLast();
+        assertEquals(0, p0.seat());
+        assertEquals(Duration.ofSeconds(30), p0.actionLeft(clock.instant()));
+        assertEquals(Duration.ofSeconds(45), p0.timeBankLeft(clock.instant()));
+
+        timers.advance(Duration.ofSeconds(40));
+        assertEquals(Duration.ZERO, p0.actionLeft(clock.instant()));
+        assertEquals(Duration.ofSeconds(35), p0.timeBankLeft(clock.instant()));
+        assertEquals(p0, actor.turnClock().join(), "asking gives the same clock");
+
+        act("p0", ActionType.CALL);
+        TurnClock p1 = clocks.getLast();
+        assertEquals(1, p1.seat());
+        assertEquals(Duration.ofSeconds(30), p1.actionLeft(clock.instant()));
+        act("p1", ActionType.CHECK);
+        act("p1", ActionType.CHECK);
+        assertEquals(Duration.ofSeconds(35), clocks.getLast().timeBank(), "p0's bank after spending 10 s");
+
+        act("p0", ActionType.FOLD);
+        assertFalse(clocks.getLast().running(), "the hand is over");
+    }
+
+    @Test
     void anOldTimerDoesNothingAfterThePlayerActed() {
         sit(0, 1);
         timers.advance(PROPS.nextHandDelay());
