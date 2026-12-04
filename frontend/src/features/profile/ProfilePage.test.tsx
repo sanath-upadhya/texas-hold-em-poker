@@ -113,4 +113,95 @@ describe('ProfilePage', () => {
     expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/profile');
   });
+  describe('change password', () => {
+    async function fillPasswords(
+      user: ReturnType<typeof renderApp>['user'],
+      current: string,
+      next: string,
+      confirm = next,
+    ) {
+      await user.click(await screen.findByRole('button', { name: 'Change password' }));
+      await user.type(screen.getByLabelText('Current password'), current);
+      await user.type(screen.getByLabelText('New password'), next);
+      await user.type(screen.getByLabelText('Confirm new password'), confirm);
+      await user.click(screen.getByRole('button', { name: 'Update password' }));
+    }
+
+    it('shows the password boxes only after clicking Change password', async () => {
+      mockFetch(withLobby(() => json(200, alice)));
+      const { user } = renderApp('/profile', validSession());
+
+      const open = await screen.findByRole('button', { name: 'Change password' });
+      expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+      await user.click(open);
+      expect(screen.getByLabelText('Current password')).toHaveFocus();
+      expect(screen.getByLabelText('New password')).toBeInTheDocument();
+      expect(screen.getByLabelText('Confirm new password')).toBeInTheDocument();
+
+      await user.click(
+        within(screen.getByRole('form', { name: 'Change password' })).getByRole('button', {
+          name: 'Cancel',
+        }),
+      );
+      expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Change password' })).toBeInTheDocument();
+    });
+
+    it('sends the current and new password, then closes the boxes', async () => {
+      const fetch = mockFetch(
+        withLobby((url) =>
+          url === '/api/users/me/password' ? new Response(null, { status: 204 }) : json(200, alice),
+        ),
+      );
+      const { user, router } = renderApp('/profile', validSession());
+
+      await fillPasswords(user, 'correct-horse', 'battery-staple');
+
+      expect(await screen.findByText('Password changed.')).toBeInTheDocument();
+      const put = fetch.mock.calls.find(([url]) => url === '/api/users/me/password');
+      expect(put?.[1]?.method).toBe('PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({
+        currentPassword: 'correct-horse',
+        newPassword: 'battery-staple',
+      });
+      expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Change password' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/profile');
+    });
+
+    it('checks the new password before sending', async () => {
+      const fetch = mockFetch(withLobby(() => json(200, alice)));
+      const { user } = renderApp('/profile', validSession());
+
+      await fillPasswords(user, 'correct-horse', 'battery-staple', 'battery-stapler');
+
+      expect(screen.getByLabelText('Confirm new password')).toHaveAccessibleDescription(
+        "Passwords don't match",
+      );
+      expect(fetch.mock.calls.some(([url]) => url === '/api/users/me/password')).toBe(false);
+    });
+
+    it('shows a wrong current password on its field and stays signed in', async () => {
+      mockFetch(
+        withLobby((url) =>
+          url === '/api/users/me/password'
+            ? json(400, {
+                status: 400,
+                detail: 'Validation failed',
+                errors: { currentPassword: 'Current password is incorrect' },
+              })
+            : json(200, alice),
+        ),
+      );
+      const { user, router } = renderApp('/profile', validSession());
+
+      await fillPasswords(user, 'wrong-password', 'battery-staple');
+
+      expect(await screen.findByLabelText('Current password')).toHaveAccessibleDescription(
+        'Current password is incorrect',
+      );
+      expect(screen.queryByText('Password changed.')).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/profile');
+    });
+  });
 });

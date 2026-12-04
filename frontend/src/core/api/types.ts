@@ -9,6 +9,7 @@ export type PendingRegistrationResponse = components['schemas']['PendingRegistra
 export type VerifyRegistrationRequest = components['schemas']['VerifyRegistrationRequest'];
 export type Avatar = components['schemas']['Avatar'];
 export type UpdateAvatarRequest = components['schemas']['UpdateAvatarRequest'];
+export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type TableSummaryResponse = components['schemas']['TableSummaryResponse'];
 export type StakeLevelResponse = components['schemas']['StakeLevelResponse'];
 export type PlayResponse = components['schemas']['PlayResponse'];
