@@ -65,7 +65,7 @@ docker compose down -v         # wipe ALL data; OpenBao and Postgres volumes mus
 ## Workflow (the user's preference)
 
 1. For larger features, propose a plan in chat and wait for answers before building. Small, clear asks can be built directly.
-2. Branch from an up-to-date `master` (`feature/…`, `docs/…`, `chore/…`). Never commit to `master`.
+2. Branch from an up-to-date `master`, one new branch per PR named after the work: `feature/<short-description>` (or `fix/`, `docs/`, `chore/`). Push there, not to a session's auto-generated `claude/…` branch, and never reuse a branch for a later PR. Never commit to `master`.
 3. Build, run all checks (backend, frontend, and the stack in Docker/Playwright when UI or infra changes), commit locally.
 4. **Push only when the user says so** (they usually want `docker compose down` first). Pushing auto-opens a PR (`.github/workflows/auto-pr.yml`).
 5. Wait for CI and report the PR link and job results. The user reviews and merges on GitHub; never merge.
