@@ -49,7 +49,9 @@ describe('TablePage', () => {
     const { user } = renderApp('/tables/1', validSession());
 
     expect(await screen.findByRole('heading', { name: 'Penny Lane' })).toBeInTheDocument();
-    expect(screen.getByText(/Blinds 1\/2 · Waiting for the next hand/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Blinds 1\/2 · Normal 30 s · Waiting for the next hand/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('group', { name: /^bob, 200 chips/ })).toBeInTheDocument();
     const ws = await liveSocket();
     expect(ws.sent).toContainEqual({ type: 'subscribe', tableId: 1 });

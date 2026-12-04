@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,7 +46,13 @@ public class TableController {
         return tables.listTables().stream().map(responses::summary).toList();
     }
 
-    /** The public stake levels, each with its open tables. */
+    /** The clock speeds players can pick, the default first. */
+    @GetMapping("/speeds")
+    public List<TableSpeedResponse> speeds() {
+        return publicTables.speeds().stream().map(responses::speed).toList();
+    }
+
+    /** The public stake levels, each with its open tables at every speed. */
     @GetMapping("/levels")
     public List<StakeLevelResponse> levels() {
         return publicTables.levels().stream().map(l -> new StakeLevelResponse(l.level().id(), l.level().name(),
@@ -55,12 +62,14 @@ public class TableController {
     }
 
     /**
-     * A table at the stake level with a seat for the caller (the one they sit at, the busiest one
-     * with room, or a new one). Sitting down is then up to them.
+     * A table at the stake level and clock speed (default: the first speed) with a seat for the
+     * caller (the one they sit at, the busiest one with room, or a new one). Sitting down is then
+     * up to them.
      */
     @PostMapping("/levels/{levelId}/play")
-    public PlayResponse play(@AuthenticationPrincipal Jwt jwt, @PathVariable String levelId) {
-        return new PlayResponse(publicTables.tableFor(levelId, userId(jwt)));
+    public PlayResponse play(@AuthenticationPrincipal Jwt jwt, @PathVariable String levelId,
+                             @RequestParam(required = false) String speed) {
+        return new PlayResponse(publicTables.tableFor(levelId, speed, userId(jwt)));
     }
 
     @GetMapping("/{tableId}")

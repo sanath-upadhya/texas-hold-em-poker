@@ -1,9 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { Alert } from '../../ui/Alert';
-import type { StakeLevelResponse, TableSummaryResponse } from '../../core/api/types';
+import type {
+  StakeLevelResponse,
+  TableSpeedResponse,
+  TableSummaryResponse,
+} from '../../core/api/types';
 import { formatChips } from '../../ui/format';
 
 export function LobbyPage() {
@@ -67,35 +71,71 @@ export function LobbyPage() {
   );
 }
 
-/** The stake levels with their tables; refreshed every few seconds so seat counts stay current. */
+const SPEED_KEY = 'holdem.lobby.speed';
+const DEFAULT_SPEED = 'normal';
+
+function storedSpeed(): string {
+  try {
+    return localStorage.getItem(SPEED_KEY) ?? DEFAULT_SPEED;
+  } catch {
+    return DEFAULT_SPEED;
+  }
+}
+
+/**
+ * The stake levels with their tables at the chosen clock speed; refreshed every few seconds so
+ * seat counts stay current. The speed the player picked last is remembered on this device.
+ */
 function TableList() {
   const { api } = useServices();
+  const speeds = useQuery({ queryKey: ['speeds'], queryFn: api.speeds, staleTime: Infinity });
   const levels = useQuery({ queryKey: ['levels'], queryFn: api.levels, refetchInterval: 5000 });
-  const anyTables = levels.data?.some((level) => level.tables.length > 0) ?? false;
+  const [picked, setPicked] = useState(storedSpeed);
+  const speedList = speeds.data ?? [];
+  // A remembered speed the server no longer offers falls back to the default (the first one).
+  const speed = speedList.some((s) => s.id === picked)
+    ? picked
+    : (speedList[0]?.id ?? DEFAULT_SPEED);
+  const pick = (id: string) => {
+    setPicked(id);
+    try {
+      localStorage.setItem(SPEED_KEY, id);
+    } catch {
+      // Private browsing: the choice just isn't remembered.
+    }
+  };
+  const visible = levels.data?.map((level) => ({
+    ...level,
+    tables: level.tables.filter((t) => t.speed === speed),
+  }));
+  const anyTables = visible?.some((level) => level.tables.length > 0) ?? false;
 
   return (
     <section aria-labelledby="tables-heading" className="flex flex-col gap-3">
-      <h2
-        id="tables-heading"
-        className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted"
-      >
-        Tables
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2
+          id="tables-heading"
+          className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted"
+        >
+          Tables
+        </h2>
+        {speedList.length > 1 && <SpeedToggle speeds={speedList} value={speed} onChange={pick} />}
+      </div>
       {levels.isPending && <p className="text-muted">Loading tables…</p>}
       {levels.isError && (
         <Alert tone="error">Couldn't load the tables. {levels.error.message}</Alert>
       )}
-      {levels.data && !anyTables && (
+      {visible && !anyTables && (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
           <div className="size-12 rounded-xl border-2 border-felt-rail bg-[radial-gradient(circle_at_50%_40%,var(--color-felt-light),var(--color-felt-dark))]" />
           <p className="text-lg font-semibold">No tables are open</p>
           <p className="max-w-sm text-[15px] text-muted">Check back soon.</p>
         </div>
       )}
-      {levels.data && anyTables && (
+      {visible && anyTables && (
         <div className="flex flex-col gap-6">
-          {levels.data.map((level) => (
-            <StakeLevel key={level.id} level={level} />
+          {visible.map((level) => (
+            <StakeLevel key={level.id} level={level} speed={speed} />
           ))}
         </div>
       )}
@@ -103,12 +143,55 @@ function TableList() {
   );
 }
 
+/** Normal / Turbo: which clock speed the lobby shows and Play seats you at. */
+function SpeedToggle({
+  speeds,
+  value,
+  onChange,
+}: {
+  speeds: TableSpeedResponse[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const current = speeds.find((s) => s.id === value);
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div
+        role="group"
+        aria-label="Table speed"
+        className="inline-flex rounded-[12px] border border-border bg-surface p-1"
+      >
+        {speeds.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-pressed={s.id === value}
+            onClick={() => onChange(s.id)}
+            className={`min-h-11 min-w-20 rounded-[9px] px-4 text-[15px] font-semibold ${
+              s.id === value
+                ? 'bg-accent text-on-accent'
+                : 'text-text-2 hover:bg-surface-2 hover:text-text'
+            }`}
+          >
+            {s.name}
+          </button>
+        ))}
+      </div>
+      {current && (
+        <p className="text-[12px] text-muted">
+          {current.actionSeconds} s per move · {current.timeBankSeconds} s time bank
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** One stake level: its blinds, a Play button that finds you a seat, and its tables. */
-function StakeLevel({ level }: { level: StakeLevelResponse }) {
+function StakeLevel({ level, speed }: { level: StakeLevelResponse; speed: string }) {
   const { api } = useServices();
   const navigate = useNavigate();
   const play = useMutation({
-    mutationFn: () => api.play(level.id),
+    mutationFn: () => api.play(level.id, speed),
     onSuccess: ({ tableId }) => navigate(`/tables/${tableId}`),
   });
   const seated = level.tables.reduce((sum, t) => sum + t.players, 0);

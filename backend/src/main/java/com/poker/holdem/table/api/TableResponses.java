@@ -5,6 +5,8 @@ import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.engine.TableView;
 import com.poker.holdem.model.Card;
 import com.poker.holdem.persistence.entity.PokerTableEntity;
+import com.poker.holdem.table.PublicTableProperties;
+import com.poker.holdem.table.TableRuntimeProperties;
 import com.poker.holdem.table.TableService;
 import com.poker.holdem.table.TurnClock;
 import java.time.Clock;
@@ -21,16 +23,37 @@ public class TableResponses {
 
     private final TableService tables;
     private final Clock clock;
+    private final PublicTableProperties publicTables;
+    private final TableRuntimeProperties runtime;
 
-    public TableResponses(TableService tables, Clock clock) {
+    public TableResponses(TableService tables, Clock clock, PublicTableProperties publicTables,
+                          TableRuntimeProperties runtime) {
         this.tables = tables;
         this.clock = clock;
+        this.publicTables = publicTables;
+        this.runtime = runtime;
+    }
+
+    public TableSpeedResponse speed(PublicTableProperties.Speed s) {
+        TableRuntimeProperties timing = runtime.withClock(
+                s.actionTimeout() == null ? null : s.actionTimeout().toMillis(),
+                s.timeBank() == null ? null : s.timeBank().toMillis());
+        return new TableSpeedResponse(s.id(), s.name(), timing.actionTimeout().toSeconds(),
+                timing.timeBank().toSeconds());
+    }
+
+    /** The speed's name for players, or the id with a capital letter if no speed has it. */
+    private String speedName(String speedId) {
+        return publicTables.speed(speedId).map(PublicTableProperties.Speed::name)
+                .orElseGet(() -> speedId.isEmpty() ? speedId
+                        : Character.toUpperCase(speedId.charAt(0)) + speedId.substring(1));
     }
 
     public TableSummaryResponse summary(TableService.TableSummary t) {
         PokerTableEntity i = t.info();
         return new TableSummaryResponse(i.getId(), i.getName(), i.getSmallBlind(), i.getBigBlind(), i.getAnte(),
-                i.getMinBuyIn(), i.getMaxBuyIn(), i.getMaxSeats(), t.players());
+                i.getMinBuyIn(), i.getMaxBuyIn(), i.getMaxSeats(), t.players(), i.getSpeed(),
+                tables.clockOf(i).actionTimeout().toSeconds(), tables.clockOf(i).timeBank().toSeconds());
     }
 
     public TableStateResponse state(long tableId, TableView view, String viewerId, TurnClock turnClock) {
@@ -52,7 +75,9 @@ public class TableResponses {
         return new TableStateResponse(tableId, info.getName(), info.getSmallBlind(), info.getBigBlind(),
                 info.getMaxSeats(), view.handNumber(), view.buttonSeat(),
                 view.street() == null ? "WAITING" : view.street().name(), codes(view.board()), view.potTotal(),
-                view.currentBet(), view.toActSeat(), yourSeat, seats, legal, actionClock(turnClock));
+                view.currentBet(), view.toActSeat(), yourSeat, seats, legal, actionClock(turnClock), info.getSpeed(),
+                speedName(info.getSpeed()), tables.clockOf(info).actionTimeout().toSeconds(),
+                tables.clockOf(info).timeBank().toSeconds());
     }
 
     /** Milliseconds left, measured now, so the client needn't trust its own clock. */

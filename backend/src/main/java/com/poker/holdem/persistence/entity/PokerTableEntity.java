@@ -50,6 +50,18 @@ public class PokerTableEntity {
     @Column(name = "stake_level", length = 32)
     private String stakeLevel;
 
+    /** The table's clock speed ({@code app.public-tables.speeds}), "normal" unless set. */
+    @Column(nullable = false, length = 16)
+    private String speed = "normal";
+
+    /** Time per decision at this table, or null for the server default. */
+    @Column(name = "action_timeout_ms")
+    private Long actionTimeoutMs;
+
+    /** Each player's time bank at this table, or null for the server default. */
+    @Column(name = "time_bank_ms")
+    private Long timeBankMs;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -115,6 +127,18 @@ public class PokerTableEntity {
 
     public String getStakeLevel() {
         return stakeLevel;
+    }
+
+    public String getSpeed() {
+        return speed;
+    }
+
+    public Long getActionTimeoutMs() {
+        return actionTimeoutMs;
+    }
+
+    public Long getTimeBankMs() {
+        return timeBankMs;
     }
 
     public Instant getCreatedAt() {

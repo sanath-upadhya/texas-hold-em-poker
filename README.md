@@ -133,6 +133,8 @@ Backend settings, normally provided by `docker-compose.yml` or `scripts/backend-
 
 **Public tables.** The lobby's tables are managed by the server, per stake level (`app.public-tables.levels` in `application.yml`: blinds, buy-ins, seats, min and max tables). One backend at a time is the table manager: it keeps each level's minimum open, opens another table at a level once every table there has at most one free seat, and closes extra tables that have been empty for 10 minutes. If that backend stops, another takes the role over. The lobby lists the tables by stake level (`GET /api/tables/levels`); **Play** (`POST /api/tables/levels/{id}/play`) picks the table you already sit at, else the busiest table with a free seat, else opens one.
 
+**Clock speeds.** Every level has tables at each speed in `app.public-tables.speeds`: Normal (30 s per decision, 45 s time bank) and Turbo (15 s, 20 s). The lobby has a Normal / Turbo switch (remembered on the device) that filters the tables and sets the speed Play uses (`?speed=turbo`); `GET /api/tables/speeds` lists them. A table copies its speed's clock when it opens, so changing the config only affects new tables.
+
 **Tables across backends.** Each table runs on one backend at a time (a lease in Postgres). Every backend takes up to its fair share of the tables (spread evenly over the running backends), and every 30 s a backend running more than 10% over the average hands its quietest tables to the others, at most 5 at a time, each once its current hand has ended. On `docker compose stop` a backend does the same for all of its tables, waiting up to `SHUTDOWN_WAIT` for running hands; a backend that dies loses its tables to the others after about 10 s, and the running hand carries on from its log.
 
 ## API

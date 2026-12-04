@@ -1,6 +1,7 @@
 import type {
   SeatResponse,
   StakeLevelResponse,
+  TableSpeedResponse,
   TableStateResponse,
   TableSummaryResponse,
 } from '../core/api/types';
@@ -15,7 +16,15 @@ export const pennyLane: TableSummaryResponse = {
   maxBuyIn: 200,
   maxSeats: 6,
   players: 1,
+  speed: 'normal',
+  actionSeconds: 30,
+  timeBankSeconds: 45,
 };
+
+export const speeds: TableSpeedResponse[] = [
+  { id: 'normal', name: 'Normal', actionSeconds: 30, timeBankSeconds: 45 },
+  { id: 'turbo', name: 'Turbo', actionSeconds: 15, timeBankSeconds: 20 },
+];
 
 /** The 1/2 stake level with the given tables (Penny Lane by default). */
 export function microLevel(tables: TableSummaryResponse[] = [pennyLane]): StakeLevelResponse {
@@ -75,6 +84,10 @@ export function tableState(overrides: Partial<TableStateResponse> = {}): TableSt
     seats: [seat()],
     legalActions: notYourTurn,
     actionClock: { seat: -1, actionMsLeft: 0, timeBankMsLeft: 0 },
+    speed: 'normal',
+    speedName: 'Normal',
+    actionSeconds: 30,
+    timeBankSeconds: 45,
     ...overrides,
   };
 }

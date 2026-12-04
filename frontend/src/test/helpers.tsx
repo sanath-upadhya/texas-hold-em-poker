@@ -64,7 +64,10 @@ export function mockFetch(handler: Handler) {
 
 /** Answers the lobby's table list with no tables, and everything else with `handler`. */
 export function withLobby(handler: Handler): Handler {
-  return (url, init) => (url === '/api/tables/levels' ? json(200, []) : handler(url, init));
+  return (url, init) =>
+    url === '/api/tables/levels' || url === '/api/tables/speeds'
+      ? json(200, [])
+      : handler(url, init);
 }
 
 /** Renders the real app (routes, guards, services) at `path`, with in-memory token storage. */

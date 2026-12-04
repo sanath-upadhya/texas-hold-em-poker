@@ -133,8 +133,8 @@ function LiveTable({ tableId }: { tableId: number }) {
   const inHand =
     handRunning && !!mySeat && (mySeat.status === 'ACTIVE' || mySeat.status === 'ALL_IN');
   const subtitle = `Blinds ${formatChips(state.smallBlind)}/${formatChips(state.bigBlind)} · ${
-    STREET_LABEL[state.street] ?? state.street
-  }`;
+    state.speedName
+  } ${state.actionSeconds} s · ${STREET_LABEL[state.street] ?? state.street}`;
 
   return (
     <TableFrame title={state.name} subtitle={subtitle} balance={user?.chipBalance}>

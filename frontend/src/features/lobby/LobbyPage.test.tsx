@@ -1,9 +1,11 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { alice, json, mockFetch, renderApp, validSession, withLobby } from '../../test/helpers';
-import { microLevel, pennyLane } from '../../test/tableFixtures';
+import { microLevel, pennyLane, speeds } from '../../test/tableFixtures';
 
 describe('LobbyPage', () => {
+  beforeEach(() => localStorage.clear());
+
   it('shows the user and their current balance from /api/users/me', async () => {
     const fetch = mockFetch(withLobby(() => json(200, { ...alice, chipBalance: 48_200 })));
     renderApp('/lobby', validSession());
@@ -36,9 +38,11 @@ describe('LobbyPage', () => {
 
   it('lists the stake levels with their tables and opens one', async () => {
     const full = { ...pennyLane, id: 2, name: 'Penny Lane 2', players: 6 };
-    mockFetch((url) =>
-      url === '/api/tables/levels' ? json(200, [microLevel([pennyLane, full])]) : json(200, alice),
-    );
+    mockFetch((url) => {
+      if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/tables/levels') return json(200, [microLevel([pennyLane, full])]);
+      return json(200, alice);
+    });
     const { user, router } = renderApp('/lobby', validSession());
 
     expect(await screen.findByRole('heading', { name: 'Blinds 1/2' })).toBeInTheDocument();
@@ -53,8 +57,9 @@ describe('LobbyPage', () => {
 
   it('plays: the server picks a table at those stakes', async () => {
     const fetch = mockFetch((url) => {
+      if (url === '/api/tables/speeds') return json(200, speeds);
       if (url === '/api/tables/levels') return json(200, [microLevel()]);
-      if (url === '/api/tables/levels/micro/play') return json(200, { tableId: 7 });
+      if (url === '/api/tables/levels/micro/play?speed=normal') return json(200, { tableId: 7 });
       return json(200, alice);
     });
     const { user, router } = renderApp('/lobby', validSession());
@@ -62,14 +67,17 @@ describe('LobbyPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Play at blinds 1/2' }));
 
     expect(router.state.location.pathname).toBe('/tables/7');
-    const call = fetch.mock.calls.find(([url]) => url === '/api/tables/levels/micro/play');
+    const call = fetch.mock.calls.find(
+      ([url]) => url === '/api/tables/levels/micro/play?speed=normal',
+    );
     expect(call?.[1]?.method).toBe('POST');
   });
 
   it('says when every table at those stakes is full', async () => {
     mockFetch((url) => {
+      if (url === '/api/tables/speeds') return json(200, speeds);
       if (url === '/api/tables/levels') return json(200, [microLevel()]);
-      if (url === '/api/tables/levels/micro/play')
+      if (url.startsWith('/api/tables/levels/micro/play'))
         return json(409, {
           status: 409,
           detail: 'Every table at these stakes is full. Try again soon.',
@@ -87,10 +95,55 @@ describe('LobbyPage', () => {
   });
 
   it('says when no tables are open', async () => {
-    mockFetch((url) =>
-      url === '/api/tables/levels' ? json(200, [microLevel([])]) : json(200, alice),
-    );
+    mockFetch((url) => {
+      if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/tables/levels') return json(200, [microLevel([])]);
+      return json(200, alice);
+    });
     renderApp('/lobby', validSession());
     expect(await screen.findByText('No tables are open')).toBeInTheDocument();
+  });
+
+  it('switches to Turbo tables, plays at Turbo, and remembers the choice', async () => {
+    const turbo = {
+      ...pennyLane,
+      id: 3,
+      name: 'Penny Lane Turbo',
+      speed: 'turbo',
+      actionSeconds: 15,
+    };
+    const fetch = mockFetch((url) => {
+      if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/tables/levels') return json(200, [microLevel([pennyLane, turbo])]);
+      if (url === '/api/tables/levels/micro/play?speed=turbo') return json(200, { tableId: 3 });
+      return json(200, alice);
+    });
+    const { user, router, unmount } = renderApp('/lobby', validSession());
+
+    expect(await screen.findByRole('button', { name: 'Normal' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await screen.findByRole('heading', { name: 'Penny Lane' })).toBeInTheDocument();
+    expect(screen.getByText('30 s per move · 45 s time bank')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Turbo' }));
+    expect(screen.getByRole('button', { name: 'Turbo' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('15 s per move · 20 s time bank')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Penny Lane Turbo' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Penny Lane' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Play at blinds 1/2' }));
+    expect(router.state.location.pathname).toBe('/tables/3');
+    expect(
+      fetch.mock.calls.some(([url]) => url === '/api/tables/levels/micro/play?speed=turbo'),
+    ).toBe(true);
+
+    unmount();
+    renderApp('/lobby', validSession());
+    expect(await screen.findByRole('button', { name: 'Turbo' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

@@ -11,15 +11,50 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param interval how often the managing server checks the tables
  * @param emptyCloseAfter an extra table (beyond a level's minimum) closes after being empty this long
  * @param levels the stake levels
+ * @param speeds the clock speeds; every level has tables at each speed, the first is the default
  */
 @ConfigurationProperties("app.public-tables")
-public record PublicTableProperties(Boolean enabled, Duration interval, Duration emptyCloseAfter, List<Level> levels) {
+public record PublicTableProperties(Boolean enabled, Duration interval, Duration emptyCloseAfter, List<Level> levels,
+                                    List<Speed> speeds) {
 
     public PublicTableProperties {
         enabled = enabled == null || enabled;
         interval = interval == null ? Duration.ofSeconds(10) : interval;
         emptyCloseAfter = emptyCloseAfter == null ? Duration.ofMinutes(10) : emptyCloseAfter;
         levels = levels == null ? List.of() : List.copyOf(levels);
+        speeds = speeds == null || speeds.isEmpty()
+                ? List.of(new Speed("normal", "Normal", null, null))
+                : List.copyOf(speeds);
+    }
+
+    /** The speed with this id, if there is one. */
+    public java.util.Optional<Speed> speed(String id) {
+        return speeds.stream().filter(s -> s.id().equals(id)).findFirst();
+    }
+
+    /** The default speed (the first one). */
+    public Speed defaultSpeed() {
+        return speeds.getFirst();
+    }
+
+    /**
+     * A clock speed for tables.
+     *
+     * @param id stored with each table ({@code poker_tables.speed}); at most 16 characters
+     * @param name shown to players
+     * @param actionTimeout time per decision; null for the server default ({@code app.tables})
+     * @param timeBank each player's time bank; null for the server default
+     */
+    public record Speed(String id, String name, Duration actionTimeout, Duration timeBank) {
+
+        public Speed {
+            if (id == null || id.isBlank() || id.length() > 16 || name == null || name.isBlank()) {
+                throw new IllegalArgumentException("A table speed needs an id (up to 16 characters) and a name");
+            }
+            if ((actionTimeout != null && actionTimeout.isNegative()) || (timeBank != null && timeBank.isNegative())) {
+                throw new IllegalArgumentException("Table speed " + id + " has a negative time");
+            }
+        }
     }
 
     /**

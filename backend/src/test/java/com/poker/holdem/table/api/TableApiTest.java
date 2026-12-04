@@ -157,6 +157,28 @@ class TableApiTest {
         assertThat(levels.findValuesAsString("id")).contains("micro", "low", "high");
         assertThat(levels.get(0).path("bigBlind").asLong()).isEqualTo(2);
         assertThat(levels.get(0).path("tables").get(0).path("name").asString()).isEqualTo("Penny Lane");
+        assertThat(levels.get(0).path("tables").get(0).path("speed").asString()).isEqualTo("normal");
+        assertThat(levels.get(0).path("tables").get(0).path("actionSeconds").asLong()).isEqualTo(3600); // app.tables here
+    }
+
+    @Test
+    void lobbyListsTheClockSpeeds() throws Exception {
+        String body = mvc.perform(get("/api/tables/speeds").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode speeds = JSON.readTree(body);
+        assertThat(speeds.findValuesAsString("id")).containsExactly("normal", "turbo");
+        assertThat(speeds.get(0).path("actionSeconds").asLong()).isEqualTo(3600); // normal uses app.tables
+        assertThat(speeds.get(0).path("timeBankSeconds").asLong()).isEqualTo(45);
+        assertThat(speeds.get(1).path("name").asString()).isEqualTo("Turbo");
+        assertThat(speeds.get(1).path("actionSeconds").asLong()).isEqualTo(15);
+        assertThat(speeds.get(1).path("timeBankSeconds").asLong()).isEqualTo(20);
+    }
+
+    @Test
+    void playAtAnUnknownSpeedIsNotFound() throws Exception {
+        mvc.perform(post("/api/tables/levels/micro/play").param("speed", "glacial")
+                        .header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isNotFound());
     }
 
     @Test

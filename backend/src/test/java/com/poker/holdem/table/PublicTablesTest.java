@@ -10,6 +10,7 @@ import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.support.SharedPostgres;
 import com.poker.holdem.support.TestMailConfig;
 import com.poker.holdem.table.PublicTableProperties.Level;
+import com.poker.holdem.table.PublicTableProperties.Speed;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,8 @@ class PublicTablesTest {
     @Autowired TableService tables;
 
     private String levelId;
+    private static final Speed NORMAL = new Speed("normal", "Normal", null, null);
+
     private Level level;
     private TableManager manager;
     private PublicTables publicTables;
@@ -57,7 +60,7 @@ class PublicTablesTest {
         levelId = "p-" + UUID.randomUUID().toString().substring(0, 8);
         level = new Level(levelId, "Play " + levelId, 3, 5, 10, 0, 100, 1000, 1, 2);
         PublicTableProperties props = new PublicTableProperties(false, Duration.ofSeconds(10), Duration.ofMinutes(10),
-                List.of(level));
+                List.of(level), null);
         manager = new TableManager(jdbc, tx, props, new ClusterProperties("node-" + UUID.randomUUID(), null, null,
                 null, false));
         publicTables = new PublicTables(props, tables, manager, jdbc, Duration.ofMillis(100));
@@ -79,9 +82,9 @@ class PublicTablesTest {
 
     @Test
     void levelsListTheirOpenTables() {
-        long first = manager.open(level);
+        long first = manager.open(level, NORMAL);
         tables.open(first);
-        long second = manager.open(level);
+        long second = manager.open(level, NORMAL);
         tables.open(second);
 
         PublicTables.LevelSummary summary = publicTables.levels().getFirst();
@@ -91,53 +94,82 @@ class PublicTablesTest {
 
     @Test
     void playPicksTheBusiestRunningTableWithAFreeSeat() {
-        long quiet = manager.open(level);
-        long busy = manager.open(level);
-        long notRunning = manager.open(level);
+        long quiet = manager.open(level, NORMAL);
+        long busy = manager.open(level, NORMAL);
+        long notRunning = manager.open(level, NORMAL);
         tables.open(quiet);
         tables.open(busy);
         seat(busy, 0);
         seat(notRunning, 0);
         seat(notRunning, 1);
 
-        assertThat(publicTables.tableFor(levelId, createUser())).isEqualTo(busy);
+        assertThat(publicTables.tableFor(levelId, null, createUser())).isEqualTo(busy);
 
         seat(busy, 1);
         seat(busy, 2); // full now
-        assertThat(publicTables.tableFor(levelId, createUser())).isEqualTo(quiet);
+        assertThat(publicTables.tableFor(levelId, null, createUser())).isEqualTo(quiet);
     }
 
     @Test
     void playSendsAPlayerBackToTheTableTheySitAt() {
-        long first = manager.open(level);
-        long second = manager.open(level);
+        long first = manager.open(level, NORMAL);
+        long second = manager.open(level, NORMAL);
         UUID player = seat(second, 0);
         seat(first, 0);
         seat(first, 1);
 
-        assertThat(publicTables.tableFor(levelId, player)).isEqualTo(second);
+        assertThat(publicTables.tableFor(levelId, null, player)).isEqualTo(second);
     }
 
     @Test
     void playOpensATableWhenEveryTableIsFullUpToTheLevelsMaximum() {
-        long first = manager.open(level);
+        long first = manager.open(level, NORMAL);
         for (int s = 0; s < 3; s++) {
             seat(first, s);
         }
-        long opened = publicTables.tableFor(levelId, createUser());
+        long opened = publicTables.tableFor(levelId, null, createUser());
         assertThat(opened).isNotEqualTo(first);
-        assertThat(manager.load(levelId)).hasSize(2);
+        assertThat(manager.load(levelId, "normal")).hasSize(2);
 
         for (int s = 0; s < 3; s++) {
             seat(opened, s);
         }
-        assertThatThrownBy(() -> publicTables.tableFor(levelId, createUser()))
+        assertThatThrownBy(() -> publicTables.tableFor(levelId, null, createUser()))
                 .isInstanceOf(IllegalActionException.class);
     }
 
     @Test
+    void playAtASpeedOnlyUsesTablesAtThatSpeedWithTheirOwnClock() {
+        Speed turbo = new Speed("turbo", "Turbo", Duration.ofSeconds(15), Duration.ofSeconds(20));
+        PublicTableProperties props = new PublicTableProperties(false, Duration.ofSeconds(10), Duration.ofMinutes(10),
+                List.of(level), List.of(NORMAL, turbo));
+        TableManager speedy = new TableManager(jdbc, tx, props, new ClusterProperties("node-" + UUID.randomUUID(),
+                null, null, null, false));
+        PublicTables play = new PublicTables(props, tables, speedy, jdbc, Duration.ofMillis(100));
+        long normal = speedy.open(level, NORMAL);
+        tables.open(normal);
+        seat(normal, 0);
+
+        assertThat(play.tableFor(levelId, null, createUser())).isEqualTo(normal);
+        long fast = play.tableFor(levelId, "turbo", createUser());
+        assertThat(fast).isNotEqualTo(normal);
+        assertThat(speedy.load(levelId, "turbo")).extracting(TableManager.TableLoad::id).containsExactly(fast);
+
+        tables.open(fast);
+        var info = tables.info(fast);
+        assertThat(info.getName()).isEqualTo(level.name() + " Turbo");
+        assertThat(info.getSpeed()).isEqualTo("turbo");
+        assertThat(tables.clockOf(info).actionTimeout()).isEqualTo(Duration.ofSeconds(15));
+        assertThat(tables.clockOf(info).timeBank()).isEqualTo(Duration.ofSeconds(20));
+        assertThat(tables.clockOf(tables.info(normal)).actionTimeout())
+                .isEqualTo(TableRuntimeProperties.defaults().actionTimeout());
+        assertThatThrownBy(() -> play.tableFor(levelId, "glacial", createUser()))
+                .isInstanceOf(NoSuchElementException.class);
+    }
+
+    @Test
     void anUnknownLevelIsNotFound() {
-        assertThatThrownBy(() -> publicTables.tableFor("nope", createUser())).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> publicTables.tableFor("nope", null, createUser())).isInstanceOf(NoSuchElementException.class);
     }
 
     private UUID seat(long tableId, int seat) {

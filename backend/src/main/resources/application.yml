@@ -94,6 +94,12 @@ app:
       - { id: micro, name: Penny Lane, seats: 6, small-blind: 1, big-blind: 2, ante: 0, min-buy-in: 40, max-buy-in: 200, min-tables: 1, max-tables: 20 }
       - { id: low, name: Main Street, seats: 9, small-blind: 5, big-blind: 10, ante: 0, min-buy-in: 200, max-buy-in: 1000, min-tables: 1, max-tables: 20 }
       - { id: high, name: High Rollers, seats: 6, small-blind: 50, big-blind: 100, ante: 0, min-buy-in: 2000, max-buy-in: 10000, min-tables: 1, max-tables: 10 }
+    # Clock speeds players pick in the lobby (the first is the default). Every level keeps its
+    # tables at each speed (min-tables/max-tables count per speed). Without action-timeout or
+    # time-bank a speed uses app.tables. An id is stored with its tables: don't rename one in use.
+    speeds:
+      - { id: normal, name: Normal }
+      - { id: turbo, name: Turbo, action-timeout: 15s, time-bank: 20s }
   bus:
     # Valkey connecting the servers, e.g. redis://valkey:6379. Empty: a single server, no Valkey.
     valkey-url: ${VALKEY_URL:}
