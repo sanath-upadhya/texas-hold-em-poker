@@ -19,6 +19,8 @@ export interface SeatPodProps {
   /** Threw away a losing hand at showdown in the last hand, unseen. */
   mucked?: boolean;
   handRunning: boolean;
+  /** A practice bot: gets a small BOT tag. */
+  bot?: boolean;
 }
 
 /** One player around the table: cards, avatar, name, stack and what they last did. */
@@ -34,6 +36,7 @@ export function SeatPod({
   won,
   mucked,
   handRunning,
+  bot = false,
 }: SeatPodProps) {
   const folded = seat.status === 'FOLDED';
   const inHand = handRunning && (seat.status === 'ACTIVE' || seat.status === 'ALL_IN');
@@ -48,7 +51,7 @@ export function SeatPod({
           : lastAction;
 
   const label = [
-    isYou ? `${seat.name} (you)` : seat.name,
+    isYou ? `${seat.name} (you)` : bot ? `${seat.name} (bot)` : seat.name,
     `${formatChips(seat.stack)} chips`,
     isButton ? 'dealer' : null,
     toAct ? 'to act' : null,
@@ -111,6 +114,14 @@ export function SeatPod({
               style={{ width: `${Math.round(clockFraction * 100)}%` }}
             />
           </div>
+        )}
+        {bot && (
+          <span
+            className="absolute -left-2 -top-2 rounded-full border border-border bg-surface-2 px-1.5 text-[9px] font-extrabold uppercase leading-4 tracking-wider text-text-2 shadow"
+            aria-hidden="true"
+          >
+            Bot
+          </span>
         )}
         {isButton && (
           <span

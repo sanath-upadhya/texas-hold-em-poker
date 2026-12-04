@@ -7,6 +7,7 @@ import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { LobbyPage } from '../features/lobby/LobbyPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { TermsPage } from '../features/legal/TermsPage';
+import { PracticePage } from '../features/practice/PracticePage';
 import { RulesPage } from '../features/rules/RulesPage';
 import { TablePage } from '../features/table/TablePage';
 import { AppLayout } from './AppLayout';
@@ -35,6 +36,7 @@ export const routes: RouteObject[] = [
             element: <AppLayout />,
             children: [
               { path: '/lobby', element: <LobbyPage /> },
+              { path: '/practice', element: <PracticePage /> },
               { path: '/rules', element: <RulesPage /> },
               { path: '/profile', element: <ProfilePage /> },
             ],

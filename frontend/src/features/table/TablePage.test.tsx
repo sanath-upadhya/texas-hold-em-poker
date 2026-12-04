@@ -2,7 +2,14 @@ import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeSocket } from '../../test/fakeSocket';
 import { alice, json, mockFetch, renderApp, validSession } from '../../test/helpers';
-import { aliceToAct, pennyLane, seat, tableState } from '../../test/tableFixtures';
+import {
+  aliceToAct,
+  pennyLane,
+  practiceOptions,
+  practiceState,
+  seat,
+  tableState,
+} from '../../test/tableFixtures';
 
 type Calls = { url: string; method: string; body: unknown }[];
 
@@ -275,5 +282,72 @@ describe('TablePage', () => {
     server();
     renderApp('/tables/99', validSession());
     expect(await screen.findByText("This table doesn't exist or has closed.")).toBeInTheDocument();
+  });
+});
+
+describe('TablePage at a practice table', () => {
+  beforeEach(() => FakeSocket.install());
+
+  function practiceServer(state = practiceState()) {
+    const calls: Calls = [];
+    mockFetch((url, init) => {
+      const method = init.method ?? 'GET';
+      calls.push({ url, method, body: undefined });
+      if (url === '/api/users/me') return json(200, alice);
+      if (url === '/api/tables') return json(200, []);
+      if (url === '/api/practice/options') return json(200, practiceOptions);
+      if (url === '/api/tables/socket-ticket')
+        return json(201, { ticket: 't', expiresInSeconds: 30 });
+      if (url === '/api/tables/-7') return json(200, state);
+      if (url === '/api/tables/-8')
+        return json(404, { status: 404, detail: 'This practice table has ended' });
+      if (url === '/api/practice' && method === 'DELETE')
+        return new Response(null, { status: 204 });
+      if (url === '/api/practice/rebuy') return json(200, practiceState());
+      if (url === '/api/practice/options') return json(200, practiceOptions);
+      return json(404, { status: 404, detail: 'No practice table' });
+    });
+    return calls;
+  }
+
+  it('shows practice chips, tags the bots, and ends the table', async () => {
+    const calls = practiceServer();
+    const { user, router } = renderApp(['/practice', '/tables/-7'], validSession());
+
+    expect(await screen.findByRole('heading', { name: 'Practice · 2 bots' })).toBeInTheDocument();
+    expect(screen.getByText('Practice')).toBeInTheDocument();
+    expect(screen.queryByText('Balance')).not.toBeInTheDocument();
+    expect(screen.getByText(/Relaxed, no clock/)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /^Ace \(bot\), 1,000 chips/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to practice' })).toHaveAttribute(
+      'href',
+      '/practice',
+    );
+    expect(screen.queryByRole('button', { name: 'Leave seat' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'End practice' }));
+    expect(calls).toContainEqual({ url: '/api/practice', method: 'DELETE', body: undefined });
+    expect(router.state.location.pathname).toBe('/practice');
+  });
+
+  it('offers a free rebuy when out of practice chips', async () => {
+    const busted = practiceState();
+    busted.seats[0] = { ...busted.seats[0], stack: 0 };
+    const calls = practiceServer(busted);
+    const { user } = renderApp('/tables/-7', validSession());
+
+    expect(await screen.findByText("You're out of practice chips")).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Rebuy 1,000' }));
+    expect(calls).toContainEqual({ url: '/api/practice/rebuy', method: 'POST', body: undefined });
+  });
+
+  it('says when a practice table has ended', async () => {
+    practiceServer();
+    renderApp('/tables/-8', validSession());
+    expect(await screen.findByText('This practice table has ended.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Start a new one' })).toHaveAttribute(
+      'href',
+      '/practice',
+    );
   });
 });

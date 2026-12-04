@@ -4,6 +4,7 @@ import { Link, NavigationType, useBlocker, useNavigate, useParams } from 'react-
 import { useAuth, useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { ActionRequest, TableStateResponse } from '../../core/api/types';
+import { isBot } from '../../core/practice/setup';
 import { clockLeft, handRankName, type TableView } from '../../core/table/tableView';
 import { seatPositions } from '../../core/table/seatLayout';
 import { Alert } from '../../ui/Alert';
@@ -115,6 +116,28 @@ function LiveTable({ tableId }: { tableId: number }) {
     onError,
   });
 
+  // Practice tables: free practice chips against bots, ended rather than left.
+  const practice = state?.practice === true;
+  const practiceOptions = useQuery({
+    queryKey: ['practice-options'],
+    queryFn: api.practiceOptions,
+    staleTime: Infinity,
+    enabled: practice,
+  });
+  const endPractice = useMutation({
+    mutationFn: api.endPractice,
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ['practice-table'] });
+      void navigate('/practice');
+    },
+    onError,
+  });
+  const practiceRebuy = useMutation({
+    mutationFn: api.practiceRebuy,
+    onSuccess: () => setError(null),
+    onError,
+  });
+
   const mine = state?.seats.find((s) => s.seat === state.yourSeat);
   const dealtIn = !!mine && state?.street !== 'WAITING' && mine.status !== 'NOT_IN_HAND';
   const seated = (state?.yourSeat ?? -1) >= 0;
@@ -122,11 +145,12 @@ function LiveTable({ tableId }: { tableId: number }) {
   // The browser's Back (and Forward) button while seated asks first, so nobody leaves a seat
   // behind by accident. Links in the page (like the lobby arrow) aren't asked about.
   const navigate = useNavigate();
-  const seatedRef = useRef(seated);
+  // Leaving a practice table keeps it running (it can be ended on the page), so Back doesn't ask.
+  const seatedRef = useRef(seated && !practice);
   const goingBack = useRef(false);
   useEffect(() => {
-    seatedRef.current = seated;
-  }, [seated]);
+    seatedRef.current = seated && !practice;
+  }, [seated, practice]);
   const blocker = useBlocker(
     ({ historyAction }) =>
       historyAction === NavigationType.Pop && seatedRef.current && !goingBack.current,
@@ -147,7 +171,7 @@ function LiveTable({ tableId }: { tableId: number }) {
 
   // Closing or reloading the tab mid-hand gets the browser's own "Leave site?" warning.
   useEffect(() => {
-    if (!dealtIn) return;
+    if (!dealtIn || practice) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       // Older browsers only warn when this is set.
@@ -155,7 +179,7 @@ function LiveTable({ tableId }: { tableId: number }) {
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dealtIn]);
+  }, [dealtIn, practice]);
 
   const { reset: stayAtTable } = blocker;
   const stay = useCallback(() => stayAtTable?.(), [stayAtTable]);
@@ -180,6 +204,18 @@ function LiveTable({ tableId }: { tableId: number }) {
     !Number.isInteger(tableId) ||
     (initial.error instanceof ApiError && initial.error.status === 404)
   ) {
+    if (tableId < 0) {
+      return (
+        <TableFrame title="Practice table" balance={user?.chipBalance} practice>
+          <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
+            <p className="text-muted">This practice table has ended.</p>
+            <Link to="/practice" className="font-semibold text-accent hover:text-accent-hover">
+              Start a new one
+            </Link>
+          </div>
+        </TableFrame>
+      );
+    }
     return (
       <TableFrame title="Table not found" balance={user?.chipBalance}>
         <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
@@ -213,12 +249,21 @@ function LiveTable({ tableId }: { tableId: number }) {
   const minBuyIn = summary?.minBuyIn ?? state.bigBlind * 20;
   // Seated with nothing left after a hand: offer a rebuy (and the free top-up) instead.
   const busted = !!mySeat && mySeat.stack === 0 && !inHand;
-  const subtitle = `Blinds ${formatChips(state.smallBlind)}/${formatChips(state.bigBlind)} · ${
-    state.speedName
-  } ${state.actionSeconds} s · ${STREET_LABEL[state.street] ?? state.street}`;
+  const clockLabel =
+    state.actionSeconds === 0
+      ? `${state.speedName}, no clock`
+      : `${state.speedName} ${state.actionSeconds} s`;
+  const subtitle = `Blinds ${formatChips(state.smallBlind)}/${formatChips(state.bigBlind)} · ${clockLabel} · ${
+    STREET_LABEL[state.street] ?? state.street
+  }`;
 
   return (
-    <TableFrame title={state.name} subtitle={subtitle} balance={user?.chipBalance}>
+    <TableFrame
+      title={state.name}
+      subtitle={subtitle}
+      balance={user?.chipBalance}
+      practice={practice}
+    >
       {blocker.state === 'blocked' && (
         <LeaveTableDialog
           dealtIn={dealtIn}
@@ -291,7 +336,19 @@ function LiveTable({ tableId }: { tableId: number }) {
                 </span>
               </div>
             )}
-            {busted ? (
+            {busted && practice ? (
+              <PracticeBustedPanel
+                amount={
+                  practiceOptions.data
+                    ? state.bigBlind * practiceOptions.data.startingBigBlinds
+                    : undefined
+                }
+                busy={practiceRebuy.isPending}
+                ending={endPractice.isPending}
+                onRebuy={() => practiceRebuy.mutate()}
+                onEnd={() => endPractice.mutate()}
+              />
+            ) : busted ? (
               <BustedPanel
                 status={topUp.status}
                 canRebuy={(user?.chipBalance ?? 0) >= minBuyIn}
@@ -323,7 +380,15 @@ function LiveTable({ tableId }: { tableId: number }) {
               >
                 {mySeat.sittingOut ? "I'm back" : 'Sit out next hand'}
               </Button>
-              {dealtIn ? (
+              {practice ? (
+                <Button
+                  variant="ghost"
+                  loading={endPractice.isPending}
+                  onClick={() => endPractice.mutate()}
+                >
+                  End practice
+                </Button>
+              ) : dealtIn ? (
                 <Button
                   variant="ghost"
                   aria-pressed={leaving}
@@ -369,19 +434,22 @@ function TableFrame({
   title,
   subtitle,
   balance,
+  practice = false,
   children,
 }: {
   title: string;
   subtitle?: string;
   balance?: number;
+  /** A practice table: back goes to the Practice tab, and a badge stands in for the balance. */
+  practice?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex h-14 items-center justify-between gap-3 border-b border-border px-3 md:px-6">
         <Link
-          to="/lobby"
-          aria-label="Back to the lobby"
+          to={practice ? '/practice' : '/lobby'}
+          aria-label={practice ? 'Back to practice' : 'Back to the lobby'}
           className="grid size-11 place-items-center rounded-[10px] border border-border bg-surface hover:bg-surface-2"
         >
           <svg
@@ -399,16 +467,25 @@ function TableFrame({
           <h1 className="max-w-full truncate text-[15px] font-semibold">{title}</h1>
           {subtitle && <span className="max-w-full truncate text-xs text-muted">{subtitle}</span>}
         </div>
-        <div
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5"
-          title="Chip balance"
-        >
-          <ChipIcon className="size-3.5 text-accent" />
-          <span className="text-[13px] font-semibold">
-            <span className="sr-only">Balance </span>
-            {balance === undefined ? '—' : formatChips(balance)}
+        {practice ? (
+          <span
+            className="flex h-8 shrink-0 items-center rounded-full border border-accent/60 bg-accent/10 px-3 text-[12px] font-bold uppercase tracking-[.08em] text-accent"
+            title="Practice chips only: your balance isn't used here"
+          >
+            Practice
           </span>
-        </div>
+        ) : (
+          <div
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5"
+            title="Chip balance"
+          >
+            <ChipIcon className="size-3.5 text-accent" />
+            <span className="text-[13px] font-semibold">
+              <span className="sr-only">Balance </span>
+              {balance === undefined ? '—' : formatChips(balance)}
+            </span>
+          </div>
+        )}
       </header>
       {children}
     </div>
@@ -510,6 +587,7 @@ function Felt({
                   won={result?.winnings[seat]}
                   mucked={result?.mucked.includes(seat)}
                   handRunning={handRunning}
+                  bot={state.practice && isBot(player.playerId)}
                 />
               ) : canPickSeat ? (
                 <button
@@ -595,5 +673,41 @@ function TurnClock({ view }: { view: TableView }) {
     >
       Your turn · {inBank ? `time bank ${formatCountdown(timeBankMs)}` : formatCountdown(actionMs)}
     </p>
+  );
+}
+
+/** Out of practice chips: a free rebuy, or end the practice table. */
+function PracticeBustedPanel({
+  amount,
+  busy,
+  ending,
+  onRebuy,
+  onEnd,
+}: {
+  /** The starting stack the rebuy refills to, once known. */
+  amount: number | undefined;
+  busy: boolean;
+  ending: boolean;
+  onRebuy: () => void;
+  onEnd: () => void;
+}) {
+  return (
+    <section
+      aria-label="Out of practice chips"
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 text-center"
+    >
+      <h2 className="text-lg font-semibold">You're out of practice chips</h2>
+      <p className="text-[14px] text-muted">
+        Rebuy for free and keep playing. Practice chips never touch your balance.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="ghost" loading={ending} onClick={onEnd}>
+          End practice
+        </Button>
+        <Button loading={busy} onClick={onRebuy}>
+          {amount === undefined ? 'Rebuy' : `Rebuy ${formatChips(amount)}`}
+        </Button>
+      </div>
+    </section>
   );
 }

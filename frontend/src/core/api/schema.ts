@@ -569,17 +569,17 @@ export interface components {
       /** Format: int64 */
       tableId: number;
     };
-    Bot: {
+    /** @enum {string} */
+    BotDifficulty: 'EASY' | 'MEDIUM' | 'HARD';
+    PracticeBotRequest: {
       difficulty: components['schemas']['BotDifficulty'];
       /** Format: int32 */
       style: number;
     };
-    /** @enum {string} */
-    BotDifficulty: 'EASY' | 'MEDIUM' | 'HARD';
     PracticeRequest: {
       levelId: string;
       speed?: string;
-      bots: components['schemas']['Bot'][];
+      bots: components['schemas']['PracticeBotRequest'][];
     };
     PracticeTableResponse: {
       /** Format: int64 */
@@ -705,25 +705,25 @@ export interface components {
       seats: number;
       tables: components['schemas']['TableSummaryResponse'][];
     };
-    Blinds: {
-      levelId?: string;
+    PracticeBlindsResponse: {
+      levelId: string;
       /** Format: int64 */
-      smallBlind?: number;
+      smallBlind: number;
       /** Format: int64 */
-      bigBlind?: number;
+      bigBlind: number;
     };
-    Difficulty: {
-      id?: components['schemas']['BotDifficulty'];
-      name?: string;
-      available?: boolean;
+    PracticeDifficultyResponse: {
+      id: components['schemas']['BotDifficulty'];
+      name: string;
+      available: boolean;
     };
     PracticeOptionsResponse: {
       /** Format: int32 */
       maxBots: number;
       /** Format: int32 */
       startingBigBlinds: number;
-      difficulties: components['schemas']['Difficulty'][];
-      blinds: components['schemas']['Blinds'][];
+      difficulties: components['schemas']['PracticeDifficultyResponse'][];
+      blinds: components['schemas']['PracticeBlindsResponse'][];
       speeds: components['schemas']['TableSpeedResponse'][];
     };
   };
