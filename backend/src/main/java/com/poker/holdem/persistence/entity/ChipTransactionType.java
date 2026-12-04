@@ -6,5 +6,7 @@ public enum ChipTransactionType {
     BUY_IN,
     CASH_OUT,
     BONUS,
-    ADJUSTMENT
+    ADJUSTMENT,
+    /** A free top-up for a player who ran low on chips. */
+    TOP_UP
 }

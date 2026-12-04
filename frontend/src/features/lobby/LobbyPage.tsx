@@ -9,6 +9,8 @@ import type {
   TableSummaryResponse,
 } from '../../core/api/types';
 import { formatChips } from '../../ui/format';
+import { TopUpCard } from '../topup/TopUp';
+import { useTopUp, type TopUp } from '../topup/useTopUp';
 
 export function LobbyPage() {
   const { api } = useServices();
@@ -19,6 +21,7 @@ export function LobbyPage() {
   // Fresh balance from the server; the user from login is shown until it arrives.
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const user = me.data ?? cachedUser;
+  const topUp = useTopUp();
 
   // Set by the register page. Read on every render (not just the first), because signing in can
   // bring us here before the register page's own navigation arrives with the flag.
@@ -46,26 +49,17 @@ export function LobbyPage() {
           <Alert tone="error">Couldn't load your account. {me.error.message}</Alert>
         )}
 
-        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Lobby</h1>
-            <p className="text-[15px] text-muted">
-              Press Play to be dealt in at your stakes, or join a table yourself. Your buy-in comes
-              from your chip balance.
-            </p>
-          </div>
-          <div className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4 md:flex-col md:items-end md:border-0 md:bg-transparent md:p-0">
-            <span className="text-[13px] uppercase tracking-[.08em] text-muted">Chip balance</span>
-            <span
-              className="text-[30px] font-extrabold text-accent md:text-[34px]"
-              aria-live="polite"
-            >
-              {user ? formatChips(user.chipBalance) : '—'}
-            </span>
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-3xl font-bold tracking-tight">Lobby</h1>
+          <p className="text-[15px] text-muted">
+            Press Play to be dealt in at your stakes, or join a table yourself. Your buy-in comes
+            from your chip balance.
+          </p>
         </div>
 
-        <TableList />
+        <TopUpCard {...topUp} />
+
+        <TableList balance={user?.chipBalance ?? 0} topUp={topUp} />
       </main>
     </>
   );
@@ -86,7 +80,7 @@ function storedSpeed(): string {
  * The stake levels with their tables at the chosen clock speed; refreshed every few seconds so
  * seat counts stay current. The speed the player picked last is remembered on this device.
  */
-function TableList() {
+function TableList({ balance, topUp }: { balance: number; topUp: TopUp }) {
   const { api } = useServices();
   const speeds = useQuery({ queryKey: ['speeds'], queryFn: api.speeds, staleTime: Infinity });
   const levels = useQuery({ queryKey: ['levels'], queryFn: api.levels, refetchInterval: 5000 });
@@ -135,7 +129,13 @@ function TableList() {
       {visible && anyTables && (
         <div className="flex flex-col gap-6">
           {visible.map((level) => (
-            <StakeLevel key={level.id} level={level} speed={speed} />
+            <StakeLevel
+              key={level.id}
+              level={level}
+              speed={speed}
+              balance={balance}
+              topUp={topUp}
+            />
           ))}
         </div>
       )}
@@ -187,11 +187,26 @@ function SpeedToggle({
 }
 
 /** One stake level: its blinds, a Play button that deals you in at a table, and its tables. */
-function StakeLevel({ level, speed }: { level: StakeLevelResponse; speed: string }) {
+function StakeLevel({
+  level,
+  speed,
+  balance,
+  topUp,
+}: {
+  level: StakeLevelResponse;
+  speed: string;
+  balance: number;
+  topUp: TopUp;
+}) {
   const { api } = useServices();
   const navigate = useNavigate();
+  // Too few chips for this level but a free top-up is available: top up, then play.
+  const topUpFirst = balance < level.minBuyIn && !!topUp.status?.available;
   const play = useMutation({
-    mutationFn: () => api.play(level.id, speed),
+    mutationFn: async () => {
+      if (topUpFirst) await topUp.claim.mutateAsync();
+      return api.play(level.id, speed);
+    },
     onSuccess: ({ tableId }) => navigate(`/tables/${tableId}`),
   });
   const seated = level.tables.reduce((sum, t) => sum + t.players, 0);
@@ -216,10 +231,10 @@ function StakeLevel({ level, speed }: { level: StakeLevelResponse; speed: string
           type="button"
           onClick={() => play.mutate()}
           disabled={play.isPending}
-          aria-label={`Play at blinds ${formatChips(level.smallBlind)}/${formatChips(level.bigBlind)}`}
+          aria-label={`${topUpFirst ? 'Top up and play' : 'Play'} at blinds ${formatChips(level.smallBlind)}/${formatChips(level.bigBlind)}`}
           className="inline-flex min-h-11 items-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60"
         >
-          {play.isPending ? 'Dealing you in…' : 'Play'}
+          {play.isPending ? 'Dealing you in…' : topUpFirst ? 'Top up and play' : 'Play'}
         </button>
       </div>
       {play.isError && <Alert tone="error">{play.error.message}</Alert>}

@@ -53,6 +53,12 @@ app:
     jwt-secret: ${JWT_SECRET:}
     token-ttl: 4h
     signup-bonus-chips: 50000
+  top-up:
+    # Free chips for players who run low: under `threshold` chips in all (balance plus chips at
+    # tables), they can top back up to `top-up-to`, once per `cooldown` from the last top-up.
+    threshold: 1000
+    top-up-to: 10000
+    cooldown: 24h
   registration:
     code-ttl: 10m
     max-attempts: 5

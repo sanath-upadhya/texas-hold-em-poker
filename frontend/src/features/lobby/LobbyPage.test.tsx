@@ -10,7 +10,7 @@ describe('LobbyPage', () => {
     const fetch = mockFetch(withLobby(() => json(200, { ...alice, chipBalance: 48_200 })));
     renderApp('/lobby', validSession());
 
-    expect(await screen.findByText('48,200', { selector: '[aria-live]' })).toBeInTheDocument();
+    expect(await screen.findByTitle('Chip balance')).toHaveTextContent('48,200');
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(new Headers(fetch.mock.calls[0][1]?.headers).get('Authorization')).toBe(
       'Bearer saved-token',

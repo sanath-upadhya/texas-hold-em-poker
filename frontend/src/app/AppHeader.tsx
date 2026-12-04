@@ -59,9 +59,15 @@ export function AppHeader({
         </div>
         <div className="flex items-center gap-2 md:gap-3.5">
           {balance !== undefined && (
-            <div className="hidden h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 md:flex">
-              <ChipIcon className="size-[18px] text-accent" />
-              <span className="text-[15px] font-semibold">{formatChips(balance)}</span>
+            <div
+              className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 md:gap-2 md:px-3"
+              title="Chip balance"
+            >
+              <ChipIcon className="size-4 text-accent md:size-[18px]" />
+              <span className="text-[14px] font-semibold md:text-[15px]">
+                <span className="sr-only">Chip balance </span>
+                {formatChips(balance)}
+              </span>
             </div>
           )}
           {username && (
