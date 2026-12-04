@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, NavigationType, useBlocker, useNavigate, useParams } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { ActionRequest, TableStateResponse } from '../../core/api/types';
@@ -16,6 +16,7 @@ import { ActionPanel } from './ActionPanel';
 import { BustedPanel } from '../topup/TopUp';
 import { useTopUp } from '../topup/useTopUp';
 import { BuyInForm } from './BuyInForm';
+import { LeaveTableDialog } from './LeaveTableDialog';
 import { SeatPod } from './SeatPod';
 import { useLiveTable } from './useLiveTable';
 
@@ -116,10 +117,64 @@ function LiveTable({ tableId }: { tableId: number }) {
 
   const mine = state?.seats.find((s) => s.seat === state.yourSeat);
   const dealtIn = !!mine && state?.street !== 'WAITING' && mine.status !== 'NOT_IN_HAND';
+  const seated = (state?.yourSeat ?? -1) >= 0;
+
+  // The browser's Back (and Forward) button while seated asks first, so nobody leaves a seat
+  // behind by accident. Links in the page (like the lobby arrow) aren't asked about.
+  const navigate = useNavigate();
+  const seatedRef = useRef(seated);
+  const goingBack = useRef(false);
+  useEffect(() => {
+    seatedRef.current = seated;
+  }, [seated]);
+  const blocker = useBlocker(
+    ({ historyAction }) =>
+      historyAction === NavigationType.Pop && seatedRef.current && !goingBack.current,
+  );
+  /** Chose "Leave after this hand" from the Back dialog: go back once the seat is given up. */
+  const [backWhenLeft, setBackWhenLeft] = useState(false);
+  const goBack = useCallback(() => {
+    goingBack.current = true;
+    void navigate(-1);
+  }, [navigate]);
+
   const { mutate: leaveSeat, isPending: leavePending } = standUp;
   useEffect(() => {
-    if (leaving && mine && !dealtIn && !leavePending) leaveSeat();
-  }, [leaving, mine, dealtIn, leavePending, leaveSeat]);
+    if (leaving && mine && !dealtIn && !leavePending) {
+      leaveSeat(undefined, { onSuccess: () => backWhenLeft && goBack() });
+    }
+  }, [leaving, mine, dealtIn, leavePending, leaveSeat, backWhenLeft, goBack]);
+
+  // Closing or reloading the tab mid-hand gets the browser's own "Leave site?" warning.
+  useEffect(() => {
+    if (!dealtIn) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Older browsers only warn when this is set.
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dealtIn]);
+
+  const { reset: stayAtTable } = blocker;
+  const stay = useCallback(() => stayAtTable?.(), [stayAtTable]);
+  const leaveFromDialog = () => {
+    if (blocker.state !== 'blocked') return;
+    if (dealtIn) {
+      blocker.reset();
+      setLeaving(true);
+      setBackWhenLeft(true);
+      return;
+    }
+    standUp.mutate(undefined, {
+      onSuccess: () => {
+        goingBack.current = true;
+        blocker.proceed();
+      },
+      onError: () => blocker.reset(),
+    });
+  };
 
   if (
     !Number.isInteger(tableId) ||
@@ -151,7 +206,6 @@ function LiveTable({ tableId }: { tableId: number }) {
     );
   }
 
-  const seated = state.yourSeat >= 0;
   const mySeat = state.seats.find((s) => s.seat === state.yourSeat);
   const handRunning = state.street !== 'WAITING';
   const inHand =
@@ -165,6 +219,14 @@ function LiveTable({ tableId }: { tableId: number }) {
 
   return (
     <TableFrame title={state.name} subtitle={subtitle} balance={user?.chipBalance}>
+      {blocker.state === 'blocked' && (
+        <LeaveTableDialog
+          dealtIn={dealtIn}
+          busy={standUp.isPending}
+          onStay={stay}
+          onLeave={leaveFromDialog}
+        />
+      )}
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-3 pb-6 pt-3 md:px-6">
         {status === 'reconnecting' && (
           <p
@@ -266,7 +328,10 @@ function LiveTable({ tableId }: { tableId: number }) {
                   variant="ghost"
                   aria-pressed={leaving}
                   loading={standUp.isPending}
-                  onClick={() => setLeaving((l) => !l)}
+                  onClick={() => {
+                    setLeaving((l) => !l);
+                    setBackWhenLeft(false);
+                  }}
                 >
                   {leaving ? 'Leaving after this hand' : 'Leave after this hand'}
                 </Button>

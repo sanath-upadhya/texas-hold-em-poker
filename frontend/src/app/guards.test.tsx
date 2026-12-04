@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
   alice,
@@ -44,6 +44,32 @@ describe('route guards', () => {
 
     expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/lobby');
+  });
+
+  it('Back after signing in does not return to the sign-in page', async () => {
+    mockFetch(
+      withLobby((url) => (url.endsWith('/login') ? json(200, authResponse()) : json(200, alice))),
+    );
+    const { user, router } = renderApp(['/terms', '/login']);
+    await signIn(user);
+    expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeInTheDocument();
+
+    // The sign-in page was replaced, so Back goes to the page before it.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/terms');
+  });
+
+  it('Back after logging out does not show signed-in pages', async () => {
+    mockFetch(withLobby(() => json(200, alice)));
+    const { user, router } = renderApp(['/lobby', '/rules'], validSession());
+
+    await user.click(await screen.findByRole('button', { name: 'Log out' }));
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/login');
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Lobby' })).not.toBeInTheDocument();
   });
 
   it('skips sign-in for users who are already signed in', async () => {
