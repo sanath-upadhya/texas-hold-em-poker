@@ -45,8 +45,8 @@ export function createEndpoints(api: ApiClient) {
     /** The public stake levels, each with its open tables at every speed. */
     levels: () => api<StakeLevelResponse[]>('/api/tables/levels'),
     /**
-     * A table at the stake level and clock speed with a seat for you (yours, the busiest with
-     * room, or a new one).
+     * Deals you in at the stake level and clock speed: your table, else a free seat at the busiest
+     * table with room, else at a new one, buying in with the level's maximum (or your balance).
      */
     play: (levelId: string, speed?: string) =>
       api<PlayResponse>(

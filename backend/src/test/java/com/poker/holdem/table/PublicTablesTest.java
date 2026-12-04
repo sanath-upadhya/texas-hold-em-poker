@@ -43,6 +43,7 @@ class PublicTablesTest {
     static final PostgreSQLContainer POSTGRES = SharedPostgres.INSTANCE;
 
     @Autowired JdbcClient jdbc;
+    @Autowired com.poker.holdem.table.api.TableGateway gateway;
     @Autowired TransactionTemplate tx;
     @Autowired UserRepository users;
     @Autowired TableService tables;
@@ -72,7 +73,10 @@ class PublicTablesTest {
                 .query(Long.class).list();
         ids.forEach(tables::close);
         if (!ids.isEmpty()) {
+            jdbc.sql("DELETE FROM table_commands WHERE table_id IN (:t)").param("t", ids).update();
+            jdbc.sql("DELETE FROM hands WHERE table_id IN (:t)").param("t", ids).update();
             jdbc.sql("DELETE FROM table_seats WHERE table_id IN (:t)").param("t", ids).update();
+            jdbc.sql("DELETE FROM chip_transactions WHERE table_id IN (:t)").param("t", ids).update();
             jdbc.sql("DELETE FROM poker_tables WHERE id IN (:t)").param("t", ids).update();
         }
         if (!createdUsers.isEmpty()) {
@@ -165,6 +169,42 @@ class PublicTablesTest {
                 .isEqualTo(TableRuntimeProperties.defaults().actionTimeout());
         assertThatThrownBy(() -> play.tableFor(levelId, "glacial", createUser()))
                 .isInstanceOf(NoSuchElementException.class);
+    }
+
+    @Test
+    void playDealsThePlayerInWithTheMaximumBuyInOnce() {
+        var dealer = new com.poker.holdem.table.api.PlayDealer(publicTables, gateway);
+        long table = manager.open(level, NORMAL);
+        tables.open(table);
+        UUID player = createUser();
+
+        assertThat(dealer.play(levelId, null, player)).isEqualTo(table);
+        assertThat(publicTables.seatedAt(table, player)).isTrue();
+        assertThat(balance(player)).isEqualTo(10_000 - level.maxBuyIn());
+
+        assertThat(dealer.play(levelId, null, player)).isEqualTo(table);
+        assertThat(balance(player)).isEqualTo(10_000 - level.maxBuyIn());
+    }
+
+    @Test
+    void playBuysInWithTheWholeBalanceWhenItIsBelowTheMaximum() {
+        var dealer = new com.poker.holdem.table.api.PlayDealer(publicTables, gateway);
+        long table = manager.open(level, NORMAL);
+        tables.open(table);
+        UUID modest = createUser();
+        jdbc.sql("UPDATE users SET chip_balance = 300 WHERE id = :u").param("u", modest).update();
+        UUID broke = createUser();
+        jdbc.sql("UPDATE users SET chip_balance = 50 WHERE id = :u").param("u", broke).update();
+
+        assertThat(dealer.play(levelId, null, modest)).isEqualTo(table);
+        assertThat(balance(modest)).isZero();
+        assertThatThrownBy(() -> dealer.play(levelId, null, broke))
+                .isInstanceOf(IllegalActionException.class).hasMessageContaining("at least 100 chips");
+        assertThat(publicTables.seatedAt(table, broke)).isFalse();
+    }
+
+    private long balance(UUID user) {
+        return jdbc.sql("SELECT chip_balance FROM users WHERE id = :u").param("u", user).query(Long.class).single();
     }
 
     @Test

@@ -198,12 +198,14 @@ jobs:
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables | jq -e "any(.[]; .id == $NEW)" > /dev/null
           echo "Table $NEW opened at the micro level and runs on $OWNER"
-          # The lobby lists it under its stake level, and Play picks the busiest table that still has
-          # a free seat: the first one (five of six seats taken).
+          # The lobby lists it under its stake level, and Play deals ci_user in at the busiest table
+          # that still has a free seat: the first one (five of six seats taken).
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables/levels \
             | jq -e "any(.[]; .id == \"micro\" and any(.tables[]; .id == $NEW))" > /dev/null
           PLAY=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables/levels/micro/play | jq .tableId)
           [ "$PLAY" = "$TABLE" ] || { echo "Play picked table $PLAY, expected the busiest with room ($TABLE)"; exit 1; }
+          curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables/$TABLE | jq -e '.yourSeat >= 0' > /dev/null \
+            || { echo "Play didn't seat ci_user at table $TABLE"; exit 1; }
           # Each level also keeps a Turbo table with its own 15 s clock, and Play at Turbo picks it.
           TURBO=$(sql "SELECT id FROM poker_tables WHERE stake_level = 'micro' AND speed = 'turbo' AND status = 'OPEN' ORDER BY id LIMIT 1")
           [ -n "$TURBO" ] || { echo "No turbo micro table"; exit 1; }
@@ -213,6 +215,7 @@ jobs:
           [ "$PLAY" = "$TURBO" ] || { echo "Play at turbo picked table $PLAY, expected $TURBO"; exit 1; }
           for i in $(seq 1 15); do SECS=$(curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables/$TURBO | jq -r '.actionSeconds // empty' || true); [ -n "$SECS" ] && break; sleep 1; done
           [ "$SECS" = 15 ] || { echo "Turbo table $TURBO has a ${SECS}s clock, expected 15s"; exit 1; }
+          sql "DELETE FROM table_seats WHERE user_id = (SELECT id FROM users WHERE username = 'ci_user')"
           sql "DELETE FROM table_seats WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'filler%')"
           sql "DELETE FROM users WHERE username LIKE 'filler%'"
 

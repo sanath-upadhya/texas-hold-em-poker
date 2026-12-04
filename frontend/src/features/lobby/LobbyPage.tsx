@@ -50,8 +50,8 @@ export function LobbyPage() {
           <div className="flex flex-col gap-1.5">
             <h1 className="text-3xl font-bold tracking-tight">Lobby</h1>
             <p className="text-[15px] text-muted">
-              Pick your stakes and press Play, or choose a table. Your buy-in comes from your chip
-              balance.
+              Press Play to be dealt in at your stakes, or join a table yourself. Your buy-in comes
+              from your chip balance.
             </p>
           </div>
           <div className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4 md:flex-col md:items-end md:border-0 md:bg-transparent md:p-0">
@@ -186,7 +186,7 @@ function SpeedToggle({
   );
 }
 
-/** One stake level: its blinds, a Play button that finds you a seat, and its tables. */
+/** One stake level: its blinds, a Play button that deals you in at a table, and its tables. */
 function StakeLevel({ level, speed }: { level: StakeLevelResponse; speed: string }) {
   const { api } = useServices();
   const navigate = useNavigate();
@@ -219,7 +219,7 @@ function StakeLevel({ level, speed }: { level: StakeLevelResponse; speed: string
           aria-label={`Play at blinds ${formatChips(level.smallBlind)}/${formatChips(level.bigBlind)}`}
           className="inline-flex min-h-11 items-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60"
         >
-          {play.isPending ? 'Finding a seat…' : 'Play'}
+          {play.isPending ? 'Dealing you in…' : 'Play'}
         </button>
       </div>
       {play.isError && <Alert tone="error">{play.error.message}</Alert>}
@@ -257,14 +257,14 @@ function TableCard({ table }: { table: TableSummaryResponse }) {
       </div>
       <Link
         to={`/tables/${table.id}`}
-        aria-label={`${full ? 'Watch' : 'Open'} ${table.name}`}
+        aria-label={`${full ? 'Watch' : 'Join'} ${table.name}`}
         className={`inline-flex min-h-11 items-center rounded-[10px] px-4 text-[15px] font-bold ${
           full
             ? 'border border-border text-text-2 hover:bg-surface-2'
             : 'bg-accent text-on-accent hover:bg-accent-hover'
         }`}
       >
-        {full ? 'Watch' : 'Open'}
+        {full ? 'Watch' : 'Join'}
       </Link>
     </div>
   );

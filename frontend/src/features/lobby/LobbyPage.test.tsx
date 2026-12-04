@@ -51,7 +51,7 @@ describe('LobbyPage', () => {
     expect(screen.getByText('1/6 seated')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Watch Penny Lane 2' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('link', { name: 'Open Penny Lane' }));
+    await user.click(screen.getByRole('link', { name: 'Join Penny Lane' }));
     expect(router.state.location.pathname).toBe('/tables/1');
   });
 

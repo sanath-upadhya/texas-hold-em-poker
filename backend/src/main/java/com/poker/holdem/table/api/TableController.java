@@ -31,9 +31,11 @@ public class TableController {
     private final TableResponses responses;
     private final SocketTickets tickets;
     private final PublicTables publicTables;
+    private final PlayDealer dealer;
 
     public TableController(TableService tables, TableGateway gateway, TableResponses responses,
-                           SocketTickets tickets, PublicTables publicTables) {
+                           SocketTickets tickets, PublicTables publicTables, PlayDealer dealer) {
+        this.dealer = dealer;
         this.tables = tables;
         this.gateway = gateway;
         this.responses = responses;
@@ -62,14 +64,14 @@ public class TableController {
     }
 
     /**
-     * A table at the stake level and clock speed (default: the first speed) with a seat for the
-     * caller (the one they sit at, the busiest one with room, or a new one). Sitting down is then
-     * up to them.
+     * Deals the caller in at the stake level and clock speed (default: the first speed): the table
+     * they sit at, else a free seat at the busiest table with room, else at a new table, buying in
+     * with the level's maximum (or the whole balance when less).
      */
     @PostMapping("/levels/{levelId}/play")
     public PlayResponse play(@AuthenticationPrincipal Jwt jwt, @PathVariable String levelId,
                              @RequestParam(required = false) String speed) {
-        return new PlayResponse(publicTables.tableFor(levelId, speed, userId(jwt)));
+        return new PlayResponse(dealer.play(levelId, speed, userId(jwt)));
     }
 
     @GetMapping("/{tableId}")

@@ -102,6 +102,40 @@ public class PublicTables {
         return id;
     }
 
+    /** True if the user sits at the table. */
+    public boolean seatedAt(long tableId, UUID userId) {
+        return jdbc.sql("SELECT 1 FROM table_seats WHERE table_id = :t AND user_id = :u")
+                .param("t", tableId).param("u", userId).query(Integer.class).optional().isPresent();
+    }
+
+    /** The table's free seat numbers, lowest first. */
+    public List<Integer> freeSeats(long tableId) {
+        int seats = jdbc.sql("SELECT max_seats FROM poker_tables WHERE id = :t").param("t", tableId)
+                .query(Integer.class).single();
+        List<Integer> taken = jdbc.sql("SELECT seat_index FROM table_seats WHERE table_id = :t")
+                .param("t", tableId).query(Integer.class).list();
+        return java.util.stream.IntStream.range(0, seats).boxed().filter(i -> !taken.contains(i)).toList();
+    }
+
+    /**
+     * What Play buys in with at the level: the level's maximum buy-in, or the whole balance when
+     * that is less.
+     *
+     * @throws NoSuchElementException for an unknown level
+     * @throws IllegalActionException if the balance doesn't cover the minimum buy-in
+     */
+    public long buyIn(String levelId, UUID userId) {
+        Level level = props.levels().stream().filter(l -> l.id().equals(levelId)).findFirst()
+                .orElseThrow(() -> new NoSuchElementException("No stake level " + levelId));
+        long balance = jdbc.sql("SELECT chip_balance FROM users WHERE id = :u").param("u", userId)
+                .query(Long.class).single();
+        if (balance < level.minBuyIn()) {
+            throw new IllegalActionException("You need at least " + level.minBuyIn()
+                    + " chips to play at these stakes. Your balance is " + balance + ".");
+        }
+        return Math.min(level.maxBuyIn(), balance);
+    }
+
     private void awaitStarted(long tableId) {
         long until = System.nanoTime() + startWait.toNanos();
         while (System.nanoTime() < until) {
