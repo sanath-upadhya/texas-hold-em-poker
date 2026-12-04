@@ -77,7 +77,7 @@ public class TableResponses {
                 view.street() == null ? "WAITING" : view.street().name(), codes(view.board()), view.potTotal(),
                 view.currentBet(), view.toActSeat(), yourSeat, seats, legal, actionClock(turnClock), info.getSpeed(),
                 speedName(info.getSpeed()), tables.clockOf(info).actionTimeout().toSeconds(),
-                tables.clockOf(info).timeBank().toSeconds());
+                tables.clockOf(info).timeBank().toSeconds(), view.canShowCards());
     }
 
     /** Milliseconds left, measured now, so the client needn't trust its own clock. */
@@ -154,6 +154,13 @@ public class TableResponses {
                 m.put("cards", codes(e.cards()));
                 m.put("rank", e.hand().rank().name());
                 m.put("bestFive", codes(e.hand().bestFive()));
+            }
+            case TableEvent.HandMucked e -> m.put("seat", e.seat());
+            case TableEvent.CardsShown e -> {
+                m.put("handNumber", e.handNumber());
+                m.put("seat", e.seat());
+                m.put("cards", codes(e.cards()));
+                m.put("rank", e.hand() == null ? null : e.hand().rank().name());
             }
             case TableEvent.PotAwarded e -> {
                 m.put("potIndex", e.potIndex());

@@ -72,12 +72,56 @@ describe('tableView', () => {
         2: { cards: ['As', 'Kd'], rank: 'HIGH_CARD' },
         0: { cards: ['Jc', '9c'], rank: 'ONE_PAIR' },
       },
+      mucked: [],
       winnings: { 0: 40 },
       yourCards: ['As', 'Kd'],
     });
 
     view = applyState(view, aliceToAct({ handNumber: 2 }), [started[0]], 0);
     expect(view.result).toBeNull();
+  });
+
+  it('marks mucked seats and turns up cards shown after the hand', () => {
+    let view = applyState(emptyTableView, aliceToAct(), started, 0);
+    view = applyState(
+      view,
+      tableState({ yourSeat: 2, handNumber: 1 }),
+      [
+        { type: 'HandShown', seat: 0, cards: ['Jc', '9c'], rank: 'ONE_PAIR', bestFive: [] },
+        { type: 'HandMucked', seat: 2 },
+        {
+          type: 'PotAwarded',
+          potIndex: 0,
+          amount: 40,
+          eligibleSeats: [0, 2],
+          winnings: { '0': 40 },
+        },
+        { type: 'HandEnded', handNumber: 1 },
+      ],
+      0,
+    );
+    expect(view.result?.mucked).toEqual([2]);
+    expect(view.result?.shown[2]).toBeUndefined();
+
+    const shownLate: TableEvent = {
+      type: 'CardsShown',
+      handNumber: 1,
+      seat: 2,
+      cards: ['As', 'Kd'],
+      rank: 'HIGH_CARD',
+    };
+    view = applyState(view, tableState({ yourSeat: 2, handNumber: 1 }), [shownLate], 0);
+    expect(view.result?.mucked).toEqual([]);
+    expect(view.result?.shown[2]).toEqual({ cards: ['As', 'Kd'], rank: 'HIGH_CARD' });
+
+    // A show from an older hand is ignored.
+    view = applyState(
+      view,
+      tableState({ yourSeat: 2, handNumber: 1 }),
+      [{ ...shownLate, handNumber: 0, seat: 0, cards: ['2c', '2d'] }],
+      0,
+    );
+    expect(view.result?.shown[0]).toEqual({ cards: ['Jc', '9c'], rank: 'ONE_PAIR' });
   });
 
   it('counts the action clock down from when the state arrived, then the time bank', () => {

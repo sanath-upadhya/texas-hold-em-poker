@@ -14,5 +14,5 @@ package com.poker.holdem.table.bus;
 public record BusRequest(String id, String from, long tableId, Op op, String userId, Integer seat, Long amount,
                          String action) {
 
-    public enum Op { STATE, SIT_DOWN, STAND_UP, SIT_OUT, SIT_IN, ACT }
+    public enum Op { STATE, SIT_DOWN, STAND_UP, SIT_OUT, SIT_IN, ACT, SHOW_CARDS }
 }

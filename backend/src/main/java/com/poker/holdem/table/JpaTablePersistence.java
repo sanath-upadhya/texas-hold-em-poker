@@ -80,7 +80,7 @@ public class JpaTablePersistence implements TablePersistence {
                 userBySeat.put(p.seat(), userId);
                 hand.addPlayer(new HandPlayerEntity(users.getReferenceById(userId), p.seat(), p.startingStack(),
                         p.holeCards().isEmpty() ? null : Card.toCodes(p.holeCards()),
-                        p.outcome(), p.handRank(), p.netResult()));
+                        p.outcome(), p.handRank(), p.cardsShown(), p.netResult()));
             }
             int sequence = 1;
             for (HandRecord.ActionRecord a : record.actions()) {
@@ -111,5 +111,13 @@ public class JpaTablePersistence implements TablePersistence {
         }
         gameLog.handFinished(record.tableId(), record.handNumber(), record.totalPot(),
                 Card.toCodes(record.board()), winners);
+    }
+
+    @Override
+    public void cardsShown(long tableId, int handNumber, int seat) {
+        tx.executeWithoutResult(status -> {
+            leases.fence(tableId);
+            hands.markCardsShown(tableId, handNumber, seat);
+        });
     }
 }

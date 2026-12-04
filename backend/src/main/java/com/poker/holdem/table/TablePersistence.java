@@ -15,6 +15,9 @@ public interface TablePersistence {
     /** A hand ended: save its history and the stacks, and drop its command log. */
     void handFinished(HandRecord record);
 
+    /** After a hand ended, the player in {@code seat} showed the cards they had kept hidden. */
+    void cardsShown(long tableId, int handNumber, int seat);
+
     static TablePersistence none() {
         return new TablePersistence() {
             @Override
@@ -22,6 +25,9 @@ public interface TablePersistence {
 
             @Override
             public void handFinished(HandRecord record) {}
+
+            @Override
+            public void cardsShown(long tableId, int handNumber, int seat) {}
         };
     }
 }

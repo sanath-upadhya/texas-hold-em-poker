@@ -13,6 +13,8 @@ import { formatChips } from '../../ui/format';
 import { PlayingCard } from '../../ui/PlayingCard';
 import { formatCountdown, useNow } from '../../ui/useNow';
 import { ActionPanel } from './ActionPanel';
+import { BustedPanel } from '../topup/TopUp';
+import { useTopUp } from '../topup/useTopUp';
 import { BuyInForm } from './BuyInForm';
 import { LeaveTableDialog } from './LeaveTableDialog';
 import { SeatPod } from './SeatPod';
@@ -55,6 +57,7 @@ function LiveTable({ tableId }: { tableId: number }) {
   const [error, setError] = useState<string | null>(null);
   /** Asked to leave during a hand they're dealt into: the server only allows it between hands. */
   const [leaving, setLeaving] = useState(false);
+  const topUp = useTopUp();
 
   const refreshBalance = () => {
     void queryClient.invalidateQueries({ queryKey: ['me'] });
@@ -85,8 +88,29 @@ function LiveTable({ tableId }: { tableId: number }) {
     onSuccess: () => setError(null),
     onError,
   });
+  /**
+   * Out of chips: optionally claim the free top-up, then leave the seat and sit straight back
+   * down in it with the most the balance allows (up to the table's maximum buy-in).
+   */
+  const rebuy = useMutation({
+    mutationFn: async ({ seat, topUpFirst }: { seat: number; topUpFirst: boolean }) => {
+      let balance = user?.chipBalance ?? 0;
+      if (topUpFirst) balance = (await topUp.claim.mutateAsync()).chipBalance;
+      await api.standUp(tableId);
+      const maxBuyIn = summary?.maxBuyIn ?? state!.bigBlind * 100;
+      await api.sitDown(tableId, { seat, buyIn: Math.min(maxBuyIn, balance) });
+    },
+    onSuccess: () => setError(null),
+    onError,
+    onSettled: refreshBalance,
+  });
   const act = useMutation({
     mutationFn: (action: ActionRequest) => api.act(tableId, action),
+    onSuccess: () => setError(null),
+    onError,
+  });
+  const showCards = useMutation({
+    mutationFn: () => api.showCards(tableId),
     onSuccess: () => setError(null),
     onError,
   });
@@ -186,6 +210,9 @@ function LiveTable({ tableId }: { tableId: number }) {
   const handRunning = state.street !== 'WAITING';
   const inHand =
     handRunning && !!mySeat && (mySeat.status === 'ACTIVE' || mySeat.status === 'ALL_IN');
+  const minBuyIn = summary?.minBuyIn ?? state.bigBlind * 20;
+  // Seated with nothing left after a hand: offer a rebuy (and the free top-up) instead.
+  const busted = !!mySeat && mySeat.stack === 0 && !inHand;
   const subtitle = `Blinds ${formatChips(state.smallBlind)}/${formatChips(state.bigBlind)} · ${
     state.speedName
   } ${state.actionSeconds} s · ${STREET_LABEL[state.street] ?? state.street}`;
@@ -228,7 +255,7 @@ function LiveTable({ tableId }: { tableId: number }) {
         {pickedSeat !== null && !seated && (
           <BuyInForm
             seat={pickedSeat}
-            minBuyIn={summary?.minBuyIn ?? state.bigBlind * 20}
+            minBuyIn={minBuyIn}
             maxBuyIn={summary?.maxBuyIn ?? state.bigBlind * 100}
             balance={user?.chipBalance ?? 0}
             busy={sitDown.isPending}
@@ -248,7 +275,32 @@ function LiveTable({ tableId }: { tableId: number }) {
         {seated && mySeat && (
           <section aria-label="Your hand" className="flex flex-col gap-3">
             <HeroCards state={state} view={view} />
-            {state.legalActions.yourTurn ? (
+            {state.canShowCards && (
+              <div className="flex flex-col items-center gap-1">
+                <Button
+                  variant="secondary"
+                  loading={showCards.isPending}
+                  onClick={() => showCards.mutate()}
+                >
+                  Show my cards
+                </Button>
+                <span className="text-xs text-muted">
+                  {view.result?.mucked.includes(state.yourSeat)
+                    ? 'You mucked, so nobody saw your cards.'
+                    : 'Nobody saw your cards. Show them before the next hand?'}
+                </span>
+              </div>
+            )}
+            {busted ? (
+              <BustedPanel
+                status={topUp.status}
+                canRebuy={(user?.chipBalance ?? 0) >= minBuyIn}
+                busy={rebuy.isPending}
+                onRebuy={(topUpFirst) => rebuy.mutate({ seat: mySeat.seat, topUpFirst })}
+                onLeave={() => standUp.mutate()}
+                leaving={standUp.isPending}
+              />
+            ) : state.legalActions.yourTurn ? (
               <>
                 <TurnClock view={view} />
                 <ActionPanel
@@ -263,7 +315,7 @@ function LiveTable({ tableId }: { tableId: number }) {
                 {waitingText(state, inHand, mySeat.sittingOut)}
               </p>
             )}
-            <div className="flex justify-center gap-2">
+            <div className={`flex justify-center gap-2 ${busted ? 'hidden' : ''}`}>
               <Button
                 variant="ghost"
                 loading={sitOutIn.isPending}
@@ -456,6 +508,7 @@ function Felt({
                   lastAction={view.lastActions[seat]}
                   shownCards={result?.shown[seat]?.cards}
                   won={result?.winnings[seat]}
+                  mucked={result?.mucked.includes(seat)}
                   handRunning={handRunning}
                 />
               ) : canPickSeat ? (

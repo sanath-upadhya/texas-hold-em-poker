@@ -16,6 +16,7 @@ import type {
   TableSpeedResponse,
   TableStateResponse,
   TableSummaryResponse,
+  TopUpStatusResponse,
   UserResponse,
   VerifyRegistrationRequest,
 } from './types';
@@ -66,6 +67,14 @@ export function createEndpoints(api: ApiClient) {
     deleteAccount: (password: string) =>
       api<void>('/api/users/me/delete', { method: 'POST', json: { password } }),
 
+    /**
+     * The free chip top-up for players who run low: available now?, how many chips, and when the
+     * next one can be claimed (once a day, from the last top-up).
+     */
+    topUpStatus: () => api<TopUpStatusResponse>('/api/users/me/top-up'),
+    /** Claims the free top-up; returns the updated user. 409 if not low on chips or already used today. */
+    topUp: () => api<UserResponse>('/api/users/me/top-up', { method: 'POST' }),
+
     tables: () => api<TableSummaryResponse[]>('/api/tables'),
     /** The clock speeds (Normal, Turbo…), the default first. */
     speeds: () => api<TableSpeedResponse[]>('/api/tables/speeds'),
@@ -95,6 +104,9 @@ export function createEndpoints(api: ApiClient) {
     /** BET and RAISE take the total to raise to; the others ignore `amount`. */
     act: (tableId: number, body: ActionRequest) =>
       api<TableStateResponse>(`/api/tables/${tableId}/actions`, { method: 'POST', json: body }),
+    /** After a hand: turns face up the cards you kept hidden (won without a showdown, or mucked). */
+    showCards: (tableId: number) =>
+      api<TableStateResponse>(`/api/tables/${tableId}/show-cards`, { method: 'POST' }),
     /** A one-time ticket for opening the table WebSocket (valid for 30 s). */
     socketTicket: () => api<SocketTicketResponse>('/api/tables/socket-ticket', { method: 'POST' }),
   };

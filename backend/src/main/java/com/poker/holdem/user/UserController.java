@@ -4,6 +4,8 @@ import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.user.dto.ChangePasswordRequest;
 import com.poker.holdem.user.dto.DeleteAccountRequest;
 import com.poker.holdem.user.dto.UpdateAvatarRequest;
+import com.poker.holdem.user.topup.TopUpService;
+import com.poker.holdem.user.topup.TopUpStatusResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -22,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+    private final TopUpService topUps;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, TopUpService topUps) {
         this.userService = userService;
+        this.topUps = topUps;
     }
 
     /** The logged-in user, read fresh from the database (so the chip balance is current). */
@@ -60,6 +64,21 @@ public class UserController {
     public void deleteAccount(@AuthenticationPrincipal Jwt jwt,
                               @Valid @RequestBody DeleteAccountRequest request) {
         userService.deleteAccount(userId(jwt), request.password());
+    }
+
+    /** Whether a free chip top-up is available now, how many chips it gives, and when the next one is. */
+    @GetMapping("/me/top-up")
+    public TopUpStatusResponse topUpStatus(@AuthenticationPrincipal Jwt jwt) {
+        return topUps.status(userId(jwt));
+    }
+
+    /**
+     * Claims the free top-up: brings the user's chips back up to the top-up amount. 409 if they
+     * aren't low on chips or already topped up within the cooldown (a day).
+     */
+    @PostMapping("/me/top-up")
+    public UserResponse topUp(@AuthenticationPrincipal Jwt jwt) {
+        return topUps.claim(userId(jwt));
     }
 
     private static UUID userId(Jwt jwt) {

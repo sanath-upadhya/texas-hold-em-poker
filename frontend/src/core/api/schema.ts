@@ -36,6 +36,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/users/me/top-up': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['topUpStatus'];
+    put?: never;
+    post: operations['topUp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/delete': {
     parameters: {
       query?: never;
@@ -78,6 +94,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['sitIn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/{tableId}/show-cards': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['showCards'];
     delete?: never;
     options?: never;
     head?: never;
@@ -465,6 +497,7 @@ export interface components {
       actionSeconds: number;
       /** Format: int64 */
       timeBankSeconds: number;
+      canShowCards: boolean;
     };
     SitDownRequest: {
       /** Format: int32 */
@@ -544,6 +577,19 @@ export interface components {
     LoginRequest: {
       login: string;
       password: string;
+    };
+    TopUpStatusResponse: {
+      available: boolean;
+      /** Format: int64 */
+      amount: number;
+      /** Format: int64 */
+      totalChips: number;
+      /** Format: int64 */
+      threshold: number;
+      /** Format: int64 */
+      topUpTo: number;
+      /** Format: date-time */
+      nextTopUpAt: string | null;
     };
     TableSummaryResponse: {
       /** Format: int64 */
@@ -649,6 +695,46 @@ export interface operations {
       };
     };
   };
+  topUpStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TopUpStatusResponse'];
+        };
+      };
+    };
+  };
+  topUp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
   deleteAccount: {
     parameters: {
       query?: never;
@@ -694,6 +780,28 @@ export interface operations {
     };
   };
   sitIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  showCards: {
     parameters: {
       query?: never;
       header?: never;

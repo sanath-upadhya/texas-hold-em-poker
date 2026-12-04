@@ -17,6 +17,7 @@ export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest
 export type TableSummaryResponse = components['schemas']['TableSummaryResponse'];
 export type StakeLevelResponse = components['schemas']['StakeLevelResponse'];
 export type PlayResponse = components['schemas']['PlayResponse'];
+export type TopUpStatusResponse = components['schemas']['TopUpStatusResponse'];
 export type TableSpeedResponse = components['schemas']['TableSpeedResponse'];
 export type TableStateResponse = components['schemas']['TableStateResponse'];
 export type SeatResponse = components['schemas']['SeatResponse'];
