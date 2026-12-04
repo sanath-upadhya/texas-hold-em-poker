@@ -2,9 +2,9 @@ package com.poker.holdem.table.api;
 
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.model.ActionType;
-import com.poker.holdem.table.TableActor;
 import com.poker.holdem.table.LeaseLostException;
-import com.poker.holdem.table.TableService;
+import com.poker.holdem.table.TableUnavailableException;
+import com.poker.holdem.table.bus.TableBus;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,7 +13,6 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -24,6 +23,7 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The table WebSocket ({@code /ws?ticket=...}). One socket per browser tab carries every table
@@ -43,6 +43,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code {"type":"error","tableId":1,"commandId":"...","message":"..."}}, {@code {"type":"pong"}}
  * </ul>
  * A repeated {@code commandId} (a retry after a dropped connection) is applied only once.
+ *
+ * <p>Works on any server: commands go through {@link TableGateway} to whichever server runs the
+ * table, and that server's changes arrive over the {@link TableBus}, already cut per player.
  */
 @Component
 public class TableSocketHandler extends TextWebSocketHandler {
@@ -53,22 +56,22 @@ public class TableSocketHandler extends TextWebSocketHandler {
     private static final int BUFFER_LIMIT_BYTES = 256 * 1024;
     private static final int REMEMBERED_COMMANDS = 200;
 
-    private final TableService tables;
-    private final TableResponses responses;
+    private final TableGateway gateway;
+    private final TableBus bus;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    /** Sessions watching each table, and the one listener per table that feeds them. */
+    /** Sessions watching each table, and the one bus subscription per table that feeds them. */
     private final Map<Long, Set<Viewer>> viewers = new ConcurrentHashMap<>();
-    private final Map<Long, Consumer<TableActor.Update>> tableListeners = new ConcurrentHashMap<>();
+    private final Map<Long, TableBus.Subscription> subscriptions = new ConcurrentHashMap<>();
     private final Map<String, Viewer> bySessionId = new ConcurrentHashMap<>();
     /** Recent command ids per user, so a retried action isn't applied twice. */
     private final Map<UUID, Set<String>> recentCommands = new ConcurrentHashMap<>();
 
     private record Viewer(WebSocketSession session, UUID userId) {}
 
-    public TableSocketHandler(TableService tables, TableResponses responses) {
-        this.tables = tables;
-        this.responses = responses;
+    public TableSocketHandler(TableGateway gateway, TableBus bus) {
+        this.gateway = gateway;
+        this.bus = bus;
     }
 
     @Override
@@ -82,7 +85,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         Viewer viewer = bySessionId.remove(session.getId());
         if (viewer != null) {
-            viewers.values().forEach(set -> set.remove(viewer));
+            viewers.keySet().forEach(tableId -> stopWatching(viewer, tableId));
         }
     }
 
@@ -106,56 +109,69 @@ public class TableSocketHandler extends TextWebSocketHandler {
             switch (type) {
                 case "ping" -> send(viewer, Map.of("type", "pong"));
                 case "subscribe" -> subscribe(viewer, tableId);
-                case "unsubscribe" -> {
-                    Set<Viewer> set = viewers.get(tableId);
-                    if (set != null) {
-                        set.remove(viewer);
-                    }
-                }
+                case "unsubscribe" -> stopWatching(viewer, tableId);
                 case "act" -> {
                     if (!commandId.isEmpty() && !remember(viewer.userId(), commandId)) {
                         return; // already applied
                     }
                     ActionType action = ActionType.valueOf(msg.path("action").asString(""));
-                    tables.act(tableId, viewer.userId(), action, msg.path("amount").asLong(0));
+                    gateway.act(tableId, viewer.userId(), action, msg.path("amount").asLong(0));
                 }
-                case "sitOut" -> tables.sitOut(tableId, viewer.userId());
-                case "sitIn" -> tables.sitIn(tableId, viewer.userId());
+                case "sitOut" -> gateway.sitOut(tableId, viewer.userId());
+                case "sitIn" -> gateway.sitIn(tableId, viewer.userId());
                 default -> sendError(viewer, tableId, commandId, "Unknown message type: " + type);
             }
-        } catch (IllegalActionException | NoSuchElementException | IllegalArgumentException | LeaseLostException e) {
+        } catch (IllegalActionException | NoSuchElementException | IllegalArgumentException | LeaseLostException
+                 | TableUnavailableException e) {
             sendError(viewer, tableId, commandId, e.getMessage());
         }
     }
 
     private void subscribe(Viewer viewer, long tableId) {
-        tables.info(tableId); // throws if the table isn't running
-        tableListeners.computeIfAbsent(tableId, id -> {
-            Consumer<TableActor.Update> listener = update -> broadcast(update);
-            tables.subscribe(id, listener);
-            return listener;
-        });
+        // Listen first, then fetch the state, so no change falls in between.
         viewers.computeIfAbsent(tableId, id -> ConcurrentHashMap.newKeySet()).add(viewer);
-        String me = viewer.userId().toString();
-        send(viewer, stateMessage(tableId, responses.state(tableId, tables.view(tableId, viewer.userId()), me, tables.turnClock(tableId)), List.of()));
+        subscriptions.computeIfAbsent(tableId, id -> bus.subscribe(id, payload -> broadcast(id, payload)));
+        try {
+            TableStateResponse state = gateway.state(tableId, viewer.userId());
+            send(viewer, stateMessage(tableId, state, List.of()));
+        } catch (RuntimeException e) {
+            stopWatching(viewer, tableId);
+            throw e;
+        }
     }
 
-    /** Runs on the table's thread: sends each watcher their own view and the events they may see. */
-    private void broadcast(TableActor.Update update) {
-        Set<Viewer> set = viewers.get(update.tableId());
+    private void stopWatching(Viewer viewer, long tableId) {
+        Set<Viewer> set = viewers.get(tableId);
+        if (set == null) {
+            return;
+        }
+        set.remove(viewer);
+        if (set.isEmpty() && viewers.remove(tableId, set)) {
+            TableBus.Subscription subscription = subscriptions.remove(tableId);
+            if (subscription != null) {
+                subscription.close();
+            }
+        }
+    }
+
+    /** A change from the table's server: each watcher gets their own part (or the spectators'). */
+    private void broadcast(long tableId, String payload) {
+        Set<Viewer> set = viewers.get(tableId);
         if (set == null || set.isEmpty()) {
             return;
         }
+        JsonNode root = json.readTree(payload);
         for (Viewer viewer : set) {
-            String me = viewer.userId().toString();
-            var view = update.viewFor(me);
-            int mySeat = view.seats().stream().filter(s -> s.playerId().equals(me))
-                    .mapToInt(s -> s.seat()).findFirst().orElse(-1);
-            List<Map<String, Object>> events = update.events().stream()
-                    .filter(e -> TableResponses.visibleTo(e, mySeat))
-                    .map(TableResponses::event)
-                    .toList();
-            send(viewer, stateMessage(update.tableId(), responses.state(update.tableId(), view, me, update.clock()), events));
+            JsonNode part = root.path("players").path(viewer.userId().toString());
+            if (part.isMissingNode()) {
+                part = root.path("public");
+            }
+            ObjectNode m = json.createObjectNode();
+            m.put("type", "state");
+            m.put("tableId", tableId);
+            m.set("state", part.path("state"));
+            m.set("events", part.path("events"));
+            sendRaw(viewer, m.toString());
         }
     }
 
@@ -191,11 +207,15 @@ public class TableSocketHandler extends TextWebSocketHandler {
     }
 
     private void send(Viewer viewer, Object message) {
+        sendRaw(viewer, json.writeValueAsString(message));
+    }
+
+    private void sendRaw(Viewer viewer, String text) {
         if (!viewer.session().isOpen()) {
             return;
         }
         try {
-            viewer.session().sendMessage(new TextMessage(json.writeValueAsString(message)));
+            viewer.session().sendMessage(new TextMessage(text));
         } catch (IOException | IllegalStateException e) {
             log.debug("WebSocket send failed: session={} error={}", viewer.session().getId(), e.toString());
         }

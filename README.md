@@ -18,7 +18,7 @@ Requirements: Docker. To run the backend outside Docker as well: JDK 21+.
 ### Everything in containers
 
 ```bash
-docker compose up --build -d     # OpenBao, Postgres, backend, frontend, Mailpit, Loki/Alloy/Grafana; app on http://localhost:3000
+docker compose up --build -d     # OpenBao, Postgres, Valkey, two backends, frontend, Mailpit, Loki/Alloy/Grafana; app on http://localhost:3000
 docker compose down              # stop (data is kept)
 docker compose down -v           # stop and delete all data, including secrets
 ```
@@ -78,7 +78,7 @@ Every container's output (backend, frontend/nginx, Postgres, OpenBao, Mailpit, a
 - The home page is the **Hold'em logs** dashboard: log volume per service, backend warnings and errors, sign-ups and logins, and all logs with a service filter and text search.
 - For your own queries use **Explore** (LogQL). Labels: `service` (Compose service), `container`, `stream`, and `level` on backend lines. The backend's request id is searchable as `request_id`:
   ```text
-  {service="backend", level="ERROR"}
+  {service=~"backend.*", level="ERROR"}    # both backends (services backend and backend-2)
   {service="backend"} |= "Login failed"
   {service="backend"} | request_id="3f9c2a1b"
   {service="frontend"} |= "POST /api/auth/login"

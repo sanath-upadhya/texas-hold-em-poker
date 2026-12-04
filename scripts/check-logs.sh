@@ -45,7 +45,7 @@ until curl -fsS "$LOKI/ready" 2>/dev/null | grep -q ready; do
 done
 echo "ok   Loki is ready"
 
-for service in openbao openbao-init db mailpit backend frontend loki alloy grafana; do
+for service in openbao openbao-init db mailpit backend backend-2 valkey frontend loki alloy grafana; do
   expect "logs from $service" "{service=\"$service\"}"
 done
 
@@ -54,9 +54,9 @@ expect "backend request log" '{service="backend"} |= "holdem.requests"'
 expect "nginx access log" '{service="frontend"} |~ "\"(GET|POST) /"'
 
 if [ -n "$USERNAME" ]; then
-  expect "sign-up of $USERNAME" "{service=\"backend\"} |= \"Account created: user=$USERNAME \""
-  expect "login of $USERNAME" "{service=\"backend\"} |= \"Login: user=$USERNAME\""
-  expect "request id kept as metadata" "{service=\"backend\"} | request_id != \"\" |= \"Login: user=$USERNAME\""
+  expect "sign-up of $USERNAME" "{service=~\"backend.*\"} |= \"Account created: user=$USERNAME \""
+  expect "login of $USERNAME" "{service=~\"backend.*\"} |= \"Login: user=$USERNAME\""
+  expect "request id kept as metadata" "{service=~\"backend.*\"} | request_id != \"\" |= \"Login: user=$USERNAME\""
 fi
 
 # Grafana: healthy, Loki data source provisioned and working, dashboard provisioned.

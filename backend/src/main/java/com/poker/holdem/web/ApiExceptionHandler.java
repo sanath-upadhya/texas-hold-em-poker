@@ -75,6 +75,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** No server can serve the table this moment (starting up or moving). */
+    @ExceptionHandler(com.poker.holdem.table.TableUnavailableException.class)
+    ProblemDetail tableUnavailable(com.poker.holdem.table.TableUnavailableException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+        problem.setProperty("retryAfterSeconds", 3);
+        return problem;
+    }
+
     @ExceptionHandler(java.util.NoSuchElementException.class)
     ProblemDetail notFound(java.util.NoSuchElementException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());

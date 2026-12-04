@@ -129,6 +129,15 @@ public class TableLeases {
         return lost;
     }
 
+    /** The server whose lease on the table is current, if any. */
+    public Optional<String> ownerOf(long tableId) {
+        return jdbc.sql("""
+                SELECT owner_node FROM table_leases
+                WHERE table_id = :t AND owner_node IS NOT NULL AND expires_at > now()
+                """)
+                .param("t", tableId).query(String.class).optional();
+    }
+
     /** Open tables whose lease is free or has run out, at most {@code limit}, lowest id first. */
     public List<Long> claimable(int limit) {
         if (limit <= 0) {

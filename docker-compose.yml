@@ -1,4 +1,5 @@
-# Local stack: OpenBao (secrets) -> Postgres -> backend -> frontend, plus Mailpit (email).
+# Local stack: OpenBao (secrets) -> Postgres + Valkey -> two backends -> frontend (nginx, which
+# spreads requests over both backends), plus Mailpit (email).
 #
 #   docker compose up --build -d      start everything: app on http://localhost:3000
 #                                     (API also directly on http://localhost:8080)
@@ -75,10 +76,14 @@ services:
       openbao-init:
         condition: service_completed_successfully
 
-  backend:
+  # Two backends share the tables (milestone 3): each runs the tables whose lease it holds, and
+  # serves any table to any player, passing commands and changes over Valkey. Stop one and the
+  # other takes its tables over within about 10 seconds. On several Docker hosts, run one backend
+  # per host with its own NODE_ID, pointing at the same Postgres and Valkey.
+  backend: &backend
     build: ./backend
     logging: *default-logging
-    environment:
+    environment: &backend-env
       DB_URL: jdbc:postgresql://db:5432/holdem
       DB_USERNAME: holdem
       VAULT_ENABLED: "true"
@@ -86,8 +91,9 @@ services:
       VAULT_CREDENTIALS_DIR: /run/secrets/holdem
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
+      VALKEY_URL: redis://valkey:6379
       LOG_FILE: /var/log/holdem/holdem.log
-      # Unique per running backend; a second backend (milestone 3, next PR) gets its own.
+      # Must be unique per running backend.
       NODE_ID: backend-1
     volumes:
       - backend-credentials:/run/secrets/holdem:ro
@@ -97,10 +103,39 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      valkey:
+        condition: service_healthy
       openbao-init:
         condition: service_completed_successfully
       mailpit:
         condition: service_started
+
+  backend-2:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      LOG_FILE: /var/log/holdem/holdem-2.log
+      NODE_ID: backend-2
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      # After backend-1, so the two don't both run the database migrations at the same moment.
+      backend:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  # The bus between the backends (commands, table changes, socket tickets). Keeps nothing on
+  # disk: chips and hands live in Postgres only.
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # Catches every email the app sends (nothing is delivered) and shows it in a web inbox.
   mailpit:
@@ -116,6 +151,8 @@ services:
       - "127.0.0.1:3000:8080"
     depends_on:
       backend:
+        condition: service_healthy
+      backend-2:
         condition: service_healthy
 
   # ---- Centralised logs: Alloy (shipper) -> Loki (store) -> Grafana (search, dashboards) --------

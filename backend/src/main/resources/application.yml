@@ -76,6 +76,9 @@ app:
     lease-ttl: 10s
     renew-interval: 3s
     max-tables: ${MAX_TABLES:100}
+  bus:
+    # Valkey connecting the servers, e.g. redis://valkey:6379. Empty: a single server, no Valkey.
+    valkey-url: ${VALKEY_URL:}
   cors:
     # Comma-separated origins the browser UI may call the API from.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}

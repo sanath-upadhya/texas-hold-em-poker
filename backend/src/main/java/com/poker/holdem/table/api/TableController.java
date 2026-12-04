@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Live tables over REST. Every change answers with the table as the caller now sees it; live
+ * Live tables over REST, on any server (see {@link TableGateway}). Every change answers with the table as the caller now sees it; live
  * updates arrive over the WebSocket ({@code /ws}).
  */
 @RestController
@@ -25,11 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class TableController {
 
     private final TableService tables;
+    private final TableGateway gateway;
     private final TableResponses responses;
     private final SocketTickets tickets;
 
-    public TableController(TableService tables, TableResponses responses, SocketTickets tickets) {
+    public TableController(TableService tables, TableGateway gateway, TableResponses responses,
+                           SocketTickets tickets) {
         this.tables = tables;
+        this.gateway = gateway;
         this.responses = responses;
         this.tickets = tickets;
     }
@@ -41,50 +44,41 @@ public class TableController {
 
     @GetMapping("/{tableId}")
     public TableStateResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
-        return state(tableId, userId(jwt));
+        return gateway.state(tableId, userId(jwt));
     }
 
     @PostMapping("/{tableId}/seats")
     public TableStateResponse sitDown(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId,
                                       @Valid @RequestBody SitDownRequest request) {
-        tables.sitDown(tableId, userId(jwt), request.seat(), request.buyIn());
-        return state(tableId, userId(jwt));
+        return gateway.sitDown(tableId, userId(jwt), request.seat(), request.buyIn());
     }
 
     /** Leaves the table between hands; the stack goes back to the chip balance. */
     @DeleteMapping("/{tableId}/seats/me")
     public TableStateResponse standUp(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
-        tables.standUp(tableId, userId(jwt));
-        return state(tableId, userId(jwt));
+        return gateway.standUp(tableId, userId(jwt));
     }
 
     @PostMapping("/{tableId}/sit-out")
     public TableStateResponse sitOut(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
-        tables.sitOut(tableId, userId(jwt));
-        return state(tableId, userId(jwt));
+        return gateway.sitOut(tableId, userId(jwt));
     }
 
     @PostMapping("/{tableId}/sit-in")
     public TableStateResponse sitIn(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
-        tables.sitIn(tableId, userId(jwt));
-        return state(tableId, userId(jwt));
+        return gateway.sitIn(tableId, userId(jwt));
     }
 
     @PostMapping("/{tableId}/actions")
     public TableStateResponse act(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId,
                                   @Valid @RequestBody ActionRequest request) {
-        tables.act(tableId, userId(jwt), request.type(), request.amountOrZero());
-        return state(tableId, userId(jwt));
+        return gateway.act(tableId, userId(jwt), request.type(), request.amountOrZero());
     }
 
     @PostMapping("/socket-ticket")
     @ResponseStatus(HttpStatus.CREATED)
     public SocketTicketResponse socketTicket(@AuthenticationPrincipal Jwt jwt) {
         return new SocketTicketResponse(tickets.issue(userId(jwt)), SocketTickets.TTL.toSeconds());
-    }
-
-    private TableStateResponse state(long tableId, UUID userId) {
-        return responses.state(tableId, tables.view(tableId, userId), userId.toString(), tables.turnClock(tableId));
     }
 
     private static UUID userId(Jwt jwt) {

@@ -122,7 +122,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (level) (count_over_time({service=\"backend\", level=~\"WARN|ERROR\"} [$__auto]))",
+          "expr": "sum by (level) (count_over_time({service=~\"backend.*\", level=~\"WARN|ERROR\"} [$__auto]))",
           "legendFormat": "{{level}}"
         }
       ],
@@ -197,7 +197,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=\"backend\"} |~ \"Sign-up|Account created|Login\""
+          "expr": "{service=~\"backend.*\"} |~ \"Sign-up|Account created|Login\""
         }
       ],
       "options": {
