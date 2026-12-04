@@ -120,13 +120,34 @@ describe('ProfilePage', () => {
       next: string,
       confirm = next,
     ) {
-      await user.type(await screen.findByLabelText('Current password'), current);
+      await user.click(await screen.findByRole('button', { name: 'Change password' }));
+      await user.type(screen.getByLabelText('Current password'), current);
       await user.type(screen.getByLabelText('New password'), next);
       await user.type(screen.getByLabelText('Confirm new password'), confirm);
-      await user.click(screen.getByRole('button', { name: 'Change password' }));
+      await user.click(screen.getByRole('button', { name: 'Update password' }));
     }
 
-    it('sends the current and new password, then clears the form', async () => {
+    it('shows the password boxes only after clicking Change password', async () => {
+      mockFetch(withLobby(() => json(200, alice)));
+      const { user } = renderApp('/profile', validSession());
+
+      const open = await screen.findByRole('button', { name: 'Change password' });
+      expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+      await user.click(open);
+      expect(screen.getByLabelText('Current password')).toHaveFocus();
+      expect(screen.getByLabelText('New password')).toBeInTheDocument();
+      expect(screen.getByLabelText('Confirm new password')).toBeInTheDocument();
+
+      await user.click(
+        within(screen.getByRole('form', { name: 'Change password' })).getByRole('button', {
+          name: 'Cancel',
+        }),
+      );
+      expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Change password' })).toBeInTheDocument();
+    });
+
+    it('sends the current and new password, then closes the boxes', async () => {
       const fetch = mockFetch(
         withLobby((url) =>
           url === '/api/users/me/password' ? new Response(null, { status: 204 }) : json(200, alice),
@@ -143,8 +164,8 @@ describe('ProfilePage', () => {
         currentPassword: 'correct-horse',
         newPassword: 'battery-staple',
       });
-      expect(screen.getByLabelText('Current password')).toHaveValue('');
-      expect(screen.getByLabelText('New password')).toHaveValue('');
+      expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Change password' })).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/profile');
     });
 

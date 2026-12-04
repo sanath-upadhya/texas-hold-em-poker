@@ -37,7 +37,6 @@ export function ProfilePage() {
       {!user && me.isPending && <p className="text-muted">Loading…</p>}
       {/* Keyed so the picker starts from the saved avatar once the user arrives. */}
       {user && <ProfileContent key={user.id} user={user} />}
-      {user && <ChangePasswordForm username={user.username} />}
     </main>
   );
 }
@@ -45,6 +44,8 @@ export function ProfilePage() {
 function ProfileContent({ user }: { user: UserResponse }) {
   const { api, queryClient } = useServices();
   const [selected, setSelected] = useState<AvatarKey>(user.avatar);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
 
   const save = useMutation({
     mutationFn: api.updateAvatar,
@@ -98,8 +99,34 @@ function ProfileContent({ user }: { user: UserResponse }) {
               </dd>
             </div>
           </dl>
+          {!changingPassword && (
+            <div className="flex flex-col items-center gap-2 sm:items-start">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setChangingPassword(true);
+                  setPasswordChanged(false);
+                }}
+              >
+                Change password
+              </Button>
+              {passwordChanged && <Alert tone="success">Password changed.</Alert>}
+            </div>
+          )}
         </div>
       </section>
+
+      {changingPassword && (
+        <ChangePasswordForm
+          username={user.username}
+          onCancel={() => setChangingPassword(false)}
+          onChanged={() => {
+            setChangingPassword(false);
+            setPasswordChanged(true);
+          }}
+        />
+      )}
 
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <div>
@@ -161,15 +188,23 @@ const EMPTY_PASSWORDS: ChangePasswordInput = {
   confirmPassword: '',
 };
 
-/** Current password, then the new one twice. Stays on the page and clears itself when done. */
-function ChangePasswordForm({ username }: { username: string }) {
+/** Opened from the "Change password" button: current password, then the new one twice. */
+function ChangePasswordForm({
+  username,
+  onCancel,
+  onChanged,
+}: {
+  username: string;
+  onCancel: () => void;
+  onChanged: () => void;
+}) {
   const { api } = useServices();
   const [form, setForm] = useState<ChangePasswordInput>(EMPTY_PASSWORDS);
   const [errors, setErrors] = useState<FieldErrors<ChangePasswordInput>>({});
 
   const change = useMutation({
     mutationFn: api.changePassword,
-    onSuccess: () => setForm(EMPTY_PASSWORDS),
+    onSuccess: onChanged,
     onError: (error) => {
       if (error instanceof ApiError && error.status === 400) setErrors(error.fieldErrors);
     },
@@ -178,7 +213,6 @@ function ChangePasswordForm({ username }: { username: string }) {
   const update = (field: keyof ChangePasswordInput) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [field]: e.target.value }));
     setErrors((errs) => ({ ...errs, [field]: undefined }));
-    if (change.isSuccess) change.reset();
   };
 
   function onSubmit(event: FormEvent) {
@@ -199,11 +233,11 @@ function ChangePasswordForm({ username }: { username: string }) {
       onSubmit={onSubmit}
       noValidate
       aria-labelledby="change-password-heading"
-      className="flex flex-col gap-5 border-t border-border pt-6"
+      className="flex flex-col gap-5 rounded-2xl border border-border bg-surface p-5 md:p-6"
     >
       <div>
         <h2 id="change-password-heading" className="text-xl font-semibold">
-          Password
+          Change password
         </h2>
         <p className="text-[15px] text-muted">Enter your current password, then a new one.</p>
       </div>
@@ -215,6 +249,7 @@ function ChangePasswordForm({ username }: { username: string }) {
           name="currentPassword"
           type="password"
           autoComplete="current-password"
+          autoFocus
           value={form.currentPassword}
           onChange={update('currentPassword')}
           error={errors.currentPassword}
@@ -240,10 +275,12 @@ function ChangePasswordForm({ username }: { username: string }) {
         />
       </div>
       {formError && <Alert tone="error">Couldn't change your password. {formError}</Alert>}
-      {change.isSuccess && <Alert tone="success">Password changed.</Alert>}
-      <div className="flex sm:justify-end">
-        <Button type="submit" loading={change.isPending} className="w-full sm:w-auto">
-          Change password
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={change.isPending}>
+          Update password
         </Button>
       </div>
     </form>
