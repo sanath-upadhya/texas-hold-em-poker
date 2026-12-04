@@ -3,15 +3,18 @@ package com.poker.holdem.engine;
 import com.poker.holdem.engine.Command.Act;
 import com.poker.holdem.engine.Command.SitDown;
 import com.poker.holdem.engine.Command.SitIn;
+import com.poker.holdem.engine.Command.ShowCards;
 import com.poker.holdem.engine.Command.SitOut;
 import com.poker.holdem.engine.Command.StandUp;
 import com.poker.holdem.engine.Command.StartHand;
 import com.poker.holdem.engine.Command.Timeout;
 import com.poker.holdem.engine.TableEvent.ActionRequired;
 import com.poker.holdem.engine.TableEvent.ActionTaken;
+import com.poker.holdem.engine.TableEvent.CardsShown;
 import com.poker.holdem.engine.TableEvent.ForcedBet;
 import com.poker.holdem.engine.TableEvent.ForcedBetPosted;
 import com.poker.holdem.engine.TableEvent.HandEnded;
+import com.poker.holdem.engine.TableEvent.HandMucked;
 import com.poker.holdem.engine.TableEvent.HandShown;
 import com.poker.holdem.engine.TableEvent.HandStarted;
 import com.poker.holdem.engine.TableEvent.HoleCardsDealt;
@@ -58,9 +61,13 @@ import java.util.TreeSet;
  *       blind.
  *   <li>Any part of a bet nobody matched is returned before pots are built.
  *   <li>If at most one player can still bet, the remaining cards are dealt with no more betting.
- *   <li>At showdown every remaining player shows, starting with the last bettor or raiser on the
- *       river (or left of the button). Odd chips of a split pot go to the winners closest to the
- *       left of the button.
+ *   <li>Showdown goes in order, starting with the last bettor or raiser on the river (or left of
+ *       the button). The first player shows; each next player shows only if their hand beats or
+ *       ties the best hand shown so far for some pot they can win, otherwise they muck (their cards
+ *       stay hidden; they could not win anything). If anyone is all-in, every hand is shown. Odd
+ *       chips of a split pot go to the winners closest to the left of the button.
+ *   <li>Between hands, a player whose cards stayed hidden in the hand that just ended (won without
+ *       a showdown, or mucked) may still show them ({@link ShowCards}) until the next hand starts.
  *   <li>The button moves to the next player dealt in each hand (no dead button).
  * </ul>
  */
@@ -72,6 +79,8 @@ public final class TableEngine {
     private int handNumber;
     private long chipsOnTable;
     private Hand hand;
+    /** Hidden cards from the hand that just ended that their players may still show, by seat. */
+    private final Map<Integer, Showable> showable = new HashMap<>();
 
     public TableEngine(TableConfig config) {
         this.config = Objects.requireNonNull(config, "config");
@@ -146,6 +155,7 @@ public final class TableEngine {
             case StartHand c -> startHand(c, events);
             case Act c -> act(c.playerId(), c.type(), c.amount(), events);
             case Timeout c -> timeout(c, events);
+            case ShowCards c -> showCards(c, events);
         }
         checkChipsConserved();
         return events;
@@ -209,11 +219,19 @@ public final class TableEngine {
         }
         Optional<LegalActions> legal = viewerId == null ? Optional.empty() : legalActions(viewerId);
         if (hand == null) {
-            return new TableView(handNumber, buttonSeat, null, List.of(), 0, 0, -1, seatViews, legal);
+            return new TableView(handNumber, buttonSeat, null, List.of(), 0, 0, -1, seatViews, legal,
+                    viewerId != null && canShowCards(viewerId));
         }
         long pot = hand.players.values().stream().mapToLong(p -> p.committed).sum();
         return new TableView(handNumber, buttonSeat, hand.street, List.copyOf(hand.board), pot,
-                hand.currentBet, hand.toAct, seatViews, legal);
+                hand.currentBet, hand.toAct, seatViews, legal, false);
+    }
+
+    /** True if the player may show the cards they kept hidden in the hand that just ended. */
+    public boolean canShowCards(String playerId) {
+        int seat = findSeat(playerId);
+        Showable s = showable.get(seat);
+        return hand == null && s != null && s.playerId().equals(playerId);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -273,6 +291,7 @@ public final class TableEngine {
             throw new IllegalActionException("Deck must hold 52 different cards");
         }
 
+        showable.clear();
         handNumber++;
         buttonSeat = nextReadySeat(buttonSeat);
         List<Integer> order = new ArrayList<>(); // left of the button first, button last
@@ -542,7 +561,8 @@ public final class TableEngine {
             seats[winner].stack += total;
             events.add(new PotAwarded(0, total, List.of(winner), Map.of(winner, total)));
         }
-        endHand(events);
+        Map<Integer, List<Card>> hidden = Map.of(winner, List.copyOf(hand.players.get(winner).hole));
+        endHand(events, hidden);
     }
 
     private void showdown(List<TableEvent> events) {
@@ -553,7 +573,15 @@ public final class TableEngine {
         int first = hand.lastAggressor >= 0 && live.contains(hand.lastAggressor)
                 ? hand.lastAggressor
                 : nextLiveSeat(buttonSeat, live);
+        Map<Integer, Long> committed = new TreeMap<>();
+        hand.players.forEach((s, hs) -> committed.put(s, hs.committed));
+        List<Pots.Pot> pots = Pots.build(committed, live);
+        boolean anyoneAllIn = live.stream().anyMatch(s -> hand.players.get(s).status == PlayerStatus.ALL_IN);
+
         Map<Integer, EvaluatedHand> evaluated = new HashMap<>();
+        Map<Integer, List<Card>> mucked = new LinkedHashMap<>();
+        // The best hand shown so far for each pot that more than one player can win.
+        Map<Integer, EvaluatedHand> bestShown = new HashMap<>();
         int seat = first;
         do {
             HandSeat hs = hand.players.get(seat);
@@ -561,13 +589,31 @@ public final class TableEngine {
             seven.addAll(hand.board);
             EvaluatedHand best = HandEvaluator.evaluate(seven);
             evaluated.put(seat, best);
-            events.add(new HandShown(seat, List.copyOf(hs.hole), best));
+            boolean couldWin = false;
+            for (int i = 0; i < pots.size(); i++) {
+                List<Integer> eligible = pots.get(i).eligibleSeats();
+                if (eligible.size() < 2 || !eligible.contains(seat)) {
+                    continue;
+                }
+                EvaluatedHand shown = bestShown.get(i);
+                if (shown == null || !shown.beats(best)) {
+                    couldWin = true;
+                }
+            }
+            if (anyoneAllIn || couldWin) {
+                for (int i = 0; i < pots.size(); i++) {
+                    if (pots.get(i).eligibleSeats().contains(seat)) {
+                        bestShown.merge(i, best, (a, b) -> b.beats(a) ? b : a);
+                    }
+                }
+                events.add(new HandShown(seat, List.copyOf(hs.hole), best));
+            } else {
+                mucked.put(seat, List.copyOf(hs.hole));
+                events.add(new HandMucked(seat));
+            }
             seat = nextLiveSeat(seat, live);
         } while (seat != first);
 
-        Map<Integer, Long> committed = new TreeMap<>();
-        hand.players.forEach((s, hs) -> committed.put(s, hs.committed));
-        List<Pots.Pot> pots = Pots.build(committed, live);
         for (int i = 0; i < pots.size(); i++) {
             Pots.Pot pot = pots.get(i);
             List<Integer> winners = new ArrayList<>();
@@ -595,16 +641,36 @@ public final class TableEngine {
             }
             events.add(new PotAwarded(i, pot.amount(), pot.eligibleSeats(), winnings));
         }
-        endHand(events);
+        endHand(events, mucked);
     }
 
-    private void endHand(List<TableEvent> events) {
+    /** Ends the hand; {@code hidden} are the cards of players still in it that nobody saw. */
+    private void endHand(List<TableEvent> events, Map<Integer, List<Card>> hidden) {
         Map<Integer, Long> stacks = new TreeMap<>();
         for (int seat : hand.order) {
             stacks.put(seat, seats[seat].stack);
         }
+        List<Card> board = List.copyOf(hand.board);
+        hidden.forEach((seat, cards) -> showable.put(seat, new Showable(seats[seat].playerId, cards, board)));
         hand = null;
         events.add(new HandEnded(handNumber, stacks));
+    }
+
+    private void showCards(ShowCards c, List<TableEvent> events) {
+        int seat = requireSeat(c.playerId());
+        if (!canShowCards(c.playerId())) {
+            throw new IllegalActionException(hand != null
+                    ? "You can show your cards only after the hand ends"
+                    : "You have no hidden cards to show from the last hand");
+        }
+        Showable s = showable.remove(seat);
+        EvaluatedHand best = null;
+        if (s.cards().size() + s.board().size() >= HandEvaluator.MIN_CARDS) {
+            List<Card> all = new ArrayList<>(s.cards());
+            all.addAll(s.board());
+            best = HandEvaluator.evaluate(all);
+        }
+        events.add(new CardsShown(handNumber, seat, s.cards(), best));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -685,6 +751,9 @@ public final class TableEngine {
                     "Chips not conserved: table holds " + total + ", expected " + chipsOnTable);
         }
     }
+
+    /** Cards a player kept hidden in the hand that just ended, with that hand's board. */
+    private record Showable(String playerId, List<Card> cards, List<Card> board) {}
 
     private static final class SeatData {
         final String playerId;

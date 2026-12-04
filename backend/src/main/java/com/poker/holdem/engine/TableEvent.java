@@ -58,7 +58,18 @@ public sealed interface TableEvent {
 
     record StreetDealt(BettingRound street, List<Card> cards, List<Card> board) implements TableEvent {}
 
+    /** A player's cards turned face up at showdown. */
     record HandShown(int seat, List<Card> cards, EvaluatedHand hand) implements TableEvent {}
+
+    /** A player at showdown who could not win any pot threw their cards away unseen. */
+    record HandMucked(int seat) implements TableEvent {}
+
+    /**
+     * After a hand: a player chose to show the cards nobody saw ({@link Command.ShowCards}).
+     * {@code hand} is the best hand with the board as it ended, or null if fewer than three board
+     * cards were dealt.
+     */
+    record CardsShown(int handNumber, int seat, List<Card> cards, EvaluatedHand hand) implements TableEvent {}
 
     /** Pot 0 is the main pot. {@code winnings} maps seat to chips won from this pot. */
     record PotAwarded(int potIndex, long amount, List<Integer> eligibleSeats, Map<Integer, Long> winnings)

@@ -88,6 +88,7 @@ export function tableState(overrides: Partial<TableStateResponse> = {}): TableSt
     speedName: 'Normal',
     actionSeconds: 30,
     timeBankSeconds: 45,
+    canShowCards: false,
     ...overrides,
   };
 }

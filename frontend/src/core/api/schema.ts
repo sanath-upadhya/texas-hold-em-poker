@@ -68,6 +68,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tables/{tableId}/show-cards': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['showCards'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tables/{tableId}/seats': {
     parameters: {
       query?: never;
@@ -446,6 +462,7 @@ export interface components {
       actionSeconds: number;
       /** Format: int64 */
       timeBankSeconds: number;
+      canShowCards: boolean;
     };
     SitDownRequest: {
       /** Format: int32 */
@@ -653,6 +670,28 @@ export interface operations {
     };
   };
   sitIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  showCards: {
     parameters: {
       query?: never;
       header?: never;

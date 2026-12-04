@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.poker.holdem.engine.Command;
 import com.poker.holdem.engine.Command.Act;
 import com.poker.holdem.engine.Command.SitDown;
 import com.poker.holdem.engine.TableConfig;
@@ -66,6 +67,29 @@ class TableActorTest {
     private String toAct() {
         TableView v = view();
         return v.toActSeat() < 0 ? "nobody" : "p" + v.toActSeat();
+    }
+
+    @Test
+    void winnerWithoutShowdownMayShowUntilTheNextHandAndItIsSaved() {
+        sit(0, 1);
+        timers.advance(PROPS.nextHandDelay());
+        String folder = toAct();
+        String winner = folder.equals("p0") ? "p1" : "p0";
+        act(folder, ActionType.FOLD);
+
+        HandRecord hand = saved.hands.getFirst();
+        assertFalse(hand.players().stream().anyMatch(HandRecord.PlayerRecord::cardsShown));
+        assertTrue(actor.view(winner).join().canShowCards());
+        assertFalse(actor.view(folder).join().canShowCards(), "folded cards can't be shown");
+
+        actor.submit(new Command.ShowCards(winner)).join();
+        assertTrue(events.getLast() instanceof TableEvent.CardsShown);
+        int winnerSeat = Integer.parseInt(winner.substring(1));
+        assertEquals(List.of("hand 1 seat " + winnerSeat), saved.shownAfterHand);
+        assertFalse(actor.view(winner).join().canShowCards(), "only once");
+
+        timers.advance(PROPS.nextHandDelay());
+        assertEquals(2, view().handNumber(), "the next hand still starts on time");
     }
 
     @Test
@@ -309,6 +333,7 @@ class TableActorTest {
     static final class RecordingPersistence implements TablePersistence {
         final List<LoggedCommand> commands = new ArrayList<>();
         final List<HandRecord> hands = new ArrayList<>();
+        final List<String> shownAfterHand = new ArrayList<>();
 
         @Override
         public void commandApplied(long tableId, int handNumber, int sequence, LoggedCommand command) {
@@ -321,6 +346,11 @@ class TableActorTest {
         @Override
         public void handFinished(HandRecord record) {
             hands.add(record);
+        }
+
+        @Override
+        public void cardsShown(long tableId, int handNumber, int seat) {
+            shownAfterHand.add("hand " + handNumber + " seat " + seat);
         }
     }
 }
