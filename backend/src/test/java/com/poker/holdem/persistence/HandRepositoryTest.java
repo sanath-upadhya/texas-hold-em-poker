@@ -3,12 +3,12 @@ package com.poker.holdem.persistence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.poker.holdem.model.ActionType;
 import com.poker.holdem.model.BettingRound;
 import com.poker.holdem.model.Card;
 import com.poker.holdem.model.HandRank;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.HandActionEntity;
+import com.poker.holdem.persistence.entity.HandActionType;
 import com.poker.holdem.persistence.entity.HandEntity;
 import com.poker.holdem.persistence.entity.HandOutcome;
 import com.poker.holdem.persistence.entity.HandPlayerEntity;
@@ -55,10 +55,12 @@ class HandRepositoryTest extends PostgresTestBase {
                 HandRank.THREE_OF_A_KIND, true, 20));
         hand.addPlayer(new HandPlayerEntity(bob, 1, 500, "KcQc", HandOutcome.SHOWDOWN,
                 HandRank.ONE_PAIR, true, -20));
-        hand.addAction(new HandActionEntity(1, alice, BettingRound.PRE_FLOP, ActionType.CALL, 10));
-        hand.addAction(new HandActionEntity(2, bob, BettingRound.PRE_FLOP, ActionType.CHECK, 0));
-        hand.addAction(new HandActionEntity(3, bob, BettingRound.FLOP, ActionType.BET, 10));
-        hand.addAction(new HandActionEntity(4, alice, BettingRound.FLOP, ActionType.CALL, 10));
+        hand.addAction(new HandActionEntity(1, alice, BettingRound.PRE_FLOP, HandActionType.SMALL_BLIND, 5, 5L));
+        hand.addAction(new HandActionEntity(2, bob, BettingRound.PRE_FLOP, HandActionType.BIG_BLIND, 10, 10L));
+        hand.addAction(new HandActionEntity(3, alice, BettingRound.PRE_FLOP, HandActionType.CALL, 5, 10L));
+        hand.addAction(new HandActionEntity(4, bob, BettingRound.PRE_FLOP, HandActionType.CHECK, 0, 10L));
+        hand.addAction(new HandActionEntity(5, bob, BettingRound.FLOP, HandActionType.BET, 10, 10L));
+        hand.addAction(new HandActionEntity(6, alice, BettingRound.FLOP, HandActionType.CALL, 10, 10L));
         PotEntity pot = hand.addPot(new PotEntity(0, 40));
         pot.addWinner(new PotWinnerEntity(alice, 40));
         hand.setEndedAt(Instant.now());
@@ -69,8 +71,10 @@ class HandRepositoryTest extends PostgresTestBase {
         HandEntity loaded = hands.findById(id).orElseThrow();
         assertEquals(5, Card.fromCodes(loaded.getBoard()).size());
         assertEquals(2, loaded.getPlayers().size());
-        assertEquals(4, loaded.getActions().size());
-        assertEquals(ActionType.BET, loaded.getActions().get(2).getActionType());
+        assertEquals(6, loaded.getActions().size());
+        assertEquals(HandActionType.BIG_BLIND, loaded.getActions().get(1).getActionType());
+        assertEquals(HandActionType.BET, loaded.getActions().get(4).getActionType());
+        assertEquals(10L, loaded.getActions().get(4).getStreetTotal());
         assertEquals(40, loaded.getPots().get(0).getWinners().get(0).getAmountWon());
         assertEquals(10, loaded.getBigBlind());
     }

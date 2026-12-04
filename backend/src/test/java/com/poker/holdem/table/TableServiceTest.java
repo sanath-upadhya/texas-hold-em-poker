@@ -131,7 +131,12 @@ class TableServiceTest {
 
         assertEquals(1, count("SELECT count(*) FROM hands WHERE table_id = :t"));
         assertEquals(2, count("SELECT count(*) FROM hand_players hp JOIN hands h ON h.id = hp.hand_id WHERE h.table_id = :t"));
-        assertEquals(2, count("SELECT count(*) FROM hand_actions a JOIN hands h ON h.id = a.hand_id WHERE h.table_id = :t"));
+        // Small blind, big blind, the raise, the fold, and the 20 nobody called going back.
+        assertEquals(5, count("SELECT count(*) FROM hand_actions a JOIN hands h ON h.id = a.hand_id WHERE h.table_id = :t"));
+        assertEquals(30, count("SELECT a.street_total FROM hand_actions a JOIN hands h ON h.id = a.hand_id"
+                + " WHERE h.table_id = :t AND a.action_type = 'RAISE'"));
+        assertEquals(20, count("SELECT a.amount FROM hand_actions a JOIN hands h ON h.id = a.hand_id"
+                + " WHERE h.table_id = :t AND a.action_type = 'RETURNED'"));
         assertEquals(20, count("SELECT sum(p.amount) FROM pots p JOIN hands h ON h.id = p.hand_id WHERE h.table_id = :t"));
         assertEquals(0, count("SELECT count(*) FROM table_commands WHERE table_id = :t"), "log cleared with the hand");
         assertEquals(510, count("SELECT stack FROM table_seats WHERE table_id = :t AND seat_index = 0"));

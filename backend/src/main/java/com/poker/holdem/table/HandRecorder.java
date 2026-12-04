@@ -6,6 +6,7 @@ import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.model.BettingRound;
 import com.poker.holdem.model.Card;
 import com.poker.holdem.model.HandRank;
+import com.poker.holdem.persistence.entity.HandActionType;
 import com.poker.holdem.persistence.entity.HandOutcome;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ final class HandRecorder {
     private final Map<Integer, HandRank> shown = new HashMap<>();
     private final Map<Integer, HandRank> mucked = new HashMap<>();
     private final List<HandRecord.ActionRecord> actions = new ArrayList<>();
+    private final Map<Integer, Long> blindsPosted = new HashMap<>();
     private final List<HandRecord.PotRecord> pots = new ArrayList<>();
     private Map<Integer, Long> endStacks;
 
@@ -47,14 +49,24 @@ final class HandRecorder {
                 buttonSeat = e.buttonSeat();
                 dealtIn = e.seats();
             }
+            case TableEvent.ForcedBetPosted e -> {
+                HandActionType type = switch (e.type()) {
+                    case ANTE -> HandActionType.ANTE;
+                    case SMALL_BLIND -> HandActionType.SMALL_BLIND;
+                    case BIG_BLIND -> HandActionType.BIG_BLIND;
+                };
+                // Antes are dead money; blinds count towards the player's bet this street.
+                Long streetTotal = type == HandActionType.ANTE ? null : blindsPosted.merge(e.seat(), e.amount(), Long::sum);
+                record(e.seat(), type, e.amount(), streetTotal);
+            }
             case TableEvent.HoleCardsDealt e -> holeCards.put(e.seat(), e.cards());
             case TableEvent.ActionTaken e -> {
                 if (e.type() == com.poker.holdem.model.ActionType.FOLD) {
                     folded.add(e.seat());
                 }
-                actions.add(new HandRecord.ActionRecord(
-                        e.seat(), seatsAtStart.get(e.seat()).playerId(), street, e.type(), e.added()));
+                record(e.seat(), HandActionType.of(e.type()), e.added(), e.streetBet());
             }
+            case TableEvent.UncalledBetReturned e -> record(e.seat(), HandActionType.RETURNED, e.amount(), null);
             case TableEvent.StreetDealt e -> {
                 street = e.street();
                 board = e.board();
@@ -71,6 +83,11 @@ final class HandRecorder {
                 // seating and turn events don't go into the history
             }
         }
+    }
+
+    private void record(int seat, HandActionType type, long amount, Long streetTotal) {
+        actions.add(new HandRecord.ActionRecord(
+                seat, seatsAtStart.get(seat).playerId(), street, type, amount, streetTotal));
     }
 
     boolean isFinished() {

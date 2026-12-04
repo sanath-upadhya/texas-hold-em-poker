@@ -85,7 +85,7 @@ public class JpaTablePersistence implements TablePersistence {
             int sequence = 1;
             for (HandRecord.ActionRecord a : record.actions()) {
                 hand.addAction(new HandActionEntity(sequence++, users.getReferenceById(UUID.fromString(a.playerId())),
-                        a.street(), a.type(), a.amount()));
+                        a.street(), a.type(), a.amount(), a.streetTotal()));
             }
             for (HandRecord.PotRecord p : record.pots()) {
                 PotEntity pot = hand.addPot(new PotEntity(p.index(), p.amount()));

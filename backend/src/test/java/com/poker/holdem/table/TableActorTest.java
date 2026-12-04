@@ -2,6 +2,7 @@ package com.poker.holdem.table;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,7 @@ import com.poker.holdem.engine.TableEngine;
 import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.engine.TableView;
 import com.poker.holdem.model.ActionType;
+import com.poker.holdem.persistence.entity.HandActionType;
 import com.poker.holdem.persistence.entity.HandOutcome;
 import com.poker.holdem.support.MutableClock;
 import java.time.Duration;
@@ -234,8 +236,16 @@ class TableActorTest {
         assertEquals(HandOutcome.FOLDED, p1.outcome());
         assertEquals(10, p0.netResult());
         assertEquals(-10, p1.netResult());
-        assertEquals(List.of(ActionType.RAISE, ActionType.FOLD),
+        assertEquals(List.of(HandActionType.SMALL_BLIND, HandActionType.BIG_BLIND, HandActionType.RAISE,
+                        HandActionType.FOLD, HandActionType.RETURNED),
                 hand.actions().stream().map(HandRecord.ActionRecord::type).toList());
+        HandRecord.ActionRecord raise = hand.actions().get(2);
+        assertEquals(25, raise.amount(), "chips added on top of the small blind");
+        assertEquals(30L, raise.streetTotal(), "raised to 30");
+        HandRecord.ActionRecord returned = hand.actions().get(4);
+        assertEquals(0, returned.seat());
+        assertEquals(20, returned.amount(), "the 20 nobody called goes back");
+        assertNull(returned.streetTotal());
         assertEquals(2, p0.holeCards().size());
         assertTrue(saved.commands.size() >= 2, "start and the raise were logged; the last action ends the hand");
     }

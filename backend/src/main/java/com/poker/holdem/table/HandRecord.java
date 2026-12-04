@@ -1,10 +1,10 @@
 package com.poker.holdem.table;
 
 import com.poker.holdem.engine.TableEngine;
-import com.poker.holdem.model.ActionType;
 import com.poker.holdem.model.BettingRound;
 import com.poker.holdem.model.Card;
 import com.poker.holdem.model.HandRank;
+import com.poker.holdem.persistence.entity.HandActionType;
 import com.poker.holdem.persistence.entity.HandOutcome;
 import java.time.Instant;
 import java.util.List;
@@ -37,8 +37,12 @@ public record HandRecord(
         }
     }
 
-    /** {@code amount} is the chips this action added. Blinds and antes are not actions. */
-    public record ActionRecord(int seat, String playerId, BettingRound street, ActionType type, long amount) {}
+    /**
+     * {@code amount} is the chips this action put in (or, for {@code RETURNED}, got back);
+     * {@code streetTotal} is the player's bet this street afterwards, null for antes and returns.
+     */
+    public record ActionRecord(
+            int seat, String playerId, BettingRound street, HandActionType type, long amount, Long streetTotal) {}
 
     /** {@code winnings} maps seat to chips won. */
     public record PotRecord(int index, long amount, Map<Integer, Long> winnings) {}
