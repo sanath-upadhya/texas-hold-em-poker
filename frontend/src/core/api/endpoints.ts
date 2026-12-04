@@ -4,6 +4,9 @@ import type {
   AuthResponse,
   Avatar,
   ChangePasswordRequest,
+  HandDetailResponse,
+  HandListResponse,
+  HandStatsResponse,
   LoginRequest,
   PasswordResetResponse,
   PendingRegistrationResponse,
@@ -110,6 +113,15 @@ export function createEndpoints(api: ApiClient) {
     /** After a hand: turns face up the cards you kept hidden (won without a showdown, or mucked). */
     showCards: (tableId: number) =>
       api<TableStateResponse>(`/api/tables/${tableId}/show-cards`, { method: 'POST' }),
+    /** Your hands at public tables, newest first; pass the last id as `before` for older ones. */
+    hands: (before?: number, size = 20) =>
+      api<HandListResponse>(
+        `/api/hands?size=${size}${before === undefined ? '' : `&before=${before}`}`,
+      ),
+    /** Hands played, hands won and net chips over all your hands. */
+    handStats: () => api<HandStatsResponse>('/api/hands/stats'),
+    /** One of your hands, street by street. 404 if you didn't play in it. */
+    hand: (id: number) => api<HandDetailResponse>(`/api/hands/${id}`),
     /** What a practice table can be set up with: bots, difficulties, blinds and clock speeds. */
     practiceOptions: () => api<PracticeOptionsResponse>('/api/practice/options'),
     /** Your practice table; 404 if you have none (or it has ended). */

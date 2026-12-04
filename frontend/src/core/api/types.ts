@@ -33,3 +33,15 @@ export type PracticeTableResponse = components['schemas']['PracticeTableResponse
 export type PracticeOptionsResponse = components['schemas']['PracticeOptionsResponse'];
 export type PracticeDifficultyResponse = components['schemas']['PracticeDifficultyResponse'];
 export type PracticeBlindsResponse = components['schemas']['PracticeBlindsResponse'];
+export type HandListResponse = components['schemas']['HandListResponse'];
+export type HandSummaryResponse = components['schemas']['HandSummaryResponse'];
+export type HandStatsResponse = components['schemas']['HandStatsResponse'];
+export type HandActionResponse = components['schemas']['HandActionResponse'];
+export type HandPotResponse = components['schemas']['HandPotResponse'];
+/** A player in a past hand. `avatar` is null for a deleted account (the schema can't say so). */
+export type HandPlayerResponse = Omit<components['schemas']['HandPlayerResponse'], 'avatar'> & {
+  avatar: Avatar | null;
+};
+export type HandDetailResponse = Omit<components['schemas']['HandDetailResponse'], 'players'> & {
+  players: HandPlayerResponse[];
+};
