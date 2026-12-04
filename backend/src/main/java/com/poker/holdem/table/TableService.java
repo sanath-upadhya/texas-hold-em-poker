@@ -37,8 +37,6 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -47,8 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * was running), and moves chips between a player's balance and their seat when they sit down or
  * leave. Everything that touches a table runs on that table's actor thread.
  *
- * <p>Milestone 2 runs every table on one server. Milestone 3 adds table ownership so several
- * servers can share the work.
+ * <p>Several servers share the tables: each runs only the tables whose lease it holds (see
+ * {@link TableLeases}; {@link TableClaimer} claims and renews them). Every write for a table is
+ * fenced by its lease, and a table whose lease was lost is dropped here at once.
  */
 @Service
 public class TableService {
@@ -68,6 +67,7 @@ public class TableService {
     private final Clock clock;
     private final TransactionTemplate tx;
     private final GameEventLog gameLog;
+    private final TableLeases leases;
     private final SecureRandom random = new SecureRandom();
 
     private record LiveTable(PokerTableEntity info, TableActor actor, ExecutorService thread) {}
@@ -82,7 +82,8 @@ public class TableService {
     public TableService(PokerTableRepository tables, TableSeatRepository seats, UserRepository users,
                         ChipTransactionRepository transactions, HandRepository hands, CommandLog commandLog,
                         JpaTablePersistence persistence, TableTimers timers, BotPolicy botPolicy,
-                        TableRuntimeProperties props, Clock clock, TransactionTemplate tx, GameEventLog gameLog) {
+                        TableRuntimeProperties props, Clock clock, TransactionTemplate tx, GameEventLog gameLog,
+                        TableLeases leases) {
         this.tables = tables;
         this.seats = seats;
         this.users = users;
@@ -96,24 +97,32 @@ public class TableService {
         this.clock = clock;
         this.tx = tx;
         this.gameLog = gameLog;
+        this.leases = leases;
+        leases.onLost(this::drop);
     }
 
-    @EventListener(ApplicationReadyEvent.class)
-    public void openAllTables() {
-        for (PokerTableEntity table : tables.findByStatusOrderByName(TableStatus.OPEN)) {
-            try {
-                open(table.getId());
-            } catch (RuntimeException e) {
-                log.error("Could not open table: table={} error={}", table.getId(), e.toString());
-            }
-        }
-    }
-
-    /** Starts running a table, rebuilding its running hand if there was one. Idempotent. */
-    public void open(long tableId) {
+    /**
+     * Claims the table's lease and starts running it, rebuilding its running hand if there was
+     * one. Does nothing if it already runs here.
+     *
+     * @throws IllegalStateException if another server holds the table
+     */
+    public synchronized void open(long tableId) {
         if (live.containsKey(tableId)) {
             return;
         }
+        if (leases.claim(tableId).isEmpty()) {
+            throw new IllegalStateException("Table " + tableId + " is run by another server");
+        }
+        try {
+            start(tableId);
+        } catch (RuntimeException e) {
+            leases.release(tableId);
+            throw e;
+        }
+    }
+
+    private void start(long tableId) {
         PokerTableEntity info = tables.findById(tableId).orElseThrow(() -> new NoSuchElementException("No table " + tableId));
         TableConfig config = new TableConfig(info.getSmallBlind(), info.getBigBlind(), info.getAnte(), info.getMaxSeats());
         TableEngine.Snapshot snapshot = tx.execute(status -> snapshotFromDatabase(tableId));
@@ -163,6 +172,7 @@ public class TableService {
                         "Buy-in must be between " + info.getMinBuyIn() + " and " + info.getMaxBuyIn());
             }
             String username = tx.execute(status -> {
+                leases.fence(tableId);
                 UserEntity user = users.findById(userId).orElseThrow(() -> new IllegalActionException("Unknown user"));
                 if (user.getChipBalance() < buyIn) {
                     throw new IllegalActionException("Not enough chips: balance " + user.getChipBalance());
@@ -197,6 +207,7 @@ public class TableService {
             long stack = engine.view(null).seats().stream().filter(s -> s.seat() == seat)
                     .findFirst().orElseThrow().stack();
             String username = tx.execute(status -> {
+                leases.fence(tableId);
                 seats.findByTableIdAndUserId(tableId, userId).ifPresent(seats::delete);
                 UserEntity user = users.findById(userId).orElseThrow();
                 if (stack > 0) {
@@ -227,8 +238,11 @@ public class TableService {
             List<TableEvent> events = ctx.apply(out ? new Command.SitOut(playerId) : new Command.SitIn(playerId));
             if (!ctx.engine().isHandRunning()) {
                 // During a hand the status is saved with the hand's result instead.
-                tx.executeWithoutResult(status -> seats.findByTableIdAndUserId(tableId, userId)
-                        .ifPresent(s -> s.setStatus(out ? SeatStatus.SITTING_OUT : SeatStatus.ACTIVE)));
+                tx.executeWithoutResult(status -> {
+                    leases.fence(tableId);
+                    seats.findByTableIdAndUserId(tableId, userId)
+                            .ifPresent(s -> s.setStatus(out ? SeatStatus.SITTING_OUT : SeatStatus.ACTIVE));
+                });
             }
             return events;
         }));
@@ -239,13 +253,22 @@ public class TableService {
         return join(table(tableId).actor().submit(new Command.Act(userId.toString(), type, amount)));
     }
 
-    /** Every table running on this server, by name. */
+    /** Every open table (on any server), smallest blinds first, with its seated players. */
     public List<TableSummary> listTables() {
-        return live.values().stream()
-                .map(t -> new TableSummary(t.info(), join(t.actor().view(null)).seats().size()))
+        Map<Long, Integer> players = new java.util.HashMap<>();
+        for (Object[] row : seats.countByTable()) {
+            players.put((Long) row[0], ((Long) row[1]).intValue());
+        }
+        return tables.findByStatusOrderByName(TableStatus.OPEN).stream()
+                .map(t -> new TableSummary(t, players.getOrDefault(t.getId(), 0)))
                 .sorted(java.util.Comparator.comparing((TableSummary t) -> t.info().getBigBlind())
                         .thenComparing(t -> t.info().getName()))
                 .toList();
+    }
+
+    /** Ids of the tables running on this server. */
+    public java.util.Set<Long> runningTables() {
+        return java.util.Set.copyOf(live.keySet());
     }
 
     public PokerTableEntity info(long tableId) {
@@ -274,14 +297,33 @@ public class TableService {
         table(tableId).actor().unsubscribe(listener);
     }
 
-    /** Stops running a table on this server. Seats and any running hand stay saved. */
-    public void close(long tableId) {
+    /**
+     * Stops running a table on this server and releases its lease, so another server can take it
+     * at once. Seats and any running hand stay saved, and the next owner carries on from them.
+     */
+    public synchronized void close(long tableId) {
         LiveTable table = live.remove(tableId);
         if (table != null) {
             join(table.actor().close());
             table.thread().shutdown();
             gameLog.tableClosed(tableId);
         }
+        leases.release(tableId);
+    }
+
+    /** The lease was lost: stop the table here without writing anything. */
+    private synchronized void drop(long tableId) {
+        LiveTable table = live.remove(tableId);
+        if (table == null) {
+            return;
+        }
+        try {
+            table.actor().close().get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.warn("Table did not stop cleanly: table={} error={}", tableId, e.toString());
+        }
+        table.thread().shutdown();
+        log.warn("Table dropped, another server runs it now: table={} node={}", tableId, leases.nodeId());
     }
 
     @PreDestroy

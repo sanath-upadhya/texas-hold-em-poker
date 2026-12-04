@@ -22,7 +22,10 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Saves live tables' hands to Postgres. Player ids are user ids (UUIDs). */
+/**
+ * Saves live tables' hands to Postgres. Player ids are user ids (UUIDs). Every write is fenced by
+ * the table's lease, so a server that lost the table can't change it.
+ */
 @Component
 public class JpaTablePersistence implements TablePersistence {
 
@@ -33,10 +36,12 @@ public class JpaTablePersistence implements TablePersistence {
     private final UserRepository users;
     private final TransactionTemplate tx;
     private final GameEventLog gameLog;
+    private final TableLeases leases;
 
     public JpaTablePersistence(CommandLog commandLog, HandRepository hands, PokerTableRepository tables,
                                TableSeatRepository seats, UserRepository users, TransactionTemplate tx,
-                               GameEventLog gameLog) {
+                               GameEventLog gameLog, TableLeases leases) {
+        this.leases = leases;
         this.commandLog = commandLog;
         this.hands = hands;
         this.tables = tables;
@@ -48,7 +53,10 @@ public class JpaTablePersistence implements TablePersistence {
 
     @Override
     public void commandApplied(long tableId, int handNumber, int sequence, LoggedCommand command) {
-        commandLog.append(tableId, handNumber, sequence, command);
+        tx.executeWithoutResult(status -> {
+            leases.fence(tableId);
+            commandLog.append(tableId, handNumber, sequence, command);
+        });
         if (command.startsHand()) {
             List<String> players = command.snapshot().seats().stream()
                     .filter(s -> !s.sittingOut() && s.stack() > 0)
@@ -61,6 +69,7 @@ public class JpaTablePersistence implements TablePersistence {
     @Override
     public void handFinished(HandRecord record) {
         tx.executeWithoutResult(status -> {
+            leases.fence(record.tableId());
             PokerTableEntity table = tables.getReferenceById(record.tableId());
             HandEntity hand = new HandEntity(table, record.handNumber(), record.buttonSeat(), record.startedAt());
             hand.setBoard(Card.toCodes(record.board()));

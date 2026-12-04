@@ -87,6 +87,8 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
       LOG_FILE: /var/log/holdem/holdem.log
+      # Unique per running backend; a second backend (milestone 3, next PR) gets its own.
+      NODE_ID: backend-1
     volumes:
       - backend-credentials:/run/secrets/holdem:ro
       - backend-logs:/var/log/holdem

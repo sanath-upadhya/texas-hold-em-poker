@@ -3,6 +3,7 @@ package com.poker.holdem.table.api;
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.model.ActionType;
 import com.poker.holdem.table.TableActor;
+import com.poker.holdem.table.LeaseLostException;
 import com.poker.holdem.table.TableService;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -122,7 +123,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
                 case "sitIn" -> tables.sitIn(tableId, viewer.userId());
                 default -> sendError(viewer, tableId, commandId, "Unknown message type: " + type);
             }
-        } catch (IllegalActionException | NoSuchElementException | IllegalArgumentException e) {
+        } catch (IllegalActionException | NoSuchElementException | IllegalArgumentException | LeaseLostException e) {
             sendError(viewer, tableId, commandId, e.getMessage());
         }
     }

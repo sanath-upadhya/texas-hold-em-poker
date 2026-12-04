@@ -10,7 +10,7 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | `backend/` | Spring Boot 4.1, Java 21, Maven (use `./mvnw`). Package `com.poker.holdem` |
 | `backend/.../model/` | Game POJOs (Card, Deck, HandRank, EvaluatedHand; the older mutable Player/Table/Hand/Pot are unused) |
 | `backend/.../engine/` | Pure rules, no Spring: `HandEvaluator`, `TableEngine` (commands in, events out, deterministic), `Pots` |
-| `backend/.../table/` | Live tables: `TableActor` (one thread per table, action clock + time bank, bots, hand log), `TableService` (buy-in/cash-out, open/recover tables), `JpaTablePersistence` |
+| `backend/.../table/` | Live tables: `TableActor` (one thread per table, action clock + time bank, bots, hand log), `TableService` (buy-in/cash-out, open/recover tables), `JpaTablePersistence`. Several servers share tables via `TableLeases` (`table_leases`, epoch fencing on every write; `server_nodes` heartbeats) and `TableClaimer` (renew every 3 s, claim free/expired tables up to `app.cluster.max-tables`). `NODE_ID` must be unique per running backend |
 | `backend/.../table/api/` | `/api/tables` REST and the `/ws` WebSocket (one-time ticket from `POST /api/tables/socket-ticket`; pushes a full per-player `TableStateResponse` + visible events on every change) |
 | `backend/.../persistence/` | JPA entities + Spring Data repositories |
 | `backend/.../logging/` | Request log + request id (`RequestLoggingFilter`), `LogValues` (masking), `GameEventLog` (for the game engine to call) |

@@ -67,6 +67,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    /** The table moved to another server mid-request; nothing was changed. */
+    @ExceptionHandler(com.poker.holdem.table.LeaseLostException.class)
+    ProblemDetail leaseLost(com.poker.holdem.table.LeaseLostException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+        problem.setProperty("retryAfterSeconds", 5);
+        return problem;
+    }
+
     @ExceptionHandler(java.util.NoSuchElementException.class)
     ProblemDetail notFound(java.util.NoSuchElementException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
