@@ -92,6 +92,12 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Valkey (the open-source Redis) client: the bus between servers. Used directly, without
+             Spring Data Redis, so nothing connects to Valkey unless VALKEY_URL is set. -->
+        <dependency>
+            <groupId>io.lettuce</groupId>
+            <artifactId>lettuce-core</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
