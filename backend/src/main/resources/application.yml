@@ -76,6 +76,13 @@ app:
     lease-ttl: 10s
     renew-interval: 3s
     max-tables: ${MAX_TABLES:100}
+    # Every rebalance-interval a server running more than 10% over the average hands its quietest
+    # tables (at most rebalance-max-moves) to the others, each after its running hand ends.
+    rebalance-interval: 30s
+    rebalance-max-moves: 5
+    # Graceful shutdown: wait this long for running hands to end before handing tables over
+    # mid-hand. Keep it under the container's stop timeout (docker-compose stop_grace_period).
+    shutdown-wait: ${SHUTDOWN_WAIT:25s}
   bus:
     # Valkey connecting the servers, e.g. redis://valkey:6379. Empty: a single server, no Valkey.
     valkey-url: ${VALKEY_URL:}

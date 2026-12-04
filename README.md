@@ -126,6 +126,12 @@ Backend settings, normally provided by `docker-compose.yml` or `scripts/backend-
 | `DB_USERNAME`          | `holdem`                                       | |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173`  | Browser origins allowed to call the API |
 | `JWT_SECRET`, `DB_PASSWORD` | none / `holdem`                           | Only when running without OpenBao. Values from OpenBao take precedence |
+| `NODE_ID`              | host name + random suffix                      | This backend's name among the servers sharing the tables; unique per running backend |
+| `VALKEY_URL`           | none (single server)                           | Valkey connecting the backends, e.g. `redis://valkey:6379` |
+| `MAX_TABLES`           | `100`                                          | Most tables this backend runs at once |
+| `SHUTDOWN_WAIT`        | `25s`                                          | On a graceful stop, how long running hands get to finish before their tables move |
+
+**Tables across backends.** Each table runs on one backend at a time (a lease in Postgres). Every backend takes up to its fair share of the tables (spread evenly over the running backends), and every 30 s a backend running more than 10% over the average hands its quietest tables to the others, at most 5 at a time, each once its current hand has ended. On `docker compose stop` a backend does the same for all of its tables, waiting up to `SHUTDOWN_WAIT` for running hands; a backend that dies loses its tables to the others after about 10 s, and the running hand carries on from its log.
 
 ## API
 

@@ -3,9 +3,13 @@ package com.poker.holdem.table.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.poker.holdem.engine.Command;
 import com.poker.holdem.engine.IllegalActionException;
+import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.logging.GameEventLog;
 import com.poker.holdem.model.ActionType;
+import com.poker.holdem.model.Card;
+import com.poker.holdem.model.Deck;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.PokerTableEntity;
 import com.poker.holdem.persistence.entity.UserEntity;
@@ -21,14 +25,17 @@ import com.poker.holdem.table.BotPolicy;
 import com.poker.holdem.table.ClusterProperties;
 import com.poker.holdem.table.CommandLog;
 import com.poker.holdem.table.JpaTablePersistence;
+import com.poker.holdem.table.TableActor;
 import com.poker.holdem.table.TableLeases;
 import com.poker.holdem.table.TableRuntimeProperties;
 import com.poker.holdem.table.TableService;
+import com.poker.holdem.table.TableTestAccess;
 import com.poker.holdem.table.TableTimers;
 import com.poker.holdem.table.bus.TableBus;
 import com.poker.holdem.table.bus.ValkeyTableBus;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -166,6 +173,48 @@ class TableGatewayClusterTest {
         assertThat(state.yourSeat()).isZero();
         assertThat(state.seats().getFirst().sittingOut()).isTrue();
         assertThat(serverB.runs(tableId)).isTrue();
+    }
+
+    @Test
+    void anActionThatEndsTheHandIsAnsweredEvenIfTheTableMovesRightAfter() {
+        gatewayA.sitDown(tableId, alice, 0, 500);
+        gatewayA.sitDown(tableId, bob, 1, 500);
+        TableActor actor = TableTestAccess.actor(serverA, tableId);
+        startHand();
+        // As a handoff does: the moment the hand ends, the table closes here (queued before the
+        // server can read the player's view).
+        actor.subscribe(update -> {
+            if (update.events().stream().anyMatch(e -> e instanceof TableEvent.HandEnded)) {
+                actor.close();
+            }
+        });
+
+        TableStateResponse afterFold = gatewayB.act(tableId, alice, ActionType.FOLD, 0);
+        assertThat(afterFold.handNumber()).isEqualTo(1);
+        assertThat(afterFold.seats()).extracting(SeatResponse::stack).containsExactly(495L, 505L);
+    }
+
+    @Test
+    void anActionThatEndsTheHandBeforeAHandoffIsAnswered() throws Exception {
+        gatewayA.sitDown(tableId, alice, 0, 500);
+        gatewayA.sitDown(tableId, bob, 1, 500);
+        startHand();
+        var handedOff = serverA.handOff(tableId); // waits for the hand
+
+        TableStateResponse afterFold = gatewayB.act(tableId, alice, ActionType.FOLD, 0);
+        assertThat(afterFold.handNumber()).isEqualTo(1);
+        assertThat(afterFold.seats()).extracting(SeatResponse::stack).containsExactly(495L, 505L);
+        handedOff.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(serverA.runningTables()).doesNotContain(tableId);
+    }
+
+    private void startHand() {
+        List<Card> deck = new ArrayList<>();
+        Deck cards = new Deck();
+        while (cards.remaining() > 0) {
+            deck.add(cards.deal());
+        }
+        TableTestAccess.actor(serverA, tableId).submit(new Command.StartHand(deck)).join();
     }
 
     private static void await(java.util.function.BooleanSupplier condition) throws InterruptedException {

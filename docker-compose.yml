@@ -83,6 +83,9 @@ services:
   backend: &backend
     build: ./backend
     logging: *default-logging
+    # On docker compose stop, running hands get up to SHUTDOWN_WAIT (25 s) to finish before the
+    # tables move to the other backend; give the server time for that.
+    stop_grace_period: 40s
     environment: &backend-env
       DB_URL: jdbc:postgresql://db:5432/holdem
       DB_USERNAME: holdem

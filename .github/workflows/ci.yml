@@ -147,6 +147,12 @@ jobs:
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           AUTH="Authorization: Bearer $TOKEN"
           lease() { docker compose exec -T db psql -U holdem -d holdem -tAc "SELECT owner_node FROM table_leases WHERE table_id = $1"; }
+          owned() { docker compose exec -T db psql -U holdem -d holdem -tAc "SELECT count(*) FROM table_leases WHERE owner_node = '$1' AND expires_at > now()"; }
+          # Rebalancing: backend-1 starts first and takes every table; backend-2 gets its share
+          # (one of the three) within a rebalancing round or two.
+          for i in $(seq 1 90); do [ "$(owned backend-2)" -ge 1 ] && break; sleep 1; done
+          echo "Tables on backend-1: $(owned backend-1), on backend-2: $(owned backend-2)"
+          [ "$(owned backend-2)" -ge 1 ] || { echo "backend-2 got no tables"; exit 1; }
           port() { [ "$1" = backend-1 ] && echo 8080 || echo 8081; }
           TABLE=$(curl -fsS -H "$AUTH" http://localhost:3000/api/tables | jq '.[0].id')
           BUY_IN=$(curl -fsS -H "$AUTH" http://localhost:3000/api/tables | jq '.[0].minBuyIn')
@@ -158,7 +164,7 @@ jobs:
           curl -fsS -H "$AUTH" "http://localhost:$(port "$OWNER")/api/tables/$TABLE" | jq -e '.yourSeat == 0' > /dev/null
           curl -fsS -H "$AUTH" http://localhost:3000/api/users/me | jq -e ".chipBalance == 50000 - $BUY_IN" > /dev/null
 
-          # Stop the backend running the table: the other one takes it over, seat and all.
+          # Stop the backend running the table: it hands the table over, seat and all.
           docker compose stop "$( [ "$OWNER" = backend-1 ] && echo backend || echo backend-2 )"
           for i in $(seq 1 30); do [ "$(lease "$TABLE")" = "$OTHER" ] && break; sleep 1; done
           [ "$(lease "$TABLE")" = "$OTHER" ] || { echo "Table did not move to $OTHER"; exit 1; }
@@ -166,7 +172,8 @@ jobs:
           curl -fsS -H "$AUTH" -X DELETE "http://localhost:$(port "$OTHER")/api/tables/$TABLE/seats/me" > /dev/null
           curl -fsS -H "$AUTH" "http://localhost:$(port "$OTHER")/api/users/me" | jq -e '.chipBalance == 50000' > /dev/null
           echo "Table moved to $OTHER with the seat; chips back after leaving"
-          docker compose start backend backend-2
+          # One `up` (not `start` then `up`): each runs openbao-init, which issues a new AppRole
+          # secret-id and revokes the old one, so a second run can revoke the one a backend just read.
           docker compose up -d --wait --wait-timeout 120
 
       # Every container's logs reach Loki (via Alloy), including ci_user's sign-up and login above,

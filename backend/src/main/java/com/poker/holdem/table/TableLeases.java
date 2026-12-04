@@ -140,6 +140,14 @@ public class TableLeases {
 
     /** Open tables whose lease is free or has run out, at most {@code limit}, lowest id first. */
     public List<Long> claimable(int limit) {
+        return claimable(limit, java.time.Duration.ZERO);
+    }
+
+    /**
+     * Like {@link #claimable(int)}, but only tables that have been free for at least
+     * {@code freeFor} (nobody else took them meanwhile).
+     */
+    public List<Long> claimable(int limit, java.time.Duration freeFor) {
         if (limit <= 0) {
             return List.of();
         }
@@ -151,9 +159,10 @@ public class TableLeases {
         return jdbc.sql("""
                 SELECT l.table_id FROM table_leases l JOIN poker_tables t ON t.id = l.table_id
                 WHERE t.status = 'OPEN' AND (l.owner_node IS NULL OR l.expires_at < now())
+                  AND l.expires_at <= now() - :freeFor * interval '1 millisecond'
                 ORDER BY l.table_id LIMIT :limit
                 """)
-                .param("limit", limit).query(Long.class).list();
+                .param("limit", limit).param("freeFor", freeFor.toMillis()).query(Long.class).list();
     }
 
     /**
@@ -195,13 +204,39 @@ public class TableLeases {
         return released;
     }
 
-    /** Records that this server is alive and how many tables it runs. */
-    public void heartbeat(int tableCount) {
+    /** Records that this server is alive, how many tables it runs and how many it may run. */
+    public void heartbeat(int tableCount, int maxTables) {
         jdbc.sql("""
-                INSERT INTO server_nodes (node_id, table_count) VALUES (:node, :count)
-                ON CONFLICT (node_id) DO UPDATE SET last_seen = now(), table_count = :count
+                INSERT INTO server_nodes (node_id, table_count, max_tables) VALUES (:node, :count, :max)
+                ON CONFLICT (node_id) DO UPDATE SET last_seen = now(), table_count = :count, max_tables = :max
                 """)
-                .param("node", nodeId).param("count", tableCount).update();
+                .param("node", nodeId).param("count", tableCount).param("max", maxTables).update();
+    }
+
+    /**
+     * The tables and the servers sharing them.
+     *
+     * @param servers live servers that take tables (heartbeat within the lease ttl, max tables
+     *     above 0), this one included once it has sent a heartbeat
+     * @param openTables tables that should be running somewhere
+     */
+    public record Cluster(int servers, int openTables) {
+
+        /** Each server's fair share of the tables: the open tables spread evenly, rounded up. */
+        public int fairShare() {
+            return servers == 0 ? openTables : (openTables + servers - 1) / servers;
+        }
+    }
+
+    public Cluster cluster() {
+        int servers = jdbc.sql("""
+                SELECT count(*) FROM server_nodes
+                WHERE last_seen > now() - :ttl * interval '1 millisecond' AND max_tables > 0
+                """)
+                .param("ttl", ttlMillis).query(Integer.class).single();
+        int open = jdbc.sql("SELECT count(*) FROM poker_tables WHERE status = 'OPEN'")
+                .query(Integer.class).single();
+        return new Cluster(servers, open);
     }
 
     /** Removes this server's heartbeat row (on shutdown). */
