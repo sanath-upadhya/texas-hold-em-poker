@@ -69,6 +69,39 @@ class TableActorTest {
     }
 
     @Test
+    void drainingLetsTheRunningHandFinishButStartsNoNewOne() {
+        sit(0, 1);
+        timers.advance(PROPS.nextHandDelay());
+        assertEquals(1, view().handNumber());
+
+        var drained = actor.drain();
+        assertFalse(drained.isDone(), "a hand is running");
+        act(toAct(), ActionType.FOLD);
+        assertTrue(drained.isDone(), "done once the hand ended");
+        assertEquals(1, saved.hands.size(), "the hand was recorded before handing off");
+
+        timers.advance(Duration.ofMinutes(5));
+        assertEquals(1, view().handNumber(), "no new hand while draining");
+    }
+
+    @Test
+    void drainingATableBetweenHandsIsDoneAtOnce() {
+        sit(0, 1);
+        assertTrue(actor.drain().isDone());
+        timers.advance(Duration.ofMinutes(1));
+        assertEquals(0, view().handNumber(), "the pending hand start was cancelled");
+    }
+
+    @Test
+    void closingADrainingTableFailsTheDrain() {
+        sit(0, 1);
+        timers.advance(PROPS.nextHandDelay());
+        var drained = actor.drain();
+        actor.close().join();
+        assertTrue(drained.isCompletedExceptionally());
+    }
+
+    @Test
     void handStartsByItselfAfterThePauseOnceTwoPlayersSit() {
         sit(0);
         timers.advance(Duration.ofMinutes(1));

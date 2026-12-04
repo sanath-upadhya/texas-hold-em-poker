@@ -5,6 +5,7 @@ import com.poker.holdem.model.ActionType;
 import com.poker.holdem.table.LeaseLostException;
 import com.poker.holdem.table.TableActor;
 import com.poker.holdem.table.TableService;
+import com.poker.holdem.table.TurnClock;
 import com.poker.holdem.table.bus.BusReply;
 import com.poker.holdem.table.bus.BusRequest;
 import com.poker.holdem.table.bus.TableBus;
@@ -35,6 +36,8 @@ public class TableHost {
     private final TableResponses responses;
     private final TableBus bus;
     private final JsonMapper json = JsonMapper.builder().build();
+    /** Each table's latest change here, for answering a request that raced a handoff. */
+    private final Map<Long, TableActor.Update> lastUpdates = new java.util.concurrent.ConcurrentHashMap<>();
 
     public TableHost(TableService tables, TableResponses responses, TableBus bus) {
         this.tables = tables;
@@ -61,9 +64,7 @@ public class TableHost {
                 case ACT -> tables.act(tableId, user, ActionType.valueOf(request.action()),
                         request.amount() == null ? 0 : request.amount());
             }
-            TableStateResponse state = responses.state(tableId, tables.view(tableId, user), user.toString(),
-                    tables.turnClock(tableId));
-            return BusReply.ok(request.id(), json.writeValueAsString(state));
+            return BusReply.ok(request.id(), json.writeValueAsString(stateAfter(tableId, user)));
         } catch (IllegalActionException e) {
             return BusReply.failed(request.id(), BusReply.Error.ILLEGAL, e.getMessage());
         } catch (LeaseLostException | NoSuchElementException e) {
@@ -73,8 +74,26 @@ public class TableHost {
         }
     }
 
+    /**
+     * The player's view right after their request. If the table was handed off in between (the
+     * request ended the last hand before a handoff), the view from its last change here.
+     */
+    private TableStateResponse stateAfter(long tableId, UUID user) {
+        try {
+            return responses.state(tableId, tables.view(tableId, user), user.toString(), tables.turnClock(tableId));
+        } catch (NoSuchElementException e) {
+            TableActor.Update last = lastUpdates.get(tableId);
+            if (last == null) {
+                throw e;
+            }
+            return responses.state(tableId, last.viewFor(user.toString()), user.toString(), TurnClock.NONE);
+        }
+    }
+
     private void broadcastChanges(long tableId) {
+        lastUpdates.remove(tableId);
         tables.subscribe(tableId, update -> {
+            lastUpdates.put(tableId, update);
             try {
                 bus.publish(tableId, payload(update));
             } catch (RuntimeException e) {

@@ -94,6 +94,8 @@ public final class TableActor {
     private final Map<String, Duration> timeBanks = new HashMap<>();
     private boolean replaying;
     private boolean closed;
+    /** Set by {@link #drain}: finish the running hand, start no new one. */
+    private CompletableFuture<Void> drained;
     private HandRecorder recorder;
     private int logSequence;
     private TableTimers.Scheduled turnTimer;
@@ -156,7 +158,8 @@ public final class TableActor {
         CompletableFuture<T> result = new CompletableFuture<>();
         mailbox.execute(() -> {
             if (closed) {
-                result.completeExceptionally(new IllegalStateException("Table " + tableId + " is closed"));
+                // Same as a table that isn't running here: the caller asks the table's new server.
+                result.completeExceptionally(new java.util.NoSuchElementException("Table " + tableId + " is closed"));
                 return;
             }
             try {
@@ -202,17 +205,42 @@ public final class TableActor {
         listeners.remove(listener);
     }
 
+    /**
+     * Gets the table ready to move to another server: the running hand plays on to its end, but
+     * no new hand starts. The result completes once no hand is running (at once if none is), and
+     * fails if the table is closed first.
+     */
+    public CompletableFuture<Void> drain() {
+        return call(ctx -> {
+            if (drained == null) {
+                drained = new CompletableFuture<>();
+                cancelNextHandTimer();
+                if (!engine.isHandRunning()) {
+                    drained.complete(null);
+                }
+            }
+            return drained;
+        }).thenCompose(f -> f);
+    }
+
     /** Stops the clocks. Anything queued afterwards fails. */
     public CompletableFuture<Void> close() {
         return call(ctx -> {
             cancelTurnTimer();
-            if (nextHandTimer != null) {
-                nextHandTimer.cancel();
-                nextHandTimer = null;
-            }
+            cancelNextHandTimer();
             closed = true;
+            if (drained != null) {
+                drained.completeExceptionally(new java.util.NoSuchElementException("Table " + tableId + " is closed"));
+            }
             return null;
         });
+    }
+
+    private void cancelNextHandTimer() {
+        if (nextHandTimer != null) {
+            nextHandTimer.cancel();
+            nextHandTimer = null;
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -281,6 +309,9 @@ public final class TableActor {
             } catch (RuntimeException e) {
                 log.warn("Table listener failed: table={} error={}", tableId, e.toString());
             }
+        }
+        if (drained != null && !engine.isHandRunning()) {
+            drained.complete(null);
         }
     }
 
@@ -365,12 +396,12 @@ public final class TableActor {
     }
 
     private void maybeScheduleNextHand() {
-        if (nextHandTimer != null || engine.isHandRunning() || engine.playersReadyForHand() < 2) {
+        if (drained != null || nextHandTimer != null || engine.isHandRunning() || engine.playersReadyForHand() < 2) {
             return;
         }
         nextHandTimer = timers.schedule(props.nextHandDelay(), () -> call(ctx -> {
             nextHandTimer = null;
-            if (!engine.isHandRunning() && engine.playersReadyForHand() >= 2) {
+            if (drained == null && !engine.isHandRunning() && engine.playersReadyForHand() >= 2) {
                 handle(new StartHand(shuffledDeck()));
             }
             return null;

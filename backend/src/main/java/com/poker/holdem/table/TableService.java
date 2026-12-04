@@ -73,6 +73,10 @@ public class TableService {
     private record LiveTable(PokerTableEntity info, TableActor actor, ExecutorService thread) {}
 
     private final Map<Long, LiveTable> live = new ConcurrentHashMap<>();
+    /** Settings of every table that ran here, kept after it moves (to answer a request that raced the move). */
+    private final Map<Long, PokerTableEntity> infos = new ConcurrentHashMap<>();
+    /** Tables being handed to another server: finishing their hand, then closing. */
+    private final Map<Long, CompletableFuture<Void>> handoffs = new ConcurrentHashMap<>();
     private final List<java.util.function.LongConsumer> startListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** Avatars of seated players, so table views can show them without a query per update. */
     private final Map<String, Avatar> avatars = new ConcurrentHashMap<>();
@@ -145,6 +149,7 @@ public class TableService {
                 thread, clock, props, random, botPolicy, new SecureRandom());
         join(actor.recover(config, snapshot, handLog));
         live.put(tableId, new LiveTable(info, actor, thread));
+        infos.put(tableId, info);
         gameLog.tableOpened(tableId, info.getName(), info.getSmallBlind(), info.getBigBlind(), info.getMaxSeats());
         if (!handLog.isEmpty()) {
             log.info("Table hand rebuilt from log: table={} commands={}", tableId, handLog.size());
@@ -278,13 +283,93 @@ public class TableService {
                 .toList();
     }
 
+    /**
+     * Hands the table to another server between hands: the running hand plays on to its end, no
+     * new one starts, then the table closes here and its lease is released for another server to
+     * claim (see {@link TableClaimer}). Players keep their sockets, which don't go through the
+     * table's server. The result completes once the table is closed here.
+     */
+    public CompletableFuture<Void> handOff(long tableId) {
+        LiveTable table = live.get(tableId);
+        if (table == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        synchronized (handoffs) {
+            CompletableFuture<Void> running = handoffs.get(tableId);
+            if (running != null) {
+                return running;
+            }
+            log.info("Table handoff started: table={} node={}", tableId, leases.nodeId());
+            CompletableFuture<Void> done = table.actor().drain()
+                    // Not on the actor's thread: closing waits for it.
+                    .thenRunAsync(() -> closeHandedOff(tableId, table),
+                            r -> Thread.ofVirtual().name("handoff-" + tableId).start(r));
+            handoffs.put(tableId, done);
+            done.whenComplete((ok, error) -> handoffs.remove(tableId, done));
+            return done;
+        }
+    }
+
+    private void closeHandedOff(long tableId, LiveTable table) {
+        if (live.get(tableId) == table) {
+            close(tableId);
+            log.info("Table handed off: table={} node={}", tableId, leases.nodeId());
+        }
+    }
+
+    /**
+     * Hands every table off (on shutdown): waits up to {@code wait} for running hands to finish,
+     * then closes whatever is left. A table closed mid-hand is not lost either: the next server
+     * replays the hand from its log.
+     */
+    public void handOffAll(java.time.Duration wait) {
+        List<CompletableFuture<Void>> pending = live.keySet().stream().map(this::handOff).toList();
+        try {
+            CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new))
+                    .get(wait.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            log.info("Hands still running at shutdown, their tables move mid-hand: node={} tables={}",
+                    leases.nodeId(), live.keySet());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException e) {
+            log.debug("A table handoff failed: node={} error={}", leases.nodeId(), e.toString());
+        }
+        closeAll();
+    }
+
+    /** Running tables not already being handed off, fewest seated players first. */
+    public List<Long> quietestTables() {
+        return live.entrySet().stream()
+                .filter(e -> !handoffs.containsKey(e.getKey()))
+                .map(e -> Map.entry(e.getKey(), playersAt(e.getValue())))
+                .sorted(Map.Entry.<Long, Integer>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    /** How many tables are being handed off right now. */
+    public int handoffsInProgress() {
+        return handoffs.size();
+    }
+
+    private static int playersAt(LiveTable table) {
+        try {
+            return table.actor().view(null).get(2, java.util.concurrent.TimeUnit.SECONDS).seats().size();
+        } catch (Exception e) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
     /** Ids of the tables running on this server. */
     public java.util.Set<Long> runningTables() {
         return java.util.Set.copyOf(live.keySet());
     }
 
+    /** The table's settings, if it runs (or ran) on this server. */
     public PokerTableEntity info(long tableId) {
-        return table(tableId).info();
+        PokerTableEntity info = infos.get(tableId);
+        return info != null ? info : table(tableId).info();
     }
 
     /** The avatar of a seated player (by player id), or the first preset if unknown. */
@@ -316,7 +401,11 @@ public class TableService {
     public synchronized void close(long tableId) {
         LiveTable table = live.remove(tableId);
         if (table != null) {
-            join(table.actor().close());
+            try {
+                join(table.actor().close());
+            } catch (NoSuchElementException alreadyClosed) {
+                // Nothing left to stop.
+            }
             table.thread().shutdown();
             gameLog.tableClosed(tableId);
         }

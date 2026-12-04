@@ -179,8 +179,47 @@ class TableClusterTest {
     }
 
     @Test
+    void aHandedOffTableFinishesItsHandThenMovesWithItsSeats() throws Exception {
+        serverA.sitDown(tableId, alice, 0, 500);
+        serverA.sitDown(tableId, bob, 1, 500);
+        startHand(serverA);
+
+        var handedOff = serverA.handOff(tableId);
+        assertEquals(1, serverA.handoffsInProgress());
+        assertFalse(serverA.quietestTables().contains(tableId), "not picked twice");
+        Thread.sleep(200);
+        assertFalse(handedOff.isDone(), "waits for the running hand");
+        assertFalse(leasesB.claimable(1000).contains(tableId));
+
+        serverA.act(tableId, alice, ActionType.FOLD, 0); // alice has the button heads-up
+        handedOff.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertFalse(serverA.runningTables().contains(tableId));
+        assertEquals(0, count("SELECT count(*) FROM table_commands WHERE table_id = :t"), "no hand left to replay");
+
+        assertTrue(leasesB.claimable(1000).contains(tableId), "released at once");
+        serverB.open(tableId);
+        TableView atB = serverB.view(tableId, null);
+        assertEquals(1, atB.handNumber());
+        assertEquals(List.of(495L, 505L), atB.seats().stream().map(TableView.SeatView::stack).toList());
+    }
+
+    @Test
+    void onShutdownTablesStillMidHandMoveAnyway() {
+        serverA.sitDown(tableId, alice, 0, 500);
+        serverA.sitDown(tableId, bob, 1, 500);
+        startHand(serverA);
+        serverA.act(tableId, alice, ActionType.CALL, 0);
+        TableView before = serverA.view(tableId, alice);
+
+        serverA.handOffAll(Duration.ofMillis(200));
+        assertFalse(serverA.runningTables().contains(tableId));
+        serverB.open(tableId);
+        assertEquals(before, serverB.view(tableId, alice), "B replays the hand");
+    }
+
+    @Test
     void heartbeatsRecordEachServer() {
-        leasesB.heartbeat(7);
+        leasesB.heartbeat(7, 100);
         assertEquals(7, jdbc.sql("SELECT table_count FROM server_nodes WHERE node_id = :n")
                 .param("n", leasesB.nodeId()).query(Integer.class).single());
         leasesB.leave();
