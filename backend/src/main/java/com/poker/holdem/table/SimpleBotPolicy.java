@@ -12,10 +12,34 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * A plain, beatable bot: it plays good starting hands, bets made hands, and gives up weak ones
- * when they cost chips. A little randomness keeps it from being fully predictable.
+ * A plain, beatable bot (the Easy practice bot): it plays good starting hands, bets made hands,
+ * and gives up weak ones when they cost chips. A little randomness keeps it from being fully
+ * predictable.
+ *
+ * <p>Its style runs from 0 (cautious) to 100 (aggressive); 50 is balanced. Aggressive bots raise
+ * more often and bigger, call more loosely, and bluff when nobody has bet; cautious ones raise
+ * less, and fold middling hands when calling is expensive.
  */
 public class SimpleBotPolicy implements BotPolicy {
+
+    public static final int BALANCED = 50;
+
+    private final int style;
+
+    public SimpleBotPolicy() {
+        this(BALANCED);
+    }
+
+    public SimpleBotPolicy(int style) {
+        if (style < 0 || style > 100) {
+            throw new IllegalArgumentException("style must be between 0 and 100");
+        }
+        this.style = style;
+    }
+
+    public int style() {
+        return style;
+    }
 
     @Override
     public Move decide(TableView view, LegalActions legal, Random random) {
@@ -23,22 +47,41 @@ public class SimpleBotPolicy implements BotPolicy {
                 .filter(s -> s.seat() == legal.seat()).findFirst().orElseThrow();
         List<Card> hole = me.holeCards();
         int strength = view.board().isEmpty() ? preflopStrength(hole) : postflopStrength(hole, view.board());
+        // -1 (most cautious) .. 0 (balanced) .. +1 (most aggressive)
+        double lean = (style - BALANCED) / 50.0;
 
         // 0 = weak, 1 = playable, 2 = strong, 3 = very strong
         long pot = Math.max(view.potTotal(), 1);
         boolean cheap = legal.callAmount() * 5 <= pot || legal.callAmount() * 20 <= me.stack() + legal.callAmount();
-        if (strength >= 2 && legal.canRaise() && random.nextInt(100) < (strength == 3 ? 80 : 50)) {
-            long target = view.currentBet() + pot * (strength == 3 ? 1 : 2) / 3;
-            long to = Math.max(legal.minRaiseTo(), Math.min(target, legal.maxRaiseTo()));
-            return new Move(ActionType.RAISE, to);
+        int raiseChance = strength == 3 ? 80 + (int) Math.round(15 * lean) : 50 + (int) Math.round(30 * lean);
+        if (strength >= 2 && legal.canRaise() && random.nextInt(100) < raiseChance) {
+            return raise(view, legal, pot * (strength == 3 ? 1 : 2) / 3, lean);
+        }
+        if (lean > 0 && legal.canCheck() && legal.canRaise() && random.nextInt(100) < (int) Math.round(25 * lean)) {
+            // Nobody has bet: an aggressive bot sometimes bets anyway, as a bluff or for value.
+            return raise(view, legal, pot / 2, lean);
         }
         if (legal.canCheck()) {
             return new Move(ActionType.CHECK, 0);
         }
-        if (strength >= 1 || (cheap && random.nextInt(100) < 40)) {
+        if (strength >= 2) {
+            return new Move(ActionType.CALL, 0);
+        }
+        if (strength == 1) {
+            boolean foldsMiddling = lean < 0 && !cheap && random.nextInt(100) < (int) Math.round(-60 * lean);
+            return new Move(foldsMiddling ? ActionType.FOLD : ActionType.CALL, 0);
+        }
+        if (cheap && random.nextInt(100) < 40 + (int) Math.round(30 * lean)) {
             return new Move(ActionType.CALL, 0);
         }
         return new Move(ActionType.FOLD, 0);
+    }
+
+    /** Raises by about {@code size} over the current bet, up to half as much again when aggressive. */
+    private static Move raise(TableView view, LegalActions legal, long size, double lean) {
+        long target = view.currentBet() + size + Math.round(size * Math.max(0, lean) * 0.5);
+        long to = Math.max(legal.minRaiseTo(), Math.min(target, legal.maxRaiseTo()));
+        return new Move(ActionType.RAISE, to);
     }
 
     static int preflopStrength(List<Card> hole) {

@@ -5,6 +5,7 @@ import com.poker.holdem.model.ActionType;
 import com.poker.holdem.table.LeaseLostException;
 import com.poker.holdem.table.TableUnavailableException;
 import com.poker.holdem.table.bus.TableBus;
+import com.poker.holdem.table.practice.PracticeRoutes;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -164,6 +165,9 @@ public class TableSocketHandler extends TextWebSocketHandler {
         for (Viewer viewer : set) {
             JsonNode part = root.path("players").path(viewer.userId().toString());
             if (part.isMissingNode()) {
+                if (PracticeRoutes.isPractice(tableId)) {
+                    continue; // a practice table is only for its player
+                }
                 part = root.path("public");
             }
             ObjectNode m = json.createObjectNode();
