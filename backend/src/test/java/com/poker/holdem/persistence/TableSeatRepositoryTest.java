@@ -3,6 +3,7 @@ package com.poker.holdem.persistence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.PokerTableEntity;
 import com.poker.holdem.persistence.entity.TableSeatEntity;
 import com.poker.holdem.persistence.entity.TableStatus;
@@ -28,8 +29,8 @@ class TableSeatRepositoryTest extends PostgresTestBase {
     @BeforeEach
     void setUp() {
         table = tables.saveAndFlush(new PokerTableEntity("Main", 6, 5, 10, 0, 200, 1000));
-        alice = users.saveAndFlush(new UserEntity("alice", "alice@example.com", "hash"));
-        bob = users.saveAndFlush(new UserEntity("bob", "bob@example.com", "hash"));
+        alice = users.saveAndFlush(new UserEntity("alice", "alice@example.com", "hash", Avatar.SPADE));
+        bob = users.saveAndFlush(new UserEntity("bob", "bob@example.com", "hash", Avatar.SPADE));
     }
 
     @Test

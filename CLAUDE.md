@@ -12,10 +12,11 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | `backend/.../persistence/` | JPA entities + Spring Data repositories |
 | `backend/.../logging/` | Request log + request id (`RequestLoggingFilter`), `LogValues` (masking), `GameEventLog` (for the game engine to call) |
 | `backend/.../auth/` | Login, JWT, two-step registration (`auth/registration/`: emailed 6-digit code) |
+| `backend/.../user/` | The logged-in user's profile (`/api/users/me`, avatar). Preset avatars: `persistence/entity/Avatar` enum; artwork in `frontend/src/ui/avatars.tsx` |
 | `backend/src/main/resources/db/migration/` | Flyway migrations (`V1__…`, `V2__…`). Hibernate only validates (`ddl-auto: validate`) |
 | `frontend/` | React 19, TypeScript 7, Vite 8, Tailwind 4, React Router, TanStack Query, Zustand, oxlint |
 | `frontend/src/core/` | No React: API client, generated API types, auth store, validation |
-| `frontend/src/ui/`, `features/`, `app/` | Shared components, screens (auth, lobby, rules), routing/guards/layout |
+| `frontend/src/ui/`, `features/`, `app/` | Shared components, screens (auth, lobby, rules, profile), routing/guards/layout |
 | `infra/openbao/` | Secrets server config, policy, and `init.sh` (generates secrets on first run) |
 | `infra/loki/`, `infra/alloy/`, `infra/grafana/` | Centralised logs: Alloy ships every container's output to Loki; Grafana (provisioned data source + "Hold'em logs" dashboard) |
 | `docker-compose.yml` | openbao, openbao-init, db (Postgres 16), mailpit, backend, frontend (nginx), loki, alloy, grafana |

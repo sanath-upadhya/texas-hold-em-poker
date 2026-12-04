@@ -7,3 +7,5 @@ export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type PendingRegistrationResponse = components['schemas']['PendingRegistrationResponse'];
 export type VerifyRegistrationRequest = components['schemas']['VerifyRegistrationRequest'];
+export type Avatar = components['schemas']['Avatar'];
+export type UpdateAvatarRequest = components['schemas']['UpdateAvatarRequest'];

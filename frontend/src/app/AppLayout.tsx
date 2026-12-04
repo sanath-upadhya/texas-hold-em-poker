@@ -15,6 +15,7 @@ export function AppLayout() {
     <div className="flex flex-1 flex-col">
       <AppHeader
         username={user?.username}
+        avatar={user?.avatar}
         balance={user?.chipBalance}
         onLogout={() => auth.getState().signOut()}
       />
