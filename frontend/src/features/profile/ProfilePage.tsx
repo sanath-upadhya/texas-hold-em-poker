@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { Avatar as AvatarKey, UserResponse } from '../../core/api/types';
+import { setSignOutNotice } from '../../core/auth/signOutNotice';
 import {
   validateChangePassword,
   type ChangePasswordInput,
@@ -37,6 +38,7 @@ export function ProfilePage() {
       {!user && me.isPending && <p className="text-muted">Loading…</p>}
       {/* Keyed so the picker starts from the saved avatar once the user arrives. */}
       {user && <ProfileContent key={user.id} user={user} />}
+      {user && <DeleteAccountSection chipBalance={user.chipBalance} />}
     </main>
   );
 }
@@ -284,5 +286,150 @@ function ChangePasswordForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The "Danger zone": opens a confirmation that lists what deleting means and asks for the
+ * password. Afterwards the user is signed out and lands on the sign-in page with a notice.
+ */
+function DeleteAccountSection({ chipBalance }: { chipBalance: number }) {
+  const { api, auth, queryClient } = useServices();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string>();
+
+  const remove = useMutation({
+    mutationFn: api.deleteAccount,
+    onSuccess: () => {
+      // Signing out sends the app to /login, which shows this notice once.
+      setSignOutNotice('accountDeleted');
+      auth.getState().signOut();
+      queryClient.clear();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 400) {
+        setPasswordError(error.fieldErrors.password ?? error.message);
+      }
+    },
+  });
+
+  function close() {
+    setOpen(false);
+    setPassword('');
+    setPasswordError(undefined);
+    remove.reset();
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (password) remove.mutate(password);
+  }
+
+  const formError =
+    remove.error && !(remove.error instanceof ApiError && remove.error.status === 400)
+      ? remove.error.message
+      : undefined;
+
+  return (
+    <section aria-labelledby="delete-account-heading" className="flex flex-col gap-3">
+      <p className="text-[13px] font-semibold uppercase tracking-[.08em] text-danger-text">
+        Danger zone
+      </p>
+      <div className="flex flex-col gap-5 rounded-2xl border border-danger/40 bg-danger/5 p-5 md:p-6">
+        <div className="flex items-start gap-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-danger/15 text-danger-text">
+            <TrashIcon className="size-5" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 id="delete-account-heading" className="text-lg font-semibold">
+                Delete account
+              </h2>
+              <p className="text-[15px] text-muted">
+                Permanently remove your account and your chips.
+              </p>
+            </div>
+            {!open && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => setOpen(true)}
+                className="self-start sm:self-auto"
+              >
+                <TrashIcon className="size-4" />
+                Delete account
+              </Button>
+            )}
+          </div>
+        </div>
+        {open && (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={onSubmit}
+            noValidate
+            aria-label="Confirm account deletion"
+          >
+            <div className="rounded-[10px] border border-border bg-bg/60 p-4 text-[15px]">
+              <p className="font-semibold">This can't be undone. If you continue:</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-text-2">
+                <li>You can't sign in again, and your username and email are removed.</li>
+                <li>
+                  Your <strong className="text-text">{formatChips(chipBalance)}</strong> play chips
+                  are gone. They can't be moved or refunded.
+                </li>
+                <li>Hands you played stay in other players' history as "Deleted player".</li>
+                <li>You can sign up again later with the same email, as a new player.</li>
+              </ul>
+            </div>
+            {formError && <Alert tone="error">{formError}</Alert>}
+            <TextField
+              label="Enter your password to confirm"
+              name="deletePassword"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setPasswordError(undefined);
+              }}
+              error={passwordError}
+            />
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button type="button" variant="ghost" onClick={close}>
+                Keep my account
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={!password}
+                loading={remove.isPending}
+              >
+                <TrashIcon className="size-4" />
+                Delete my account
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function TrashIcon({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
+    </svg>
   );
 }

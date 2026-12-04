@@ -1,12 +1,16 @@
 package com.poker.holdem.user;
 
+import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.UserEntity;
+import com.poker.holdem.persistence.repository.PasswordResetRepository;
+import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,11 +28,18 @@ public class UserService {
     static final int MAX_PASSWORD_BYTES = 72;
 
     private final UserRepository users;
+    private final TableSeatRepository seats;
+    private final PasswordResetRepository passwordResets;
     private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
 
-    public UserService(UserRepository users, PasswordEncoder passwordEncoder) {
+    public UserService(UserRepository users, TableSeatRepository seats,
+                       PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock) {
         this.users = users;
+        this.seats = seats;
+        this.passwordResets = passwordResets;
         this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -70,8 +81,38 @@ public class UserService {
         log.info("Password changed: user={}", user.getUsername());
     }
 
+    /**
+     * Deletes the account after checking the password. The row stays (hands and chip history
+     * refer to it) but is anonymised: placeholder username and email (so both can be used to sign
+     * up again), a password nobody knows, no chips. Its tokens stop working (ActiveAccountValidator).
+     *
+     * <p>Errors: 400 on {@code password} if it's wrong; 409 on {@code seat} while the user has a
+     * seat at a table (leaving first returns the stack and never folds anyone out of a hand).
+     */
+    @Transactional
+    public void deleteAccount(UUID userId, String password) {
+        UserEntity user = find(userId);
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            log.info("Account deletion failed: user={} reason=wrong-password", user.getUsername());
+            throw new InvalidFieldException("password", "Password is incorrect");
+        }
+        if (!seats.findByUserId(userId).isEmpty()) {
+            log.info("Account deletion refused: user={} reason=seated", user.getUsername());
+            throw new ConflictException("seat", "Leave your table first, then delete your account.");
+        }
+        String username = user.getUsername();
+        long chips = user.getChipBalance();
+        String tag = userId.toString().replace("-", "");
+        user.anonymise("deleted-" + tag.substring(0, 24), "deleted-" + tag + "@deleted.invalid",
+                passwordEncoder.encode(UUID.randomUUID().toString()), clock.instant());
+        users.saveAndFlush(user);
+        passwordResets.deleteByUserId(userId);
+        log.info("Account deleted: user={} id={} chipsForfeited={}", username, userId, chips);
+    }
+
     private UserEntity find(UUID userId) {
         return users.findById(userId)
+                .filter(u -> u.getDeletedAt() == null)
                 // Valid token but the account no longer exists.
                 .orElseThrow(InvalidCredentialsException::new);
     }

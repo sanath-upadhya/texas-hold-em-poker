@@ -18,6 +18,9 @@
   --color-on-accent: #1a1405;
   --color-danger: #d9534f;
   --color-danger-text: #ff8f8a;
+  /* Filled destructive buttons: white text on this is 5.9:1. */
+  --color-danger-strong: #b8322d;
+  --color-danger-strong-hover: #a02a26;
   --color-success: #3fb37f;
 
   --color-felt-light: #1f7a45;
