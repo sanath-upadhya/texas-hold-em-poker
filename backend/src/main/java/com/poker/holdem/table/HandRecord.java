@@ -1,0 +1,45 @@
+package com.poker.holdem.table;
+
+import com.poker.holdem.engine.TableEngine;
+import com.poker.holdem.model.ActionType;
+import com.poker.holdem.model.BettingRound;
+import com.poker.holdem.model.Card;
+import com.poker.holdem.model.HandRank;
+import com.poker.holdem.persistence.entity.HandOutcome;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/** A finished hand, ready to be written to the hand history tables. */
+public record HandRecord(
+        long tableId,
+        int handNumber,
+        int buttonSeat,
+        Instant startedAt,
+        Instant endedAt,
+        List<Card> board,
+        List<PlayerRecord> players,
+        List<ActionRecord> actions,
+        List<PotRecord> pots,
+        List<TableEngine.SeatSnapshot> seatsAfter) {
+
+    /** {@code handRank} is null unless the player showed down. */
+    public record PlayerRecord(
+            int seat, String playerId, String name, long startingStack, List<Card> holeCards,
+            HandOutcome outcome, HandRank handRank, long endingStack) {
+
+        public long netResult() {
+            return endingStack - startingStack;
+        }
+    }
+
+    /** {@code amount} is the chips this action added. Blinds and antes are not actions. */
+    public record ActionRecord(int seat, String playerId, BettingRound street, ActionType type, long amount) {}
+
+    /** {@code winnings} maps seat to chips won. */
+    public record PotRecord(int index, long amount, Map<Integer, Long> winnings) {}
+
+    public long totalPot() {
+        return pots.stream().mapToLong(PotRecord::amount).sum();
+    }
+}
