@@ -14,4 +14,7 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     boolean existsByUsernameIgnoreCase(String username);
 
     boolean existsByEmailIgnoreCase(String email);
+
+    /** True for a live account; false if it was deleted or never existed. */
+    boolean existsByIdAndDeletedAtIsNull(UUID id);
 }

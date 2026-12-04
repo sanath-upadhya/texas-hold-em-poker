@@ -22,6 +22,10 @@ public interface PasswordResetRepository extends JpaRepository<PasswordResetEnti
     Optional<PasswordResetEntity> findByEmailForUpdate(String email);
 
     @Modifying
+    @Query("delete from PasswordResetEntity r where r.userId = :userId")
+    int deleteByUserId(UUID userId);
+
+    @Modifying
     @Query("delete from PasswordResetEntity r where r.expiresAt < :cutoff")
     int deleteExpiredBefore(Instant cutoff);
 }

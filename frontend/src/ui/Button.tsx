@@ -1,11 +1,13 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'danger' | 'destructive' | 'ghost';
 
 const variants: Record<Variant, string> = {
   primary: 'bg-accent text-on-accent font-bold hover:bg-accent-hover',
   secondary: 'bg-surface-2 text-text font-semibold border border-border hover:bg-[#2c3a4d]',
   danger: 'border-2 border-danger text-danger-text font-bold hover:bg-danger/10',
+  /** Filled red, for actions that can't be undone. */
+  destructive: 'bg-danger-strong text-white font-bold hover:bg-danger-strong-hover',
   ghost: 'text-text-2 border border-border hover:bg-surface',
 };
 

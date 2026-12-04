@@ -204,4 +204,99 @@ describe('ProfilePage', () => {
       expect(router.state.location.pathname).toBe('/profile');
     });
   });
+  describe('delete account', () => {
+    async function openDelete(user: ReturnType<typeof renderApp>['user']) {
+      const zone = await screen.findByRole('region', { name: 'Delete account' });
+      await user.click(within(zone).getByRole('button', { name: 'Delete account' }));
+      return zone;
+    }
+
+    it('lists what happens with the current chip balance and needs the password', async () => {
+      mockFetch(withLobby(() => json(200, { ...alice, chipBalance: 37_450 })));
+      const { user } = renderApp('/profile', validSession());
+
+      const zone = await openDelete(user);
+
+      expect(within(zone).getByText('37,450')).toBeInTheDocument();
+      expect(within(zone).getByLabelText('Enter your password to confirm')).toHaveFocus();
+      expect(within(zone).getByRole('button', { name: 'Delete my account' })).toBeDisabled();
+
+      await user.click(within(zone).getByRole('button', { name: 'Keep my account' }));
+      expect(
+        within(zone).queryByLabelText('Enter your password to confirm'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('deletes, signs out and shows a notice on the sign-in page', async () => {
+      const fetch = mockFetch(
+        withLobby((url) =>
+          url === '/api/users/me/delete' ? new Response(null, { status: 204 }) : json(200, alice),
+        ),
+      );
+      const { user, router, services } = renderApp('/profile', validSession());
+
+      const zone = await openDelete(user);
+      await user.type(
+        within(zone).getByLabelText('Enter your password to confirm'),
+        'correct-horse',
+      );
+      await user.click(within(zone).getByRole('button', { name: 'Delete my account' }));
+
+      expect(await screen.findByText('Your account has been deleted.')).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/login');
+      expect(services.auth.getState().token).toBeNull();
+      const call = fetch.mock.calls.find(([url]) => url === '/api/users/me/delete');
+      expect(call?.[1]?.method).toBe('POST');
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ password: 'correct-horse' });
+    });
+
+    it('shows a wrong password on the field and keeps the account', async () => {
+      mockFetch(
+        withLobby((url) =>
+          url === '/api/users/me/delete'
+            ? json(400, {
+                status: 400,
+                detail: 'Validation failed',
+                errors: { password: 'Password is incorrect' },
+              })
+            : json(200, alice),
+        ),
+      );
+      const { user, router, services } = renderApp('/profile', validSession());
+
+      const zone = await openDelete(user);
+      await user.type(within(zone).getByLabelText('Enter your password to confirm'), 'wrong-one');
+      await user.click(within(zone).getByRole('button', { name: 'Delete my account' }));
+
+      expect(await within(zone).findByText('Password is incorrect')).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/profile');
+      expect(services.auth.getState().token).not.toBeNull();
+    });
+
+    it('asks to leave the table first while seated', async () => {
+      mockFetch(
+        withLobby((url) =>
+          url === '/api/users/me/delete'
+            ? json(409, {
+                status: 409,
+                detail: 'Leave your table first, then delete your account.',
+                field: 'seat',
+              })
+            : json(200, alice),
+        ),
+      );
+      const { user } = renderApp('/profile', validSession());
+
+      const zone = await openDelete(user);
+      await user.type(
+        within(zone).getByLabelText('Enter your password to confirm'),
+        'correct-horse',
+      );
+      await user.click(within(zone).getByRole('button', { name: 'Delete my account' }));
+
+      expect(await within(zone).findByRole('alert')).toHaveTextContent(
+        'Leave your table first, then delete your account.',
+      );
+    });
+  });
 });

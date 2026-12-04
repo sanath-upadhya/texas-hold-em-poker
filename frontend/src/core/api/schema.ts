@@ -36,6 +36,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/users/me/delete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['deleteAccount'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tables/{tableId}/sit-out': {
     parameters: {
       query?: never;
@@ -380,6 +396,9 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    DeleteAccountRequest: {
+      password: string;
+    };
     ActionClockResponse: {
       /** Format: int32 */
       seat: number;
@@ -627,6 +646,28 @@ export interface operations {
         content: {
           '*/*': components['schemas']['UserResponse'];
         };
+      };
+    };
+  };
+  deleteAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeleteAccountRequest'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
