@@ -5,9 +5,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(TableRuntimeProperties.class)
+@EnableConfigurationProperties({TableRuntimeProperties.class, ClusterProperties.class})
 public class TableConfiguration {
 
     /** One small pool runs every table's timers; the work itself goes to each table's own thread. */
@@ -19,6 +20,11 @@ public class TableConfiguration {
     @Bean
     TableTimers tableTimers(ScheduledExecutorService tableTimerExecutor) {
         return TableTimers.using(tableTimerExecutor);
+    }
+
+    @Bean
+    TableLeases tableLeases(JdbcClient jdbc, ClusterProperties cluster) {
+        return new TableLeases(jdbc, cluster);
     }
 
     @Bean

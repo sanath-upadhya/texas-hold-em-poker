@@ -67,6 +67,15 @@ app:
     # Pause between hands, and how long bots wait before acting.
     next-hand-delay: 4s
     bot-think-time: 1200ms
+  cluster:
+    # This server's name among the servers sharing the tables. Must be unique per running server
+    # (one per Docker host). Empty: the host name plus a random suffix.
+    node-id: ${NODE_ID:}
+    # A server renews its table leases every renew-interval; a lease it stops renewing runs out
+    # after lease-ttl and another server takes the table over (replaying any running hand).
+    lease-ttl: 10s
+    renew-interval: 3s
+    max-tables: ${MAX_TABLES:100}
   cors:
     # Comma-separated origins the browser UI may call the API from.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
