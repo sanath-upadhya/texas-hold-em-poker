@@ -8,6 +8,7 @@ import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.engine.TableView;
 import com.poker.holdem.logging.GameEventLog;
 import com.poker.holdem.model.ActionType;
+import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.entity.HandEntity;
@@ -72,6 +73,11 @@ public class TableService {
     private record LiveTable(PokerTableEntity info, TableActor actor, ExecutorService thread) {}
 
     private final Map<Long, LiveTable> live = new ConcurrentHashMap<>();
+    /** Avatars of seated players, so table views can show them without a query per update. */
+    private final Map<String, Avatar> avatars = new ConcurrentHashMap<>();
+
+    /** A running table's settings and how many players sit there now. */
+    public record TableSummary(PokerTableEntity info, int players) {}
 
     public TableService(PokerTableRepository tables, TableSeatRepository seats, UserRepository users,
                         ChipTransactionRepository transactions, HandRepository hands, CommandLog commandLog,
@@ -125,7 +131,9 @@ public class TableService {
     }
 
     private TableEngine.Snapshot snapshotFromDatabase(long tableId) {
-        List<TableEngine.SeatSnapshot> seated = seats.findByTableIdOrderBySeatIndex(tableId).stream()
+        List<TableSeatEntity> rows = seats.findByTableIdOrderBySeatIndex(tableId);
+        rows.forEach(s -> avatars.put(s.getUser().getId().toString(), s.getUser().getAvatar()));
+        List<TableEngine.SeatSnapshot> seated = rows.stream()
                 .map(s -> new TableEngine.SeatSnapshot(s.getSeatIndex(), s.getUser().getId().toString(),
                         s.getUser().getUsername(), s.getStack(), s.getStatus() == SeatStatus.SITTING_OUT))
                 .toList();
@@ -164,6 +172,7 @@ public class TableService {
                 transactions.save(new ChipTransactionEntity(user, ChipTransactionType.BUY_IN, -buyIn,
                         user.getChipBalance(), tableRef));
                 seats.save(new TableSeatEntity(tableRef, seat, user, buyIn));
+                avatars.put(playerId, user.getAvatar());
                 return user.getUsername();
             });
             List<TableEvent> events = ctx.apply(new Command.SitDown(playerId, username, seat, buyIn));
@@ -228,6 +237,24 @@ public class TableService {
     /** A betting action; {@code amount} is the "raise to" total for BET and RAISE. */
     public List<TableEvent> act(long tableId, UUID userId, ActionType type, long amount) {
         return join(table(tableId).actor().submit(new Command.Act(userId.toString(), type, amount)));
+    }
+
+    /** Every table running on this server, by name. */
+    public List<TableSummary> listTables() {
+        return live.values().stream()
+                .map(t -> new TableSummary(t.info(), join(t.actor().view(null)).seats().size()))
+                .sorted(java.util.Comparator.comparing((TableSummary t) -> t.info().getBigBlind())
+                        .thenComparing(t -> t.info().getName()))
+                .toList();
+    }
+
+    public PokerTableEntity info(long tableId) {
+        return table(tableId).info();
+    }
+
+    /** The avatar of a seated player (by player id), or the first preset if unknown. */
+    public Avatar avatarOf(String playerId) {
+        return avatars.getOrDefault(playerId, Avatar.values()[0]);
     }
 
     public TableView view(long tableId, UUID viewerId) {

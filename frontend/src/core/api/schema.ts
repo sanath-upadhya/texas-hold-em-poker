@@ -20,6 +20,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tables/{tableId}/sit-out': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['sitOut'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/{tableId}/sit-in': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['sitIn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/{tableId}/seats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['sitDown'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/{tableId}/actions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['act'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/socket-ticket': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['socketTicket'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/auth/register': {
     parameters: {
       query?: never;
@@ -100,6 +180,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tables': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/{tableId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/{tableId}/seats/me': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['standUp'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -136,6 +264,75 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    LegalActionsResponse: {
+      yourTurn: boolean;
+      canCheck: boolean;
+      /** Format: int64 */
+      callAmount: number;
+      canRaise: boolean;
+      /** Format: int64 */
+      minRaiseTo: number;
+      /** Format: int64 */
+      maxRaiseTo: number;
+    };
+    SeatResponse: {
+      /** Format: int32 */
+      seat: number;
+      playerId: string;
+      name: string;
+      avatar: components['schemas']['Avatar'];
+      /** Format: int64 */
+      stack: number;
+      sittingOut: boolean;
+      status: string;
+      /** Format: int64 */
+      streetBet: number;
+      holeCards: string[];
+    };
+    TableStateResponse: {
+      /** Format: int64 */
+      tableId: number;
+      name: string;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int32 */
+      maxSeats: number;
+      /** Format: int32 */
+      handNumber: number;
+      /** Format: int32 */
+      buttonSeat: number;
+      street: string;
+      board: string[];
+      /** Format: int64 */
+      potTotal: number;
+      /** Format: int64 */
+      currentBet: number;
+      /** Format: int32 */
+      toActSeat: number;
+      /** Format: int32 */
+      yourSeat: number;
+      seats: components['schemas']['SeatResponse'][];
+      legalActions: components['schemas']['LegalActionsResponse'];
+    };
+    SitDownRequest: {
+      /** Format: int32 */
+      seat?: number;
+      /** Format: int64 */
+      buyIn?: number;
+    };
+    ActionRequest: {
+      /** @enum {string} */
+      type: 'FOLD' | 'CHECK' | 'CALL' | 'BET' | 'RAISE' | 'ALL_IN';
+      /** Format: int64 */
+      amount?: number;
+    };
+    SocketTicketResponse: {
+      ticket: string;
+      /** Format: int64 */
+      expiresInSeconds: number;
+    };
     RegisterRequest: {
       username: string;
       /** Format: email */
@@ -171,6 +368,25 @@ export interface components {
       login: string;
       password: string;
     };
+    TableSummaryResponse: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int64 */
+      ante: number;
+      /** Format: int64 */
+      minBuyIn: number;
+      /** Format: int64 */
+      maxBuyIn: number;
+      /** Format: int32 */
+      maxSeats: number;
+      /** Format: int32 */
+      players: number;
+    };
   };
   responses: never;
   parameters: never;
@@ -200,6 +416,122 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  sitOut: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  sitIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  sitDown: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SitDownRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  act: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ActionRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  socketTicket: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['SocketTicketResponse'];
         };
       };
     };
@@ -316,6 +648,70 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableSummaryResponse'][];
+        };
+      };
+    };
+  };
+  get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  standUp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
         };
       };
     };
