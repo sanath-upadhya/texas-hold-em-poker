@@ -1,6 +1,7 @@
 import type { RegisterRequest } from './api/types';
 
-// Mirrors the backend rules (RegisterRequest, ResetPasswordRequest) so users see problems before submitting.
+// Mirrors the backend rules (RegisterRequest, ChangePasswordRequest, ResetPasswordRequest) so users see
+// problems before submitting.
 // The server stays authoritative and its messages are shown too.
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/;
@@ -46,6 +47,27 @@ export function validateLogin(input: { login: string; password: string }) {
   const errors: { login?: string; password?: string } = {};
   if (!input.login.trim()) errors.login = 'Enter your username or email';
   if (!input.password) errors.password = 'Enter your password';
+  return errors;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export function validateChangePassword(
+  input: ChangePasswordInput,
+): FieldErrors<ChangePasswordInput> {
+  const errors: FieldErrors<ChangePasswordInput> = {};
+  if (!input.currentPassword) errors.currentPassword = 'Enter your current password';
+  const newPassword = passwordError(input.newPassword);
+  if (newPassword) {
+    errors.newPassword = newPassword;
+  } else if (input.newPassword === input.currentPassword) {
+    errors.newPassword = 'Must be different from your current password';
+  }
+  if (input.confirmPassword !== input.newPassword) errors.confirmPassword = "Passwords don't match";
   return errors;
 }
 

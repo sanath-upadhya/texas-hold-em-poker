@@ -3,6 +3,7 @@ import type {
   ActionRequest,
   AuthResponse,
   Avatar,
+  ChangePasswordRequest,
   LoginRequest,
   PasswordResetResponse,
   PendingRegistrationResponse,
@@ -55,6 +56,9 @@ export function createEndpoints(api: ApiClient) {
     /** Switches to another preset avatar; returns the updated user. */
     updateAvatar: (avatar: Avatar) =>
       api<UserResponse>('/api/users/me/avatar', { method: 'PUT', json: { avatar } }),
+    /** Needs the current password; a wrong one is a 400 field error on `currentPassword`. */
+    changePassword: (body: ChangePasswordRequest) =>
+      api<void>('/api/users/me/password', { method: 'PUT', json: body }),
 
     tables: () => api<TableSummaryResponse[]>('/api/tables'),
     /** The clock speeds (Normal, Turbo…), the default first. */

@@ -88,7 +88,66 @@ class UserApiTest extends ApiTestBase {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void changesPassword() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+
+        changePassword(token, "correct-horse", "battery-staple").andExpect(status().isNoContent());
+
+        login("alice", "battery-staple").andExpect(status().isOk());
+        login("alice", "correct-horse").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void wrongCurrentPasswordIsAFieldErrorNotA401() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+
+        changePassword(token, "wrong-password", "battery-staple")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.currentPassword").value("Current password is incorrect"));
+
+        login("alice", "correct-horse").andExpect(status().isOk());
+    }
+
+    @Test
+    void newPasswordMustFollowTheRulesAndDiffer() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+
+        changePassword(token, "correct-horse", "short")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.newPassword").exists());
+        changePassword(token, "correct-horse", "correct-horse")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.newPassword").value("Must be different from your current password"));
+        // 25 characters but 75 bytes: over BCrypt's 72.
+        changePassword(token, "correct-horse", "€".repeat(25))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.newPassword").exists());
+
+        login("alice", "correct-horse").andExpect(status().isOk());
+    }
+
+    @Test
+    void changingPasswordNeedsALogin() throws Exception {
+        mvc.perform(put("/api/users/me/password").contentType(MediaType.APPLICATION_JSON).content("""
+                {"currentPassword": "correct-horse", "newPassword": "battery-staple"}"""))
+                .andExpect(status().isUnauthorized());
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private ResultActions changePassword(String token, String current, String next) throws Exception {
+        return mvc.perform(put("/api/users/me/password")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"currentPassword": "%s", "newPassword": "%s"}""".formatted(current, next)));
+    }
+
+    private ResultActions login(String login, String password) throws Exception {
+        return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
+                {"login": "%s", "password": "%s"}""".formatted(login, password)));
+    }
 
     private ResultActions updateAvatar(String token, String avatarJson) throws Exception {
         return mvc.perform(put("/api/users/me/avatar")
