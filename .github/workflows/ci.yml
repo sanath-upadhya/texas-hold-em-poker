@@ -300,6 +300,34 @@ jobs:
 
       # Every container's logs reach Loki (via Alloy), including ci_user's sign-up and login above,
       # and Grafana's provisioned Loki data source and dashboard work.
+      # Forgot password: the reset code arrives by email (Mailpit), a wrong code is refused, the
+      # right one sets the new password; an unknown address gets the same answer and no email.
+      - name: Forgot password by email
+        run: |
+          set -euo pipefail
+          json() { curl -fsS -H 'Content-Type: application/json' -d "$2" "http://localhost:3000$1"; }
+          ID=$(json /api/auth/password-reset '{"email":"ci2@example.com"}' | jq -r .resetId)
+          for i in $(seq 1 20); do
+            MSG=$(curl -fsS 'http://localhost:8025/api/v1/search?query=to:ci2@example.com%20subject:reset' | jq -r '.messages[0].ID // empty')
+            [ -n "$MSG" ] && break; sleep 0.5
+          done
+          CODE=$(curl -fsS "http://localhost:8025/api/v1/message/$MSG" | jq -r .Text | grep -oE '[0-9]{6}' | head -1)
+          WRONG=$([ "$CODE" = 000000 ] && echo 111111 || echo 000000)
+          body() { jq -n --arg id "$ID" --arg code "$1" '{resetId: $id, code: $code, newPassword: "ci-new-password-456"}'; }
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d "$(body "$WRONG")" http://localhost:3000/api/auth/password-reset/confirm)
+          [ "$STATUS" = 400 ] || { echo "Wrong reset code returned $STATUS, expected 400"; exit 1; }
+          json /api/auth/password-reset/confirm "$(body "$CODE")" | jq -e '.user.username == "ci_user2"' > /dev/null
+          json /api/auth/login '{"login":"ci_user2","password":"ci-new-password-456"}' > /dev/null
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d '{"login":"ci_user2","password":"ci-password-123"}' http://localhost:3000/api/auth/login)
+          [ "$STATUS" = 401 ] || { echo "Old password returned $STATUS, expected 401"; exit 1; }
+          json /api/auth/password-reset '{"email":"nobody@example.com"}' | jq -e '.resetId and .expiresInSeconds == 600' > /dev/null
+          sleep 2
+          [ "$(curl -fsS 'http://localhost:8025/api/v1/search?query=to:nobody@example.com' | jq .messages_count)" = 0 ] \
+            || { echo "An email went to an address with no account"; exit 1; }
+          echo "Password reset by email works"
+
       - name: Logs reach Loki and Grafana
         run: |
           GRAFANA_PASSWORD=$(docker compose exec -T grafana cat /run/secrets/grafana/admin-password) \

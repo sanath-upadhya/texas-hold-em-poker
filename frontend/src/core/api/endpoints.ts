@@ -4,9 +4,11 @@ import type {
   AuthResponse,
   Avatar,
   LoginRequest,
+  PasswordResetResponse,
   PendingRegistrationResponse,
   PlayResponse,
   RegisterRequest,
+  ResetPasswordRequest,
   SitDownRequest,
   SocketTicketResponse,
   StakeLevelResponse,
@@ -34,6 +36,21 @@ export function createEndpoints(api: ApiClient) {
       }),
     login: (body: LoginRequest) =>
       api<AuthResponse>('/api/auth/login', { method: 'POST', json: body }),
+    /**
+     * Forgot password: emails a 6-digit code if an account uses this address. The answer is the
+     * same either way, so it doesn't reveal which addresses have accounts.
+     */
+    forgotPassword: (email: string) =>
+      api<PasswordResetResponse>('/api/auth/password-reset', { method: 'POST', json: { email } }),
+    /** The right code within 10 minutes sets the new password and logs in. */
+    resetPassword: (body: ResetPasswordRequest) =>
+      api<AuthResponse>('/api/auth/password-reset/confirm', { method: 'POST', json: body }),
+    /** A new reset code with a fresh 10 minutes; the old one stops working. */
+    resendResetCode: (resetId: string) =>
+      api<PasswordResetResponse>('/api/auth/password-reset/resend', {
+        method: 'POST',
+        json: { resetId },
+      }),
     me: () => api<UserResponse>('/api/users/me'),
     /** Switches to another preset avatar; returns the updated user. */
     updateAvatar: (avatar: Avatar) =>

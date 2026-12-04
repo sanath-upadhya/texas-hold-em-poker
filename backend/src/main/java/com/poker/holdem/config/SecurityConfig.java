@@ -47,7 +47,9 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/register/verify",
-                                "/api/auth/register/resend", "/api/auth/login").permitAll()
+                                "/api/auth/register/resend", "/api/auth/login",
+                                "/api/auth/password-reset", "/api/auth/password-reset/confirm",
+                                "/api/auth/password-reset/resend").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         // API description (OpenAPI) and its browsable UI; the frontend generates types from it.
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",

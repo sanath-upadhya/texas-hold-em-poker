@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateLogin, validateRegistration } from './validation';
+import { validateLogin, validateNewPassword, validateRegistration } from './validation';
 
 const good = { username: 'alice_1', email: 'alice@example.com', password: 'correct-horse' };
 
@@ -35,5 +35,23 @@ describe('validateLogin', () => {
       login: 'Enter your username or email',
       password: 'Enter your password',
     });
+  });
+});
+
+describe('validateNewPassword', () => {
+  it('accepts a valid password typed twice', () => {
+    expect(
+      validateNewPassword({ newPassword: 'battery-staple', confirmPassword: 'battery-staple' }),
+    ).toEqual({});
+  });
+
+  it('applies the sign-up rules and needs matching confirmation', () => {
+    expect(validateNewPassword({ newPassword: 'short', confirmPassword: 'short' })).toEqual({
+      newPassword: 'Must be at least 8 characters',
+    });
+    expect(
+      validateNewPassword({ newPassword: 'battery-staple', confirmPassword: 'battery' })
+        .confirmPassword,
+    ).toBe("Passwords don't match");
   });
 });

@@ -6,7 +6,12 @@ import com.poker.holdem.auth.dto.PendingRegistrationResponse;
 import com.poker.holdem.auth.dto.RegisterRequest;
 import com.poker.holdem.auth.dto.ResendCodeRequest;
 import com.poker.holdem.auth.dto.VerifyRegistrationRequest;
+import com.poker.holdem.auth.dto.ForgotPasswordRequest;
+import com.poker.holdem.auth.dto.PasswordResetResponse;
+import com.poker.holdem.auth.dto.ResendResetCodeRequest;
+import com.poker.holdem.auth.dto.ResetPasswordRequest;
 import com.poker.holdem.auth.registration.RegistrationService;
+import com.poker.holdem.auth.reset.PasswordResetService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,10 +26,13 @@ public class AuthController {
 
     private final AuthService authService;
     private final RegistrationService registrationService;
+    private final PasswordResetService passwordResetService;
 
-    public AuthController(AuthService authService, RegistrationService registrationService) {
+    public AuthController(AuthService authService, RegistrationService registrationService,
+                          PasswordResetService passwordResetService) {
         this.authService = authService;
         this.registrationService = registrationService;
+        this.passwordResetService = passwordResetService;
     }
 
     /** Step 1 of registration: emails a 6-digit code. No account exists yet. */
@@ -46,6 +54,29 @@ public class AuthController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     public PendingRegistrationResponse resend(@Valid @RequestBody ResendCodeRequest request) {
         return registrationService.resend(request.registrationId());
+    }
+
+    /**
+     * Forgot password, step 1: emails a 6-digit code if an account has this address. Answers the
+     * same either way, so it doesn't reveal which addresses have accounts.
+     */
+    @PostMapping("/password-reset")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public PasswordResetResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        return passwordResetService.start(request.email());
+    }
+
+    /** Step 2: with the right code (within 10 minutes) the password is replaced and the user logged in. */
+    @PostMapping("/password-reset/confirm")
+    public AuthResponse resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        return passwordResetService.confirm(request.resetId(), request.code(), request.newPassword());
+    }
+
+    /** Emails a new reset code with a fresh 10 minutes; the previous code stops working. */
+    @PostMapping("/password-reset/resend")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public PasswordResetResponse resendResetCode(@Valid @RequestBody ResendResetCodeRequest request) {
+        return passwordResetService.resend(request.resetId());
     }
 
     @PostMapping("/login")
