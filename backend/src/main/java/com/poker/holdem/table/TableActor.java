@@ -53,8 +53,18 @@ public final class TableActor {
         List<TableEvent> apply(Command command);
     }
 
-    /** Events from one command, for one table. */
-    public record Update(long tableId, List<TableEvent> events) {}
+    /**
+     * Events from one command, for one table, with the table as everyone may see it and as each
+     * seated player sees it (their own hole cards). Views are taken right after the command.
+     */
+    public record Update(long tableId, List<TableEvent> events, TableView publicView,
+                         Map<String, TableView> playerViews) {
+
+        /** The view for this viewer: their own if seated, otherwise the public one. */
+        public TableView viewFor(String viewerId) {
+            return viewerId == null ? publicView : playerViews.getOrDefault(viewerId, publicView);
+        }
+    }
 
     private final long tableId;
     private TableEngine engine;
@@ -241,7 +251,11 @@ public final class TableActor {
     }
 
     private void afterEvents(Command command, List<TableEvent> events) {
-        Update update = new Update(tableId, List.copyOf(events));
+        Map<String, TableView> playerViews = new HashMap<>();
+        for (TableView.SeatView seat : engine.view(null).seats()) {
+            playerViews.put(seat.playerId(), engine.view(seat.playerId()));
+        }
+        Update update = new Update(tableId, List.copyOf(events), engine.view(null), Map.copyOf(playerViews));
         for (Consumer<Update> listener : listeners) {
             try {
                 listener.accept(update);

@@ -61,6 +61,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return body;
     }
 
+    /** A table move the rules don't allow right now (not your turn, seat taken, ...). */
+    @ExceptionHandler(com.poker.holdem.engine.IllegalActionException.class)
+    ProblemDetail illegalAction(com.poker.holdem.engine.IllegalActionException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(java.util.NoSuchElementException.class)
+    ProblemDetail notFound(java.util.NoSuchElementException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     ProblemDetail invalidCredentials(InvalidCredentialsException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());

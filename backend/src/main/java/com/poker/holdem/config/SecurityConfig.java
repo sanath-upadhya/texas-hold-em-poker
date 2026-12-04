@@ -52,6 +52,8 @@ public class SecurityConfig {
                         // API description (OpenAPI) and its browsable UI; the frontend generates types from it.
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll()
+                        // The table WebSocket checks its own one-time ticket during the handshake.
+                        .requestMatchers(HttpMethod.GET, "/ws").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))

@@ -2,6 +2,7 @@ package com.poker.holdem.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.PokerTableEntity;
@@ -41,7 +42,9 @@ class TableSeatRepositoryTest extends PostgresTestBase {
         var seated = seats.findByTableIdOrderBySeatIndex(table.getId());
         assertEquals(2, seated.size());
         assertEquals(1, seated.get(0).getSeatIndex());
-        assertEquals(1, tables.findByStatusOrderByName(TableStatus.OPEN).size());
+        // The starter tables from V5 are open too.
+        assertTrue(tables.findByStatusOrderByName(TableStatus.OPEN).stream()
+                .anyMatch(t -> t.getId().equals(table.getId())));
     }
 
     @Test

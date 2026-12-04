@@ -1,0 +1,134 @@
+package com.poker.holdem.table.api;
+
+import com.poker.holdem.engine.LegalActions;
+import com.poker.holdem.engine.TableEvent;
+import com.poker.holdem.engine.TableView;
+import com.poker.holdem.model.Card;
+import com.poker.holdem.persistence.entity.PokerTableEntity;
+import com.poker.holdem.table.TableService;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+import org.springframework.stereotype.Component;
+
+/** Turns engine views and events into what the API and the WebSocket send. */
+@Component
+public class TableResponses {
+
+    private final TableService tables;
+
+    public TableResponses(TableService tables) {
+        this.tables = tables;
+    }
+
+    public TableSummaryResponse summary(TableService.TableSummary t) {
+        PokerTableEntity i = t.info();
+        return new TableSummaryResponse(i.getId(), i.getName(), i.getSmallBlind(), i.getBigBlind(), i.getAnte(),
+                i.getMinBuyIn(), i.getMaxBuyIn(), i.getMaxSeats(), t.players());
+    }
+
+    public TableStateResponse state(long tableId, TableView view, String viewerId) {
+        PokerTableEntity info = tables.info(tableId);
+        int yourSeat = -1;
+        List<SeatResponse> seats = new java.util.ArrayList<>();
+        for (TableView.SeatView s : view.seats()) {
+            if (s.playerId().equals(viewerId)) {
+                yourSeat = s.seat();
+            }
+            seats.add(new SeatResponse(s.seat(), s.playerId(), s.name(), tables.avatarOf(s.playerId()), s.stack(),
+                    s.sittingOut(), s.status() == null ? "NOT_IN_HAND" : s.status().name(), s.streetBet(),
+                    codes(s.holeCards())));
+        }
+        LegalActionsResponse legal = view.legalActions()
+                .map(l -> new LegalActionsResponse(true, l.canCheck(), l.callAmount(), l.canRaise(), l.minRaiseTo(),
+                        l.maxRaiseTo()))
+                .orElse(new LegalActionsResponse(false, false, 0, false, 0, 0));
+        return new TableStateResponse(tableId, info.getName(), info.getSmallBlind(), info.getBigBlind(),
+                info.getMaxSeats(), view.handNumber(), view.buttonSeat(),
+                view.street() == null ? "WAITING" : view.street().name(), codes(view.board()), view.potTotal(),
+                view.currentBet(), view.toActSeat(), yourSeat, seats, legal);
+    }
+
+    /** True if the viewer (in seat {@code viewerSeat}, or -1) may see this event. */
+    public static boolean visibleTo(TableEvent event, int viewerSeat) {
+        OptionalInt only = event.privateToSeat();
+        return only.isEmpty() || only.getAsInt() == viewerSeat;
+    }
+
+    /** One event as a JSON-friendly map: {@code type} plus its fields, cards as codes. */
+    public static Map<String, Object> event(TableEvent event) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("type", event.getClass().getSimpleName());
+        switch (event) {
+            case TableEvent.PlayerSatDown e -> {
+                m.put("seat", e.seat());
+                m.put("playerId", e.playerId());
+                m.put("name", e.name());
+                m.put("stack", e.stack());
+            }
+            case TableEvent.PlayerStoodUp e -> {
+                m.put("seat", e.seat());
+                m.put("stack", e.stack());
+            }
+            case TableEvent.PlayerSatOut e -> m.put("seat", e.seat());
+            case TableEvent.PlayerSatIn e -> m.put("seat", e.seat());
+            case TableEvent.HandStarted e -> {
+                m.put("handNumber", e.handNumber());
+                m.put("buttonSeat", e.buttonSeat());
+                m.put("seats", e.seats());
+            }
+            case TableEvent.ForcedBetPosted e -> {
+                m.put("seat", e.seat());
+                m.put("bet", e.type().name());
+                m.put("amount", e.amount());
+                m.put("allIn", e.allIn());
+            }
+            case TableEvent.HoleCardsDealt e -> {
+                m.put("seat", e.seat());
+                m.put("cards", codes(e.cards()));
+            }
+            case TableEvent.ActionRequired e -> {
+                LegalActions l = e.legal();
+                m.put("seat", l.seat());
+                m.put("callAmount", l.callAmount());
+            }
+            case TableEvent.ActionTaken e -> {
+                m.put("seat", e.seat());
+                m.put("action", e.type().name());
+                m.put("added", e.added());
+                m.put("streetBet", e.streetBet());
+                m.put("stack", e.stackAfter());
+            }
+            case TableEvent.UncalledBetReturned e -> {
+                m.put("seat", e.seat());
+                m.put("amount", e.amount());
+            }
+            case TableEvent.StreetDealt e -> {
+                m.put("street", e.street().name());
+                m.put("cards", codes(e.cards()));
+                m.put("board", codes(e.board()));
+            }
+            case TableEvent.HandShown e -> {
+                m.put("seat", e.seat());
+                m.put("cards", codes(e.cards()));
+                m.put("rank", e.hand().rank().name());
+                m.put("bestFive", codes(e.hand().bestFive()));
+            }
+            case TableEvent.PotAwarded e -> {
+                m.put("potIndex", e.potIndex());
+                m.put("amount", e.amount());
+                m.put("eligibleSeats", e.eligibleSeats());
+                Map<String, Long> winnings = new LinkedHashMap<>();
+                e.winnings().forEach((seat, won) -> winnings.put(String.valueOf(seat), won));
+                m.put("winnings", winnings);
+            }
+            case TableEvent.HandEnded e -> m.put("handNumber", e.handNumber());
+        }
+        return m;
+    }
+
+    private static List<String> codes(List<Card> cards) {
+        return cards.stream().map(Card::code).toList();
+    }
+}
