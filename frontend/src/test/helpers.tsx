@@ -70,10 +70,17 @@ export function withLobby(handler: Handler): Handler {
       : handler(url, init);
 }
 
-/** Renders the real app (routes, guards, services) at `path`, with in-memory token storage. */
-export function renderApp(path: string, session: StoredSession | null = null) {
+/**
+ * Renders the real app (routes, guards, services) at `path`, with in-memory token storage. Pass
+ * several paths to start with a browser history: the app opens at the last one.
+ */
+export function renderApp(path: string | string[], session: StoredSession | null = null) {
   const services = createServices(memoryTokenStorage(session));
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const initialEntries = typeof path === 'string' ? [path] : path;
+  const router = createMemoryRouter(routes, {
+    initialEntries,
+    initialIndex: initialEntries.length - 1,
+  });
   const user = userEvent.setup();
   const view = render(
     <AppProviders services={services}>
