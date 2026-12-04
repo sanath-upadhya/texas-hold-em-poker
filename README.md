@@ -9,7 +9,7 @@ A Texas Hold'em poker game, played in the browser.
 | `backend/`  | REST API and game logic: Java 21, Spring Boot, PostgreSQL (Maven project) |
 | `frontend/` | Web UI: React, TypeScript, Vite, Tailwind CSS (see `frontend/README.md`) |
 
-Other folders: `infra/openbao/` (secrets server setup), `scripts/` (developer helpers).
+Other folders: `infra/openbao/` (secrets server setup), `scripts/` (developer helpers), `docs/` (design docs, such as the [game engine plan](docs/game-engine-plan.md)).
 
 ## Running locally
 
