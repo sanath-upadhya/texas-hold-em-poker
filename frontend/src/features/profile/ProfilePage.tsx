@@ -2,18 +2,25 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
+import { ApiError } from '../../core/api/errors';
 import type { Avatar as AvatarKey, UserResponse } from '../../core/api/types';
+import {
+  validateChangePassword,
+  type ChangePasswordInput,
+  type FieldErrors,
+} from '../../core/validation';
 import { Alert } from '../../ui/Alert';
 import { Avatar } from '../../ui/Avatar';
 import { AVATAR_ART, AVATAR_GROUPS } from '../../ui/avatars';
 import { Button } from '../../ui/Button';
 import { ChipIcon } from '../../ui/ChipIcon';
 import { formatChips, formatDate } from '../../ui/format';
+import { TextField } from '../../ui/TextField';
 
 /** After a successful save, the page goes back to the lobby after this long. */
 export const REDIRECT_AFTER_SAVE_MS = 3000;
 
-/** The signed-in player's details, and a picker to change their avatar. */
+/** The signed-in player's details, a picker to change their avatar, and a password change. */
 export function ProfilePage() {
   const { api } = useServices();
   const cachedUser = useAuth((s) => s.user);
@@ -30,6 +37,7 @@ export function ProfilePage() {
       {!user && me.isPending && <p className="text-muted">Loading…</p>}
       {/* Keyed so the picker starts from the saved avatar once the user arrives. */}
       {user && <ProfileContent key={user.id} user={user} />}
+      {user && <ChangePasswordForm username={user.username} />}
     </main>
   );
 }
@@ -144,5 +152,100 @@ function ProfileContent({ user }: { user: UserResponse }) {
         </div>
       </form>
     </>
+  );
+}
+
+const EMPTY_PASSWORDS: ChangePasswordInput = {
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+};
+
+/** Current password, then the new one twice. Stays on the page and clears itself when done. */
+function ChangePasswordForm({ username }: { username: string }) {
+  const { api } = useServices();
+  const [form, setForm] = useState<ChangePasswordInput>(EMPTY_PASSWORDS);
+  const [errors, setErrors] = useState<FieldErrors<ChangePasswordInput>>({});
+
+  const change = useMutation({
+    mutationFn: api.changePassword,
+    onSuccess: () => setForm(EMPTY_PASSWORDS),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 400) setErrors(error.fieldErrors);
+    },
+  });
+
+  const update = (field: keyof ChangePasswordInput) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, [field]: e.target.value }));
+    setErrors((errs) => ({ ...errs, [field]: undefined }));
+    if (change.isSuccess) change.reset();
+  };
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const found = validateChangePassword(form);
+    setErrors(found);
+    if (Object.keys(found).length === 0) {
+      change.mutate({ currentPassword: form.currentPassword, newPassword: form.newPassword });
+    }
+  }
+
+  // Field errors are shown on the fields; anything else (network, 5xx) goes in the banner.
+  const handled = change.error instanceof ApiError && change.error.status === 400;
+  const formError = change.error && !handled ? change.error.message : undefined;
+
+  return (
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      aria-labelledby="change-password-heading"
+      className="flex flex-col gap-5 border-t border-border pt-6"
+    >
+      <div>
+        <h2 id="change-password-heading" className="text-xl font-semibold">
+          Password
+        </h2>
+        <p className="text-[15px] text-muted">Enter your current password, then a new one.</p>
+      </div>
+      {/* Lets password managers tie the new password to this account. */}
+      <input type="text" name="username" autoComplete="username" value={username} hidden readOnly />
+      <div className="flex flex-col gap-[18px] sm:max-w-md">
+        <TextField
+          label="Current password"
+          name="currentPassword"
+          type="password"
+          autoComplete="current-password"
+          value={form.currentPassword}
+          onChange={update('currentPassword')}
+          error={errors.currentPassword}
+        />
+        <TextField
+          label="New password"
+          name="newPassword"
+          type="password"
+          autoComplete="new-password"
+          value={form.newPassword}
+          onChange={update('newPassword')}
+          hint="At least 8 characters"
+          error={errors.newPassword}
+        />
+        <TextField
+          label="Confirm new password"
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          value={form.confirmPassword}
+          onChange={update('confirmPassword')}
+          error={errors.confirmPassword}
+        />
+      </div>
+      {formError && <Alert tone="error">Couldn't change your password. {formError}</Alert>}
+      {change.isSuccess && <Alert tone="success">Password changed.</Alert>}
+      <div className="flex sm:justify-end">
+        <Button type="submit" loading={change.isPending} className="w-full sm:w-auto">
+          Change password
+        </Button>
+      </div>
+    </form>
   );
 }

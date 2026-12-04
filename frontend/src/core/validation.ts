@@ -1,6 +1,6 @@
 import type { RegisterRequest } from './api/types';
 
-// Mirrors the backend rules (RegisterRequest) so users see problems before submitting.
+// Mirrors the backend rules (RegisterRequest, ChangePasswordRequest) so users see problems before submitting.
 // The server stays authoritative and its messages are shown too.
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/;
@@ -20,11 +20,8 @@ export function validateRegistration(input: RegisterRequest): FieldErrors<Regist
   if (!EMAIL_PATTERN.test(input.email.trim())) {
     errors.email = 'Enter a valid email address';
   }
-  if (input.password.length < 8) {
-    errors.password = 'Must be at least 8 characters';
-  } else if (new TextEncoder().encode(input.password).length > MAX_PASSWORD_BYTES) {
-    errors.password = 'Too long (maximum 72 bytes)';
-  }
+  const password = passwordError(input.password);
+  if (password) errors.password = password;
   return errors;
 }
 
@@ -33,4 +30,33 @@ export function validateLogin(input: { login: string; password: string }) {
   if (!input.login.trim()) errors.login = 'Enter your username or email';
   if (!input.password) errors.password = 'Enter your password';
   return errors;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export function validateChangePassword(
+  input: ChangePasswordInput,
+): FieldErrors<ChangePasswordInput> {
+  const errors: FieldErrors<ChangePasswordInput> = {};
+  if (!input.currentPassword) errors.currentPassword = 'Enter your current password';
+  const newPassword = passwordError(input.newPassword);
+  if (newPassword) {
+    errors.newPassword = newPassword;
+  } else if (input.newPassword === input.currentPassword) {
+    errors.newPassword = 'Must be different from your current password';
+  }
+  if (input.confirmPassword !== input.newPassword) errors.confirmPassword = "Passwords don't match";
+  return errors;
+}
+
+function passwordError(password: string): string | undefined {
+  if (password.length < 8) return 'Must be at least 8 characters';
+  if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
+    return 'Too long (maximum 72 bytes)';
+  }
+  return undefined;
 }
