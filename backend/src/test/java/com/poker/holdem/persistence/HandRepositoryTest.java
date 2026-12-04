@@ -52,9 +52,9 @@ class HandRepositoryTest extends PostgresTestBase {
         HandEntity hand = new HandEntity(table, 1, 0, Instant.now());
         hand.setBoard(Card.toCodes(Card.fromCodes("AsKd7h2c9s")));
         hand.addPlayer(new HandPlayerEntity(alice, 0, 500, "AhAd", HandOutcome.SHOWDOWN,
-                HandRank.THREE_OF_A_KIND, 20));
+                HandRank.THREE_OF_A_KIND, true, 20));
         hand.addPlayer(new HandPlayerEntity(bob, 1, 500, "KcQc", HandOutcome.SHOWDOWN,
-                HandRank.ONE_PAIR, -20));
+                HandRank.ONE_PAIR, true, -20));
         hand.addAction(new HandActionEntity(1, alice, BettingRound.PRE_FLOP, ActionType.CALL, 10));
         hand.addAction(new HandActionEntity(2, bob, BettingRound.PRE_FLOP, ActionType.CHECK, 0));
         hand.addAction(new HandActionEntity(3, bob, BettingRound.FLOP, ActionType.BET, 10));
@@ -79,7 +79,7 @@ class HandRepositoryTest extends PostgresTestBase {
     void findsUserHistoryAndLatestHand() {
         for (int n = 1; n <= 3; n++) {
             HandEntity hand = new HandEntity(table, n, 0, Instant.now().plusSeconds(n));
-            hand.addPlayer(new HandPlayerEntity(alice, 0, 500, null, HandOutcome.FOLDED, null, -5));
+            hand.addPlayer(new HandPlayerEntity(alice, 0, 500, null, HandOutcome.FOLDED, null, false, -5));
             hands.save(hand);
         }
         em.flush();

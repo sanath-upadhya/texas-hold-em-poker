@@ -38,7 +38,7 @@ The engine is one function: `decide(state, command, now) -> (newState, events)`.
 - Minimum raise equals the last full raise; an all-in that is smaller than a full raise does not reopen betting for players who already acted.
 - Side pots built from each player's total contribution, folded chips stay in the pot, and an uncalled bet is returned.
 - When all remaining players are all-in, the board runs out with no more betting.
-- Showdown order (last aggressor shows first), split pots, and the odd chip to the first winner left of the button.
+- Showdown order (last aggressor shows first; later players show only if they beat or tie what was shown, else muck; everyone shows if anyone is all-in), split pots, and the odd chip to the first winner left of the button. After a hand, a player whose cards stayed hidden may show them until the next hand starts.
 - Hand evaluator: best 5 of 7 cards, returning the existing `EvaluatedHand`. Checking all 21 five-card combinations is fast enough here; it is tested against the known counts of every hand category over all 2,598,960 five-card hands.
 
 **Randomness and hidden cards.** The deck is shuffled with `SecureRandom` when the hand starts and the shuffled order is stored in the `HandStarted` event, so replay is exact. Events carry a visibility (everyone, one seat, or server only). The server sends each player a view with only their own hole cards; the deck order never leaves the server.

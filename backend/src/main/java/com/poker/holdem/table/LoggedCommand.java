@@ -2,6 +2,7 @@ package com.poker.holdem.table;
 
 import com.poker.holdem.engine.Command;
 import com.poker.holdem.engine.Command.Act;
+import com.poker.holdem.engine.Command.ShowCards;
 import com.poker.holdem.engine.Command.SitDown;
 import com.poker.holdem.engine.Command.SitIn;
 import com.poker.holdem.engine.Command.SitOut;
@@ -42,6 +43,7 @@ public record LoggedCommand(
             case SitIn c -> new LoggedCommand("SIT_IN", c.playerId(), null, null, null, null, null, null);
             case Act c -> new LoggedCommand("ACT", c.playerId(), null, null, c.amount(), c.type(), null, null);
             case Timeout c -> new LoggedCommand("TIMEOUT", c.playerId(), null, null, null, null, null, null);
+            case ShowCards c -> new LoggedCommand("SHOW_CARDS", c.playerId(), null, null, null, null, null, null);
             case StartHand c -> throw new IllegalArgumentException("Use startHand(...) with the snapshot");
         };
     }
@@ -55,6 +57,7 @@ public record LoggedCommand(
             case "SIT_IN" -> new SitIn(playerId);
             case "ACT" -> new Act(playerId, action, amount);
             case "TIMEOUT" -> new Timeout(playerId);
+            case "SHOW_CARDS" -> new ShowCards(playerId);
             default -> throw new IllegalArgumentException("Unknown logged command " + type);
         };
     }

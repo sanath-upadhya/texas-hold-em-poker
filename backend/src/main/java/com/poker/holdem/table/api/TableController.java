@@ -107,6 +107,15 @@ public class TableController {
         return gateway.act(tableId, userId(jwt), request.type(), request.amountOrZero());
     }
 
+    /**
+     * After a hand: turns face up the cards the caller kept hidden (won without a showdown, or
+     * mucked), until the next hand starts.
+     */
+    @PostMapping("/{tableId}/show-cards")
+    public TableStateResponse showCards(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
+        return gateway.showCards(tableId, userId(jwt));
+    }
+
     @PostMapping("/socket-ticket")
     @ResponseStatus(HttpStatus.CREATED)
     public SocketTicketResponse socketTicket(@AuthenticationPrincipal Jwt jwt) {

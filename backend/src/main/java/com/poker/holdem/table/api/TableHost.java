@@ -61,6 +61,7 @@ public class TableHost {
                 case STAND_UP -> tables.standUp(tableId, user);
                 case SIT_OUT -> tables.sitOut(tableId, user);
                 case SIT_IN -> tables.sitIn(tableId, user);
+                case SHOW_CARDS -> tables.showCards(tableId, user);
                 case ACT -> tables.act(tableId, user, ActionType.valueOf(request.action()),
                         request.amount() == null ? 0 : request.amount());
             }

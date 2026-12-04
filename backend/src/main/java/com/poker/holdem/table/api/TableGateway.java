@@ -73,6 +73,10 @@ public class TableGateway {
         return call(tableId, Op.ACT, user, null, amount, type.name());
     }
 
+    public TableStateResponse showCards(long tableId, UUID user) {
+        return call(tableId, Op.SHOW_CARDS, user, null, null, null);
+    }
+
     private TableStateResponse call(long tableId, Op op, UUID user, Integer seat, Long amount, String action) {
         BusRequest request = new BusRequest(UUID.randomUUID().toString(), leases.nodeId(), tableId, op,
                 user.toString(), seat, amount, action);

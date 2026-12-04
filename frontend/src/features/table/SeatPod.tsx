@@ -16,6 +16,8 @@ export interface SeatPodProps {
   shownCards?: string[];
   /** Chips won in the last hand. */
   won?: number;
+  /** Threw away a losing hand at showdown in the last hand, unseen. */
+  mucked?: boolean;
   handRunning: boolean;
 }
 
@@ -30,6 +32,7 @@ export function SeatPod({
   lastAction,
   shownCards,
   won,
+  mucked,
   handRunning,
 }: SeatPodProps) {
   const folded = seat.status === 'FOLDED';
@@ -40,7 +43,9 @@ export function SeatPod({
       ? 'All-in'
       : folded
         ? 'Folded'
-        : lastAction;
+        : mucked && !handRunning
+          ? 'Mucked'
+          : lastAction;
 
   const label = [
     isYou ? `${seat.name} (you)` : seat.name,

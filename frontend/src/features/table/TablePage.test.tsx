@@ -125,6 +125,41 @@ describe('TablePage', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers to show the cards nobody saw, and shows what others mucked', async () => {
+    const { calls } = server(aliceToAct());
+    const { user } = renderApp('/tables/1', validSession());
+    const ws = await liveSocket();
+    push(ws, aliceToAct(), [{ type: 'HandStarted', handNumber: 1, buttonSeat: 2 }]);
+    const ended = (canShowCards: boolean) =>
+      tableState({
+        yourSeat: 2,
+        canShowCards,
+        seats: [seat({ stack: 210 }), seat({ seat: 2, name: 'alice', playerId: 'a', stack: 190 })],
+      });
+    push(ws, ended(true), [
+      { type: 'HandShown', seat: 0, cards: ['Jc', 'Jd'], rank: 'ONE_PAIR', bestFive: [] },
+      { type: 'HandMucked', seat: 2 },
+      { type: 'PotAwarded', potIndex: 0, amount: 20, eligibleSeats: [0, 2], winnings: { '0': 20 } },
+      { type: 'HandEnded', handNumber: 1 },
+    ]);
+    expect(
+      await screen.findByRole('group', { name: /alice \(you\), 190 chips, Mucked/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('You mucked, so nobody saw your cards.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Show my cards' }));
+    expect(calls.at(-1)).toEqual({
+      url: '/api/tables/1/show-cards',
+      method: 'POST',
+      body: undefined,
+    });
+    push(ws, ended(false), [
+      { type: 'CardsShown', handNumber: 1, seat: 2, cards: ['7c', '2d'], rank: 'HIGH_CARD' },
+    ]);
+    await waitUntil(() => !screen.queryByRole('button', { name: 'Show my cards' }));
+    expect(screen.getByRole('group', { name: /alice \(you\), 190 chips$/ })).toBeInTheDocument();
+  });
+
   it('leaves after the hand when asked during one', async () => {
     const { calls } = server(aliceToAct());
     const { user } = renderApp('/tables/1', validSession());
