@@ -420,6 +420,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/hands': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['list_1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/hands/{handId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['get_1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/hands/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['stats'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tables/{tableId}/seats/me': {
     parameters: {
       query?: never;
@@ -725,6 +773,123 @@ export interface components {
       difficulties: components['schemas']['PracticeDifficultyResponse'][];
       blinds: components['schemas']['PracticeBlindsResponse'][];
       speeds: components['schemas']['TableSpeedResponse'][];
+    };
+    HandListResponse: {
+      hands: components['schemas']['HandSummaryResponse'][];
+      hasMore: boolean;
+    };
+    HandSummaryResponse: {
+      /** Format: int64 */
+      id: number;
+      tableName: string;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int64 */
+      ante: number;
+      /** Format: date-time */
+      endedAt: string;
+      holeCards: string[];
+      /** @enum {string} */
+      result: 'WON' | 'WON_SHOWDOWN' | 'SPLIT' | 'LOST_SHOWDOWN' | 'FOLDED';
+      /** @enum {string|null} */
+      foldedOn: 'PRE_FLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN' | null;
+      handName: string | null;
+      /** Format: int64 */
+      pot: number;
+      /** Format: int64 */
+      netResult: number;
+    };
+    HandActionResponse: {
+      /** Format: int32 */
+      seat: number;
+      /** @enum {string} */
+      street: 'PRE_FLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
+      /** @enum {string} */
+      type:
+        | 'ANTE'
+        | 'SMALL_BLIND'
+        | 'BIG_BLIND'
+        | 'FOLD'
+        | 'CHECK'
+        | 'CALL'
+        | 'BET'
+        | 'RAISE'
+        | 'ALL_IN'
+        | 'RETURNED';
+      /** Format: int64 */
+      amount: number;
+      /** Format: int64 */
+      streetTotal: number | null;
+    };
+    HandDetailResponse: {
+      /** Format: int64 */
+      id: number;
+      tableName: string;
+      /** Format: int32 */
+      handNumber: number;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int64 */
+      ante: number;
+      speed: string | null;
+      /** Format: date-time */
+      startedAt: string;
+      /** Format: date-time */
+      endedAt: string;
+      board: string[];
+      /** Format: int64 */
+      pot: number;
+      players: components['schemas']['HandPlayerResponse'][];
+      actions: components['schemas']['HandActionResponse'][];
+      pots: components['schemas']['HandPotResponse'][];
+      /** Format: int64 */
+      olderId: number | null;
+      /** Format: int64 */
+      newerId: number | null;
+    };
+    HandPlayerResponse: {
+      /** Format: int32 */
+      seat: number;
+      name: string;
+      avatar: components['schemas']['Avatar'];
+      deleted: boolean;
+      you: boolean;
+      position: string;
+      /** Format: int64 */
+      startingStack: number;
+      cards: string[] | null;
+      /** @enum {string} */
+      outcome: 'FOLDED' | 'SHOWDOWN' | 'MUCKED' | 'WON_UNCONTESTED';
+      /** @enum {string|null} */
+      foldedOn: 'PRE_FLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN' | null;
+      handName: string | null;
+      /** Format: int64 */
+      netResult: number;
+    };
+    HandPotResponse: {
+      /** Format: int32 */
+      index: number;
+      /** Format: int64 */
+      amount: number;
+      winners: components['schemas']['HandPotWinnerResponse'][];
+    };
+    HandPotWinnerResponse: {
+      /** Format: int32 */
+      seat: number;
+      /** Format: int64 */
+      amount: number;
+    };
+    HandStatsResponse: {
+      /** Format: int64 */
+      handsPlayed: number;
+      /** Format: int64 */
+      handsWon: number;
+      /** Format: int64 */
+      netResult: number;
     };
   };
   responses: never;
@@ -1373,6 +1538,71 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['PracticeOptionsResponse'];
+        };
+      };
+    };
+  };
+  list_1: {
+    parameters: {
+      query?: {
+        before?: number;
+        size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['HandListResponse'];
+        };
+      };
+    };
+  };
+  get_1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        handId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['HandDetailResponse'];
+        };
+      };
+    };
+  };
+  stats: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['HandStatsResponse'];
         };
       };
     };
