@@ -22,6 +22,7 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | `frontend/src/ui/`, `features/`, `app/` | Shared components, screens (auth, lobby, rules, profile, table at `/tables/:id`), routing/guards/layout |
 | `infra/openbao/` | Secrets server config, policy, and `init.sh` (generates secrets on first run) |
 | `infra/loki/`, `infra/alloy/`, `infra/grafana/` | Centralised logs: Alloy ships every container's output to Loki; Grafana (provisioned data source + "Hold'em logs" dashboard) |
+| `docs/` | Design docs: `game-engine-plan.md` (engine, tables across servers, milestones) |
 | `docker-compose.yml` | openbao, openbao-init, db (Postgres 16), valkey, mailpit, backend + backend-2 (NODE_ID backend-1/2), frontend (nginx, round-robin over both backends), loki, alloy, grafana |
 
 ## Running
