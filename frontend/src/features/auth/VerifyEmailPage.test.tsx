@@ -8,6 +8,7 @@ import {
   pendingResponse,
   renderApp,
   storePending,
+  withLobby,
 } from '../../test/helpers';
 
 const digitBoxes = () => screen.getAllByRole('textbox', { name: /Digit \d of 6/ });
@@ -20,8 +21,10 @@ describe('VerifyEmailPage', () => {
 
   it('verifies as soon as six digits are typed and opens the lobby', async () => {
     storePending();
-    const fetch = mockFetch((url) =>
-      url.endsWith('/register/verify') ? json(201, authResponse()) : json(200, alice),
+    const fetch = mockFetch(
+      withLobby((url) =>
+        url.endsWith('/register/verify') ? json(201, authResponse()) : json(200, alice),
+      ),
     );
     const { user, router, services } = renderApp('/register/verify');
 
@@ -40,8 +43,10 @@ describe('VerifyEmailPage', () => {
 
   it('accepts a pasted code', async () => {
     storePending();
-    const fetch = mockFetch((url) =>
-      url.endsWith('/register/verify') ? json(201, authResponse()) : json(200, alice),
+    const fetch = mockFetch(
+      withLobby((url) =>
+        url.endsWith('/register/verify') ? json(201, authResponse()) : json(200, alice),
+      ),
     );
     const { user } = renderApp('/register/verify');
 
