@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import { validateLogin } from '../../core/validation';
@@ -12,8 +12,6 @@ import { AuthLayout } from './AuthLayout';
 export function LoginPage() {
   const { api, auth } = useServices();
   const navigate = useNavigate();
-  const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? '/lobby';
 
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +21,8 @@ export function LoginPage() {
     mutationFn: api.login,
     onSuccess: (result) => {
       auth.getState().signIn(result);
-      navigate(from, { replace: true });
+      // Always the lobby, never the page the user was on before signing out.
+      navigate('/lobby', { replace: true });
     },
   });
 
