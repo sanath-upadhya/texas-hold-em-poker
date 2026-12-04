@@ -19,6 +19,7 @@ function server(state = tableState()) {
       return json(201, { ticket: 't', expiresInSeconds: 30 });
     if (url === '/api/tables/1' && method === 'GET') return json(200, state);
     if (url === '/api/tables/99') return json(404, { status: 404, detail: 'No table 99' });
+    if (url === '/api/tables/levels' || url === '/api/tables/speeds') return json(200, []);
     return json(200, state);
   });
   return { calls, fetch };
@@ -172,6 +173,94 @@ describe('TablePage', () => {
     push(ws, tableState({ yourSeat: 2, seats: [seat({ seat: 2, name: 'alice', playerId: 'a' })] }));
     await waitUntil(() => calls.some((c) => c.method === 'DELETE'));
     expect(calls.find((c) => c.method === 'DELETE')?.url).toBe('/api/tables/1/seats/me');
+  });
+
+  describe('the browser Back button', () => {
+    const betweenHands = () =>
+      tableState({
+        yourSeat: 2,
+        seats: [seat(), seat({ seat: 2, name: 'alice', playerId: 'alice-id' })],
+      });
+    const back = (router: ReturnType<typeof renderApp>['router']) =>
+      act(() => void router.navigate(-1));
+
+    it('asks before leaving a seat, and Stay keeps it', async () => {
+      const { calls } = server(betweenHands());
+      const { router, user } = renderApp(['/lobby', '/tables/1'], validSession());
+      push(await liveSocket(), betweenHands());
+      await screen.findByRole('region', { name: 'Your hand' });
+
+      await back(router);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Leave the table?' });
+      expect(dialog).toHaveTextContent("You'll give up your seat");
+      expect(within(dialog).getByRole('button', { name: 'Stay' })).toHaveFocus();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Stay' }));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/tables/1');
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    });
+
+    it('stands up and goes back on Leave', async () => {
+      const { calls } = server(betweenHands());
+      const { router, user } = renderApp(['/lobby', '/tables/1'], validSession());
+      push(await liveSocket(), betweenHands());
+      await screen.findByRole('region', { name: 'Your hand' });
+
+      await back(router);
+      await user.click(await screen.findByRole('button', { name: 'Leave' }));
+      expect(calls.find((c) => c.method === 'DELETE')?.url).toBe('/api/tables/1/seats/me');
+      await waitUntil(() => router.state.location.pathname === '/lobby');
+    });
+
+    it('during a hand, leaves when it ends and then goes back', async () => {
+      const { calls } = server(aliceToAct());
+      const { router, user } = renderApp(['/lobby', '/tables/1'], validSession());
+      const ws = await liveSocket();
+      push(ws, aliceToAct());
+      await screen.findByRole('region', { name: 'Your hand' });
+
+      await back(router);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Leave the table?' });
+      expect(dialog).toHaveTextContent("You're in this hand");
+      await user.click(within(dialog).getByRole('button', { name: 'Leave after this hand' }));
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/tables/1');
+      expect(screen.getByRole('button', { name: 'Leaving after this hand' })).toBeInTheDocument();
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+
+      push(ws, betweenHands());
+      await waitUntil(() => calls.some((c) => c.method === 'DELETE'));
+      await waitUntil(() => router.state.location.pathname === '/lobby');
+    });
+
+    it('goes straight back when only watching', async () => {
+      server();
+      const { router } = renderApp(['/lobby', '/tables/1'], validSession());
+      push(await liveSocket(), tableState());
+      await screen.findByText('Pick an empty seat to join the game.');
+
+      await back(router);
+      await waitUntil(() => router.state.location.pathname === '/lobby');
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('warns before closing or reloading the page mid-hand only', async () => {
+    server(aliceToAct());
+    renderApp('/tables/1', validSession());
+    const ws = await liveSocket();
+    push(ws, aliceToAct());
+    await screen.findByRole('region', { name: 'Your hand' });
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(true);
+
+    push(ws, tableState({ yourSeat: 2, seats: [seat({ seat: 2, name: 'alice', playerId: 'a' })] }));
+    await waitUntil(() => !unload());
   });
 
   it('says when the connection drops', async () => {
