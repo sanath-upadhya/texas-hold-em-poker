@@ -67,15 +67,16 @@ describe('ProfilePage', () => {
     expect(screen.queryByText(/Profile saved/)).not.toBeInTheDocument();
   });
 
-  it('cancel goes back to the saved avatar', async () => {
-    mockFetch(() => json(200, alice));
-    const { user } = renderApp('/profile', validSession());
+  it('cancel goes back to the lobby without saving', async () => {
+    const fetch = mockFetch(() => json(200, alice));
+    const { user, router } = renderApp('/profile', validSession());
 
     await user.click(await screen.findByRole('radio', { name: 'Shark' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(screen.getByRole('radio', { name: 'Fox' })).toBeChecked();
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/lobby');
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
   });
 
   it('shows an error when saving fails and keeps the choice', async () => {

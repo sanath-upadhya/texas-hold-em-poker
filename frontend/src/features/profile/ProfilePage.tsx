@@ -134,11 +134,10 @@ function ProfileContent({ user }: { user: UserResponse }) {
         )}
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          {changed && (
-            <Button type="button" variant="ghost" onClick={() => onPick(user.avatar)}>
-              Cancel
-            </Button>
-          )}
+          {/* Leaves without saving. */}
+          <Button type="button" variant="ghost" onClick={() => navigate('/lobby')}>
+            Cancel
+          </Button>
           <Button type="submit" disabled={!changed} loading={save.isPending}>
             Save profile
           </Button>
