@@ -190,6 +190,10 @@ public class TableService {
             }
             String username = tx.execute(status -> {
                 leases.fence(tableId);
+                PokerTableEntity current = tables.findAndLockById(tableId).orElseThrow();
+                if (current.getStatus() != TableStatus.OPEN) {
+                    throw new IllegalActionException("This table has closed");
+                }
                 UserEntity user = users.findById(userId).orElseThrow(() -> new IllegalActionException("Unknown user"));
                 if (user.getChipBalance() < buyIn) {
                     throw new IllegalActionException("Not enough chips: balance " + user.getChipBalance());

@@ -75,6 +75,7 @@ public class TableClaimer {
             if (!lost.isEmpty()) {
                 log.warn("Table leases lost on renewal: node={} tables={}", leases.nodeId(), lost);
             }
+            stopClosedTables();
             leases.heartbeat(tables.runningTables().size(), props.maxTables());
             if (props.autoClaim()) {
                 claimTables();
@@ -84,6 +85,14 @@ public class TableClaimer {
             }
         } catch (RuntimeException e) {
             log.warn("Table lease round failed: node={} error={}", leases.nodeId(), e.toString());
+        }
+    }
+
+    /** Stops running tables that the table manager closed (nobody sits there). */
+    private void stopClosedTables() {
+        for (long tableId : leases.closedAmong(tables.runningTables())) {
+            tables.close(tableId);
+            log.info("Closed table stopped: table={} node={}", tableId, leases.nodeId());
         }
     }
 

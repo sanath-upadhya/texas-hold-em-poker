@@ -83,6 +83,17 @@ app:
     # Graceful shutdown: wait this long for running hands to end before handing tables over
     # mid-hand. Keep it under the container's stop timeout (docker-compose stop_grace_period).
     shutdown-wait: ${SHUTDOWN_WAIT:25s}
+  public-tables:
+    # Server-managed public tables. For each stake level the table manager (one server at a time)
+    # keeps min-tables open, opens another table when every table at the level has at most one
+    # free seat (up to max-tables), and closes extra tables after empty-close-after with nobody
+    # seated. A level's id is stored with its tables: don't rename one that has tables.
+    interval: 10s
+    empty-close-after: 10m
+    levels:
+      - { id: micro, name: Penny Lane, seats: 6, small-blind: 1, big-blind: 2, ante: 0, min-buy-in: 40, max-buy-in: 200, min-tables: 1, max-tables: 20 }
+      - { id: low, name: Main Street, seats: 9, small-blind: 5, big-blind: 10, ante: 0, min-buy-in: 200, max-buy-in: 1000, min-tables: 1, max-tables: 20 }
+      - { id: high, name: High Rollers, seats: 6, small-blind: 50, big-blind: 100, ante: 0, min-buy-in: 2000, max-buy-in: 10000, min-tables: 1, max-tables: 10 }
   bus:
     # Valkey connecting the servers, e.g. redis://valkey:6379. Empty: a single server, no Valkey.
     valkey-url: ${VALKEY_URL:}

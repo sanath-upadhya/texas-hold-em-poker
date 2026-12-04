@@ -129,6 +129,15 @@ public class TableLeases {
         return lost;
     }
 
+    /** Those of {@code tableIds} that are no longer open (closed by the table manager). */
+    public List<Long> closedAmong(java.util.Collection<Long> tableIds) {
+        if (tableIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT id FROM poker_tables WHERE status <> 'OPEN' AND id = ANY(CAST(:ids AS bigint[]))")
+                .param("ids", tableIds.toArray(Long[]::new)).query(Long.class).list();
+    }
+
     /** The server whose lease on the table is current, if any. */
     public Optional<String> ownerOf(long tableId) {
         return jdbc.sql("""

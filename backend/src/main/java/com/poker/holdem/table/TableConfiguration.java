@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({TableRuntimeProperties.class, ClusterProperties.class})
+@EnableConfigurationProperties({TableRuntimeProperties.class, ClusterProperties.class, PublicTableProperties.class})
 public class TableConfiguration {
 
     /** One small pool runs every table's timers; the work itself goes to each table's own thread. */
