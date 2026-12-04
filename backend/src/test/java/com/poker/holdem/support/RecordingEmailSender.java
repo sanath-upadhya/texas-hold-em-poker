@@ -6,10 +6,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Records verification emails instead of sending them; can be told to fail. */
+/** Records code emails instead of sending them; can be told to fail. */
 public class RecordingEmailSender implements VerificationEmailSender {
 
-    public record SentEmail(String to, String username, String code, Duration validFor) {
+    public enum Kind { SIGN_UP, PASSWORD_RESET }
+
+    public record SentEmail(Kind kind, String to, String username, String code, Duration validFor) {
     }
 
     private final List<SentEmail> sent = new CopyOnWriteArrayList<>();
@@ -17,10 +19,19 @@ public class RecordingEmailSender implements VerificationEmailSender {
 
     @Override
     public void sendCode(String to, String username, String code, Duration validFor) {
+        record(Kind.SIGN_UP, to, username, code, validFor);
+    }
+
+    @Override
+    public void sendPasswordResetCode(String to, String username, String code, Duration validFor) {
+        record(Kind.PASSWORD_RESET, to, username, code, validFor);
+    }
+
+    private void record(Kind kind, String to, String username, String code, Duration validFor) {
         if (failing) {
             throw new EmailDeliveryException(new RuntimeException("simulated SMTP failure"));
         }
-        sent.add(new SentEmail(to, username, code, validFor));
+        sent.add(new SentEmail(kind, to, username, code, validFor));
     }
 
     public List<SentEmail> sent() {

@@ -117,6 +117,19 @@ public class AuthService {
         return authResponse(user.get());
     }
 
+    /**
+     * Sets a new (already hashed) password after a verified reset and logs the user in. Throws 401
+     * if the account no longer exists.
+     */
+    @Transactional
+    public AuthResponse resetPassword(java.util.UUID userId, String passwordHash) {
+        UserEntity user = users.findById(userId).orElseThrow(InvalidCredentialsException::new);
+        user.setPasswordHash(passwordHash);
+        users.saveAndFlush(user);
+        log.info("Password reset: user={}", user.getUsername());
+        return authResponse(user);
+    }
+
     private AuthResponse authResponse(UserEntity user) {
         return AuthResponse.bearer(tokens.issue(user), tokens.ttlSeconds(), UserResponse.from(user));
     }

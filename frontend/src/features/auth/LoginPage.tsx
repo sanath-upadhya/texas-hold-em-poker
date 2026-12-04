@@ -63,6 +63,12 @@ export function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
           error={errors.password}
         />
+        <Link
+          to="/forgot-password"
+          className="-mt-2 inline-flex min-h-11 items-center self-end text-sm font-semibold text-accent hover:text-accent-hover"
+        >
+          Forgot password?
+        </Link>
         <Button type="submit" loading={mutation.isPending} className="h-12 text-base">
           Sign in
         </Button>

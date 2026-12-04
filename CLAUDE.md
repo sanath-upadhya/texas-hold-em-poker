@@ -14,7 +14,7 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | `backend/.../table/api/` | `/api/tables` REST and the `/ws` WebSocket, on any server: `TableGateway` sends to the owner (`TableHost` answers and publishes changes) (one-time ticket from `POST /api/tables/socket-ticket`; pushes a full per-player `TableStateResponse` + visible events on every change) |
 | `backend/.../persistence/` | JPA entities + Spring Data repositories |
 | `backend/.../logging/` | Request log + request id (`RequestLoggingFilter`), `LogValues` (masking), `GameEventLog` (for the game engine to call) |
-| `backend/.../auth/` | Login, JWT, two-step registration (`auth/registration/`: emailed 6-digit code) |
+| `backend/.../auth/` | Login, JWT, two-step registration (`auth/registration/`: emailed 6-digit code), forgot password (`auth/reset/`: same emailed code and limits; unknown addresses get the same answer and no email) |
 | `backend/.../user/` | The logged-in user's profile (`/api/users/me`, avatar). Preset avatars: `persistence/entity/Avatar` enum; artwork in `frontend/src/ui/avatars.tsx` |
 | `backend/src/main/resources/db/migration/` | Flyway migrations (`V1__…`, `V2__…`). Hibernate only validates (`ddl-auto: validate`) |
 | `frontend/` | React 19, TypeScript 7, Vite 8, Tailwind 4, React Router, TanStack Query, Zustand, oxlint |
