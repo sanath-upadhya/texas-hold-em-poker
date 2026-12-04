@@ -137,6 +137,38 @@ jobs:
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/users/me | jq .
 
+      # Two backends share the tables (leases in Postgres, commands and changes over Valkey):
+      # a player can use a table through either one, and a stopped backend's tables move over.
+      - name: Tables across two backends
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"login":"ci_user","password":"ci-password-123"}' \
+            http://localhost:3000/api/auth/login | jq -r .accessToken)
+          AUTH="Authorization: Bearer $TOKEN"
+          lease() { docker compose exec -T db psql -U holdem -d holdem -tAc "SELECT owner_node FROM table_leases WHERE table_id = $1"; }
+          port() { [ "$1" = backend-1 ] && echo 8080 || echo 8081; }
+          TABLE=$(curl -fsS -H "$AUTH" http://localhost:3000/api/tables | jq '.[0].id')
+          BUY_IN=$(curl -fsS -H "$AUTH" http://localhost:3000/api/tables | jq '.[0].minBuyIn')
+          OWNER=$(lease "$TABLE")
+          OTHER=$([ "$OWNER" = backend-1 ] && echo backend-2 || echo backend-1)
+          echo "Table $TABLE runs on $OWNER; sitting down through $OTHER"
+          curl -fsS -H "$AUTH" -H 'Content-Type: application/json' -d "{\"seat\":0,\"buyIn\":$BUY_IN}" \
+            "http://localhost:$(port "$OTHER")/api/tables/$TABLE/seats" | jq -e '.yourSeat == 0' > /dev/null
+          curl -fsS -H "$AUTH" "http://localhost:$(port "$OWNER")/api/tables/$TABLE" | jq -e '.yourSeat == 0' > /dev/null
+          curl -fsS -H "$AUTH" http://localhost:3000/api/users/me | jq -e ".chipBalance == 50000 - $BUY_IN" > /dev/null
+
+          # Stop the backend running the table: the other one takes it over, seat and all.
+          docker compose stop "$( [ "$OWNER" = backend-1 ] && echo backend || echo backend-2 )"
+          for i in $(seq 1 30); do [ "$(lease "$TABLE")" = "$OTHER" ] && break; sleep 1; done
+          [ "$(lease "$TABLE")" = "$OTHER" ] || { echo "Table did not move to $OTHER"; exit 1; }
+          curl -fsS -H "$AUTH" "http://localhost:$(port "$OTHER")/api/tables/$TABLE" | jq -e '.yourSeat == 0' > /dev/null
+          curl -fsS -H "$AUTH" -X DELETE "http://localhost:$(port "$OTHER")/api/tables/$TABLE/seats/me" > /dev/null
+          curl -fsS -H "$AUTH" "http://localhost:$(port "$OTHER")/api/users/me" | jq -e '.chipBalance == 50000' > /dev/null
+          echo "Table moved to $OTHER with the seat; chips back after leaving"
+          docker compose start backend backend-2
+          docker compose up -d --wait --wait-timeout 120
+
       # Every container's logs reach Loki (via Alloy), including ci_user's sign-up and login above,
       # and Grafana's provisioned Loki data source and dashboard work.
       - name: Logs reach Loki and Grafana

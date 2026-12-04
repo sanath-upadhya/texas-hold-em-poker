@@ -73,6 +73,7 @@ public class TableService {
     private record LiveTable(PokerTableEntity info, TableActor actor, ExecutorService thread) {}
 
     private final Map<Long, LiveTable> live = new ConcurrentHashMap<>();
+    private final List<java.util.function.LongConsumer> startListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** Avatars of seated players, so table views can show them without a query per update. */
     private final Map<String, Avatar> avatars = new ConcurrentHashMap<>();
 
@@ -120,6 +121,17 @@ public class TableService {
             leases.release(tableId);
             throw e;
         }
+        startListeners.forEach(l -> l.accept(tableId));
+    }
+
+    /** Called with each table this server starts running (to subscribe to its updates). */
+    public void onStarted(java.util.function.LongConsumer listener) {
+        startListeners.add(listener);
+    }
+
+    /** True if this server runs the table now (and, as far as it knows, still holds its lease). */
+    public boolean runs(long tableId) {
+        return live.containsKey(tableId) && leases.owns(tableId);
     }
 
     private void start(long tableId) {
