@@ -8,7 +8,9 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | Path | What |
 |---|---|
 | `backend/` | Spring Boot 4.1, Java 21, Maven (use `./mvnw`). Package `com.poker.holdem` |
-| `backend/.../model/` | Game POJOs (Card, Deck, Player, Table, Hand, Pot, HandRank, EvaluatedHand). No hand evaluator or game engine yet |
+| `backend/.../model/` | Game POJOs (Card, Deck, HandRank, EvaluatedHand; the older mutable Player/Table/Hand/Pot are unused) |
+| `backend/.../engine/` | Pure rules, no Spring: `HandEvaluator`, `TableEngine` (commands in, events out, deterministic), `Pots` |
+| `backend/.../table/` | Live tables: `TableActor` (one thread per table, action clock + time bank, bots, hand log), `TableService` (buy-in/cash-out, open/recover tables), `JpaTablePersistence` |
 | `backend/.../persistence/` | JPA entities + Spring Data repositories |
 | `backend/.../logging/` | Request log + request id (`RequestLoggingFilter`), `LogValues` (masking), `GameEventLog` (for the game engine to call) |
 | `backend/.../auth/` | Login, JWT, two-step registration (`auth/registration/`: emailed 6-digit code) |

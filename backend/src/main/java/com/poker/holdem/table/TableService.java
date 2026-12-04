@@ -1,0 +1,289 @@
+package com.poker.holdem.table;
+
+import com.poker.holdem.engine.Command;
+import com.poker.holdem.engine.IllegalActionException;
+import com.poker.holdem.engine.TableConfig;
+import com.poker.holdem.engine.TableEngine;
+import com.poker.holdem.engine.TableEvent;
+import com.poker.holdem.engine.TableView;
+import com.poker.holdem.logging.GameEventLog;
+import com.poker.holdem.model.ActionType;
+import com.poker.holdem.persistence.entity.ChipTransactionEntity;
+import com.poker.holdem.persistence.entity.ChipTransactionType;
+import com.poker.holdem.persistence.entity.HandEntity;
+import com.poker.holdem.persistence.entity.PokerTableEntity;
+import com.poker.holdem.persistence.entity.SeatStatus;
+import com.poker.holdem.persistence.entity.TableSeatEntity;
+import com.poker.holdem.persistence.entity.TableStatus;
+import com.poker.holdem.persistence.entity.UserEntity;
+import com.poker.holdem.persistence.repository.ChipTransactionRepository;
+import com.poker.holdem.persistence.repository.HandRepository;
+import com.poker.holdem.persistence.repository.PokerTableRepository;
+import com.poker.holdem.persistence.repository.TableSeatRepository;
+import com.poker.holdem.persistence.repository.UserRepository;
+import jakarta.annotation.PreDestroy;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The live tables on this server. Opens every open table at startup (rebuilding any hand that
+ * was running), and moves chips between a player's balance and their seat when they sit down or
+ * leave. Everything that touches a table runs on that table's actor thread.
+ *
+ * <p>Milestone 2 runs every table on one server. Milestone 3 adds table ownership so several
+ * servers can share the work.
+ */
+@Service
+public class TableService {
+
+    private static final Logger log = LoggerFactory.getLogger(TableService.class);
+
+    private final PokerTableRepository tables;
+    private final TableSeatRepository seats;
+    private final UserRepository users;
+    private final ChipTransactionRepository transactions;
+    private final HandRepository hands;
+    private final CommandLog commandLog;
+    private final JpaTablePersistence persistence;
+    private final TableTimers timers;
+    private final BotPolicy botPolicy;
+    private final TableRuntimeProperties props;
+    private final Clock clock;
+    private final TransactionTemplate tx;
+    private final GameEventLog gameLog;
+    private final SecureRandom random = new SecureRandom();
+
+    private record LiveTable(PokerTableEntity info, TableActor actor, ExecutorService thread) {}
+
+    private final Map<Long, LiveTable> live = new ConcurrentHashMap<>();
+
+    public TableService(PokerTableRepository tables, TableSeatRepository seats, UserRepository users,
+                        ChipTransactionRepository transactions, HandRepository hands, CommandLog commandLog,
+                        JpaTablePersistence persistence, TableTimers timers, BotPolicy botPolicy,
+                        TableRuntimeProperties props, Clock clock, TransactionTemplate tx, GameEventLog gameLog) {
+        this.tables = tables;
+        this.seats = seats;
+        this.users = users;
+        this.transactions = transactions;
+        this.hands = hands;
+        this.commandLog = commandLog;
+        this.persistence = persistence;
+        this.timers = timers;
+        this.botPolicy = botPolicy;
+        this.props = props;
+        this.clock = clock;
+        this.tx = tx;
+        this.gameLog = gameLog;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void openAllTables() {
+        for (PokerTableEntity table : tables.findByStatusOrderByName(TableStatus.OPEN)) {
+            try {
+                open(table.getId());
+            } catch (RuntimeException e) {
+                log.error("Could not open table: table={} error={}", table.getId(), e.toString());
+            }
+        }
+    }
+
+    /** Starts running a table, rebuilding its running hand if there was one. Idempotent. */
+    public void open(long tableId) {
+        if (live.containsKey(tableId)) {
+            return;
+        }
+        PokerTableEntity info = tables.findById(tableId).orElseThrow(() -> new NoSuchElementException("No table " + tableId));
+        TableConfig config = new TableConfig(info.getSmallBlind(), info.getBigBlind(), info.getAnte(), info.getMaxSeats());
+        TableEngine.Snapshot snapshot = tx.execute(status -> snapshotFromDatabase(tableId));
+        List<LoggedCommand> handLog = commandLog.currentHand(tableId);
+
+        ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("table-" + tableId).factory());
+        TableActor actor = new TableActor(tableId, TableEngine.restore(config, snapshot), persistence, timers,
+                thread, clock, props, random, botPolicy, new SecureRandom());
+        join(actor.recover(config, snapshot, handLog));
+        live.put(tableId, new LiveTable(info, actor, thread));
+        gameLog.tableOpened(tableId, info.getName(), info.getSmallBlind(), info.getBigBlind(), info.getMaxSeats());
+        if (!handLog.isEmpty()) {
+            log.info("Table hand rebuilt from log: table={} commands={}", tableId, handLog.size());
+        }
+    }
+
+    private TableEngine.Snapshot snapshotFromDatabase(long tableId) {
+        List<TableEngine.SeatSnapshot> seated = seats.findByTableIdOrderBySeatIndex(tableId).stream()
+                .map(s -> new TableEngine.SeatSnapshot(s.getSeatIndex(), s.getUser().getId().toString(),
+                        s.getUser().getUsername(), s.getStack(), s.getStatus() == SeatStatus.SITTING_OUT))
+                .toList();
+        HandEntity last = hands.findTopByTableIdOrderByHandNumberDesc(tableId).orElse(null);
+        return new TableEngine.Snapshot(last == null ? -1 : last.getDealerSeat(),
+                last == null ? 0 : last.getHandNumber(), seated);
+    }
+
+    /** Moves {@code buyIn} chips from the user's balance to a seat at the table. */
+    public List<TableEvent> sitDown(long tableId, UUID userId, int seat, long buyIn) {
+        LiveTable table = table(tableId);
+        PokerTableEntity info = table.info();
+        return join(table.actor().call(ctx -> {
+            TableEngine engine = ctx.engine();
+            String playerId = userId.toString();
+            if (engine.seatOf(playerId) >= 0) {
+                throw new IllegalActionException("Already seated at this table");
+            }
+            if (seat < 0 || seat >= info.getMaxSeats()) {
+                throw new IllegalActionException("No seat " + seat);
+            }
+            if (engine.view(null).seats().stream().anyMatch(s -> s.seat() == seat)) {
+                throw new IllegalActionException("Seat " + seat + " is taken");
+            }
+            if (buyIn < info.getMinBuyIn() || buyIn > info.getMaxBuyIn()) {
+                throw new IllegalActionException(
+                        "Buy-in must be between " + info.getMinBuyIn() + " and " + info.getMaxBuyIn());
+            }
+            String username = tx.execute(status -> {
+                UserEntity user = users.findById(userId).orElseThrow(() -> new IllegalActionException("Unknown user"));
+                if (user.getChipBalance() < buyIn) {
+                    throw new IllegalActionException("Not enough chips: balance " + user.getChipBalance());
+                }
+                user.debit(buyIn);
+                PokerTableEntity tableRef = tables.getReferenceById(tableId);
+                transactions.save(new ChipTransactionEntity(user, ChipTransactionType.BUY_IN, -buyIn,
+                        user.getChipBalance(), tableRef));
+                seats.save(new TableSeatEntity(tableRef, seat, user, buyIn));
+                return user.getUsername();
+            });
+            List<TableEvent> events = ctx.apply(new Command.SitDown(playerId, username, seat, buyIn));
+            gameLog.playerSeated(tableId, seat, username, buyIn);
+            return events;
+        }));
+    }
+
+    /** Leaves the table between hands; the stack goes back to the user's balance. */
+    public List<TableEvent> standUp(long tableId, UUID userId) {
+        LiveTable table = table(tableId);
+        return join(table.actor().call(ctx -> {
+            TableEngine engine = ctx.engine();
+            String playerId = userId.toString();
+            int seat = engine.seatOf(playerId);
+            if (seat < 0) {
+                throw new IllegalActionException("Not seated at this table");
+            }
+            if (engine.isInHand(playerId)) {
+                throw new IllegalActionException("Can't leave until this hand ends; sit out instead");
+            }
+            long stack = engine.view(null).seats().stream().filter(s -> s.seat() == seat)
+                    .findFirst().orElseThrow().stack();
+            String username = tx.execute(status -> {
+                seats.findByTableIdAndUserId(tableId, userId).ifPresent(seats::delete);
+                UserEntity user = users.findById(userId).orElseThrow();
+                if (stack > 0) {
+                    user.credit(stack);
+                    transactions.save(new ChipTransactionEntity(user, ChipTransactionType.CASH_OUT, stack,
+                            user.getChipBalance(), tables.getReferenceById(tableId)));
+                }
+                return user.getUsername();
+            });
+            List<TableEvent> events = ctx.apply(new Command.StandUp(playerId));
+            gameLog.playerLeft(tableId, seat, username, stack);
+            return events;
+        }));
+    }
+
+    public List<TableEvent> sitOut(long tableId, UUID userId) {
+        return setSittingOut(tableId, userId, true);
+    }
+
+    public List<TableEvent> sitIn(long tableId, UUID userId) {
+        return setSittingOut(tableId, userId, false);
+    }
+
+    private List<TableEvent> setSittingOut(long tableId, UUID userId, boolean out) {
+        LiveTable table = table(tableId);
+        return join(table.actor().call(ctx -> {
+            String playerId = userId.toString();
+            List<TableEvent> events = ctx.apply(out ? new Command.SitOut(playerId) : new Command.SitIn(playerId));
+            if (!ctx.engine().isHandRunning()) {
+                // During a hand the status is saved with the hand's result instead.
+                tx.executeWithoutResult(status -> seats.findByTableIdAndUserId(tableId, userId)
+                        .ifPresent(s -> s.setStatus(out ? SeatStatus.SITTING_OUT : SeatStatus.ACTIVE)));
+            }
+            return events;
+        }));
+    }
+
+    /** A betting action; {@code amount} is the "raise to" total for BET and RAISE. */
+    public List<TableEvent> act(long tableId, UUID userId, ActionType type, long amount) {
+        return join(table(tableId).actor().submit(new Command.Act(userId.toString(), type, amount)));
+    }
+
+    public TableView view(long tableId, UUID viewerId) {
+        return join(table(tableId).actor().view(viewerId == null ? null : viewerId.toString()));
+    }
+
+    public void subscribe(long tableId, Consumer<TableActor.Update> listener) {
+        table(tableId).actor().subscribe(listener);
+    }
+
+    public void unsubscribe(long tableId, Consumer<TableActor.Update> listener) {
+        table(tableId).actor().unsubscribe(listener);
+    }
+
+    /** Stops running a table on this server. Seats and any running hand stay saved. */
+    public void close(long tableId) {
+        LiveTable table = live.remove(tableId);
+        if (table != null) {
+            join(table.actor().close());
+            table.thread().shutdown();
+            gameLog.tableClosed(tableId);
+        }
+    }
+
+    @PreDestroy
+    void closeAll() {
+        for (Long id : List.copyOf(live.keySet())) {
+            try {
+                close(id);
+            } catch (RuntimeException e) {
+                log.warn("Could not close table: table={} error={}", id, e.toString());
+            }
+        }
+    }
+
+    TableActor actor(long tableId) {
+        return table(tableId).actor();
+    }
+
+    private LiveTable table(long tableId) {
+        LiveTable table = live.get(tableId);
+        if (table == null) {
+            throw new NoSuchElementException("Table " + tableId + " is not running");
+        }
+        return table;
+    }
+
+    /** Waits for the actor and rethrows what it threw (e.g. {@link IllegalActionException}). */
+    private static <T> T join(CompletableFuture<T> future) {
+        try {
+            return future.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof RuntimeException r) {
+                throw r;
+            }
+            throw e;
+        }
+    }
+}

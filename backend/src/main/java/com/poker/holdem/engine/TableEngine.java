@@ -82,6 +82,59 @@ public final class TableEngine {
         return config;
     }
 
+    /** A seated player as saved between hands. */
+    public record SeatSnapshot(int seat, String playerId, String name, long stack, boolean sittingOut) {}
+
+    /** Everything needed to rebuild the table between hands. */
+    public record Snapshot(int buttonSeat, int handNumber, List<SeatSnapshot> seats) {
+        public Snapshot {
+            seats = List.copyOf(seats);
+        }
+    }
+
+    /** Rebuilds a table between hands, e.g. after a restart, from a {@link #snapshot()}. */
+    public static TableEngine restore(TableConfig config, Snapshot snapshot) {
+        TableEngine engine = new TableEngine(config);
+        for (SeatSnapshot s : snapshot.seats()) {
+            if (s.seat() < 0 || s.seat() >= engine.seats.length || engine.seats[s.seat()] != null) {
+                throw new IllegalArgumentException("Bad seat in snapshot: " + s);
+            }
+            SeatData data = new SeatData(s.playerId(), s.name(), s.stack());
+            data.sittingOut = s.sittingOut();
+            engine.seats[s.seat()] = data;
+            engine.chipsOnTable += s.stack();
+        }
+        engine.buttonSeat = snapshot.buttonSeat();
+        engine.handNumber = snapshot.handNumber();
+        return engine;
+    }
+
+    /** The table between hands. Replaying a hand's commands on {@link #restore} of it rebuilds the hand. */
+    public Snapshot snapshot() {
+        if (hand != null) {
+            throw new IllegalStateException("Can't snapshot during a hand");
+        }
+        List<SeatSnapshot> list = new ArrayList<>();
+        for (int i = 0; i < seats.length; i++) {
+            SeatData s = seats[i];
+            if (s != null) {
+                list.add(new SeatSnapshot(i, s.playerId, s.name, s.stack, s.sittingOut));
+            }
+        }
+        return new Snapshot(buttonSeat, handNumber, list);
+    }
+
+    /** True if the player was dealt into the running hand (even if they folded). */
+    public boolean isInHand(String playerId) {
+        int seat = findSeat(playerId);
+        return hand != null && seat >= 0 && hand.players.containsKey(seat);
+    }
+
+    /** The player's seat, or -1 if they are not seated. */
+    public int seatOf(String playerId) {
+        return findSeat(playerId);
+    }
+
     /** Applies one command. Throws {@link IllegalActionException}, changing nothing, if not allowed. */
     public List<TableEvent> apply(Command command) {
         List<TableEvent> events = new ArrayList<>();

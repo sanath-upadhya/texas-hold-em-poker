@@ -1,0 +1,263 @@
+package com.poker.holdem.table;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.poker.holdem.engine.Command.Act;
+import com.poker.holdem.engine.Command.SitDown;
+import com.poker.holdem.engine.TableConfig;
+import com.poker.holdem.engine.TableEngine;
+import com.poker.holdem.engine.TableEvent;
+import com.poker.holdem.engine.TableView;
+import com.poker.holdem.model.ActionType;
+import com.poker.holdem.persistence.entity.HandOutcome;
+import com.poker.holdem.support.MutableClock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Random;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class TableActorTest {
+
+    private static final TableConfig CONFIG = new TableConfig(5, 10, 0, 6);
+    private static final TableRuntimeProperties PROPS = new TableRuntimeProperties(
+            Duration.ofSeconds(30), Duration.ofSeconds(45), Duration.ofSeconds(4), Duration.ofSeconds(1));
+
+    private MutableClock clock;
+    private ManualTimers timers;
+    private RecordingPersistence saved;
+    private TableActor actor;
+    private final List<TableEvent> events = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        clock = new MutableClock();
+        timers = new ManualTimers(clock);
+        saved = new RecordingPersistence();
+        actor = newActor(saved);
+        actor.subscribe(update -> events.addAll(update.events()));
+    }
+
+    private TableActor newActor(TablePersistence persistence) {
+        // Runnable::run as the mailbox: every task runs at once on the test thread.
+        return new TableActor(1L, new TableEngine(CONFIG), persistence, timers, Runnable::run, clock, PROPS,
+                new Random(7), new SimpleBotPolicy(), new Random(11));
+    }
+
+    private void sit(int... seats) {
+        for (int s : seats) {
+            actor.submit(new SitDown("p" + s, "Player " + s, s, 1000)).join();
+        }
+    }
+
+    private void act(String player, ActionType type) {
+        actor.submit(new Act(player, type, 0)).join();
+    }
+
+    private TableView view() {
+        return actor.view(null).join();
+    }
+
+    private String toAct() {
+        TableView v = view();
+        return v.toActSeat() < 0 ? "nobody" : "p" + v.toActSeat();
+    }
+
+    @Test
+    void handStartsByItselfAfterThePauseOnceTwoPlayersSit() {
+        sit(0);
+        timers.advance(Duration.ofMinutes(1));
+        assertEquals(0, view().handNumber(), "one player can't start a hand");
+
+        sit(1);
+        timers.advance(Duration.ofSeconds(3));
+        assertEquals(0, view().handNumber());
+        timers.advance(Duration.ofSeconds(1));
+        assertEquals(1, view().handNumber());
+        assertTrue(saved.commands.getFirst().startsHand(), "the hand's start is saved first");
+    }
+
+    @Test
+    void actionClockAndTimeBankThenAutoFold() {
+        sit(0, 1);
+        timers.advance(PROPS.nextHandDelay());
+        assertEquals("p0", toAct());
+
+        timers.advance(Duration.ofSeconds(74));
+        assertEquals("p0", toAct(), "30 s clock plus the 45 s time bank");
+        timers.advance(Duration.ofSeconds(1));
+        TableEvent.ActionTaken folded = events.stream().filter(TableEvent.ActionTaken.class::isInstance)
+                .map(TableEvent.ActionTaken.class::cast).reduce((a, b) -> b).orElseThrow();
+        assertEquals(ActionType.FOLD, folded.type());
+        assertEquals(1, saved.hands.size(), "the folded hand was saved");
+
+        // The bank is spent: in the next hand p0 only gets the 30 s action clock.
+        timers.advance(PROPS.nextHandDelay());
+        act("p1", ActionType.CALL); // p1 has the button now
+        assertEquals("p0", toAct());
+        timers.advance(Duration.ofSeconds(30));
+        assertEquals(ActionType.CHECK, lastAction().type(), "big blind times out into a check");
+    }
+
+    @Test
+    void onlyTimeBeyondTheActionClockComesOutOfTheBank() {
+        sit(0, 1);
+        timers.advance(PROPS.nextHandDelay());
+        timers.advance(Duration.ofSeconds(40));
+        act("p0", ActionType.CALL); // 10 s over the clock: 35 s of bank left
+        act("p1", ActionType.CHECK);
+        act("p1", ActionType.CHECK); // flop: big blind first
+
+        assertEquals("p0", toAct());
+        timers.advance(Duration.ofSeconds(64));
+        assertEquals("p0", toAct());
+        timers.advance(Duration.ofSeconds(1));
+        assertEquals("p1", toAct(), "p0 timed out after 30 + 35 s and checked");
+    }
+
+    @Test
+    void anOldTimerDoesNothingAfterThePlayerActed() {
+        sit(0, 1);
+        timers.advance(PROPS.nextHandDelay());
+        timers.advance(Duration.ofSeconds(29));
+        act("p0", ActionType.CALL);
+        timers.advance(Duration.ofSeconds(46)); // past p0's first deadline
+        assertEquals("p1", toAct(), "p1 has a fresh clock");
+    }
+
+    @Test
+    void finishedHandIsRecordedWithOutcomesThatNetToZero() {
+        sit(0, 1);
+        timers.advance(PROPS.nextHandDelay());
+        actor.submit(new Act("p0", ActionType.RAISE, 30)).join();
+        act("p1", ActionType.FOLD);
+
+        HandRecord hand = saved.hands.getFirst();
+        assertEquals(1, hand.handNumber());
+        assertEquals(0, hand.buttonSeat());
+        HandRecord.PlayerRecord p0 = hand.players().stream().filter(p -> p.seat() == 0).findFirst().orElseThrow();
+        HandRecord.PlayerRecord p1 = hand.players().stream().filter(p -> p.seat() == 1).findFirst().orElseThrow();
+        assertEquals(HandOutcome.WON_UNCONTESTED, p0.outcome());
+        assertEquals(HandOutcome.FOLDED, p1.outcome());
+        assertEquals(10, p0.netResult());
+        assertEquals(-10, p1.netResult());
+        assertEquals(List.of(ActionType.RAISE, ActionType.FOLD),
+                hand.actions().stream().map(HandRecord.ActionRecord::type).toList());
+        assertEquals(2, p0.holeCards().size());
+        assertTrue(saved.commands.size() >= 2, "start and the raise were logged; the last action ends the hand");
+    }
+
+    @Test
+    void botsPlayWholeHandsOnTheirOwn() {
+        for (int i = 0; i < 4; i++) {
+            actor.addBot("bot" + i, "Bot " + i, i, 1000).join();
+        }
+        for (int step = 0; step < 2000 && saved.hands.size() < 25; step++) {
+            timers.advance(Duration.ofSeconds(1));
+        }
+        assertTrue(saved.hands.size() >= 25, "bots finished " + saved.hands.size() + " hands");
+        for (HandRecord hand : saved.hands) {
+            assertEquals(0, hand.players().stream().mapToLong(HandRecord.PlayerRecord::netResult).sum(),
+                    "chips only move between players");
+        }
+    }
+
+    @Test
+    void runningHandIsRebuiltFromTheLogAfterARestart() {
+        sit(0, 1, 2);
+        timers.advance(PROPS.nextHandDelay());
+        act(toAct(), ActionType.CALL);
+        actor.submit(new Act(toAct(), ActionType.RAISE, 40)).join();
+        act(toAct(), ActionType.CALL);
+
+        // Through JSON, as the database stores it.
+        List<LoggedCommand> log = saved.commands.stream().map(c -> LoggedCommand.fromJson(c.toJson())).toList();
+        TableActor rebuilt = newActor(TablePersistence.none());
+        TableEngine.Snapshot ignored = new TableEngine.Snapshot(-1, 0, List.of());
+        rebuilt.recover(CONFIG, ignored, log).join();
+
+        for (String viewer : List.of("p0", "p1", "p2")) {
+            assertEquals(actor.view(viewer).join(), rebuilt.view(viewer).join(), "view of " + viewer);
+        }
+        String next = toAct();
+        List<TableEvent> original = actor.submit(new Act(next, ActionType.FOLD, 0)).join();
+        List<TableEvent> replayed = rebuilt.submit(new Act(next, ActionType.FOLD, 0)).join();
+        assertEquals(original, replayed, "both tables carry on the same way");
+    }
+
+    @Test
+    void tableBetweenHandsIsRebuiltFromTheSnapshot() {
+        sit(0, 1);
+        TableEngine.Snapshot snapshot = actor.call(ctx -> ctx.engine().snapshot()).join();
+        TableActor rebuilt = newActor(TablePersistence.none());
+        rebuilt.recover(CONFIG, snapshot, List.of()).join();
+        assertEquals(view(), rebuilt.view(null).join());
+        assertFalse(rebuilt.view(null).join().seats().isEmpty());
+    }
+
+    private TableEvent.ActionTaken lastAction() {
+        return events.stream().filter(TableEvent.ActionTaken.class::isInstance)
+                .map(TableEvent.ActionTaken.class::cast).reduce((a, b) -> b).orElseThrow();
+    }
+
+    /** Timers that fire only when the test moves time forward. */
+    static final class ManualTimers implements TableTimers {
+        private record Task(Instant due, long order, Runnable work, boolean[] cancelled) {}
+
+        private final MutableClock clock;
+        private final List<Task> tasks = new ArrayList<>();
+        private long order;
+
+        ManualTimers(MutableClock clock) {
+            this.clock = clock;
+        }
+
+        @Override
+        public Scheduled schedule(Duration delay, Runnable task) {
+            boolean[] cancelled = {false};
+            tasks.add(new Task(clock.instant().plus(delay), order++, task, cancelled));
+            return () -> cancelled[0] = true;
+        }
+
+        /** Moves time forward, running every task that comes due, in order. */
+        void advance(Duration duration) {
+            Instant end = clock.instant().plus(duration);
+            while (true) {
+                Task next = tasks.stream().filter(t -> !t.cancelled()[0] && !t.due().isAfter(end))
+                        .min(Comparator.comparing(Task::due).thenComparing(Task::order)).orElse(null);
+                if (next == null) {
+                    break;
+                }
+                tasks.remove(next);
+                if (next.due().isAfter(clock.instant())) {
+                    clock.advance(Duration.between(clock.instant(), next.due()));
+                }
+                next.work().run();
+            }
+            clock.advance(Duration.between(clock.instant(), end));
+        }
+    }
+
+    static final class RecordingPersistence implements TablePersistence {
+        final List<LoggedCommand> commands = new ArrayList<>();
+        final List<HandRecord> hands = new ArrayList<>();
+
+        @Override
+        public void commandApplied(long tableId, int handNumber, int sequence, LoggedCommand command) {
+            if (sequence == 0) {
+                commands.clear();
+            }
+            commands.add(command);
+        }
+
+        @Override
+        public void handFinished(HandRecord record) {
+            hands.add(record);
+        }
+    }
+}

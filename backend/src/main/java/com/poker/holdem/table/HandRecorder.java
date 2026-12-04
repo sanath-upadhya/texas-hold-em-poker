@@ -1,0 +1,89 @@
+package com.poker.holdem.table;
+
+import com.poker.holdem.engine.TableEngine;
+import com.poker.holdem.engine.TableEvent;
+import com.poker.holdem.model.BettingRound;
+import com.poker.holdem.model.Card;
+import com.poker.holdem.model.HandRank;
+import com.poker.holdem.persistence.entity.HandOutcome;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Collects a hand's events into a {@link HandRecord}. */
+final class HandRecorder {
+
+    private final long tableId;
+    private final Map<Integer, TableEngine.SeatSnapshot> seatsAtStart = new HashMap<>();
+    private final Instant startedAt;
+    private int handNumber;
+    private int buttonSeat;
+    private List<Integer> dealtIn = List.of();
+    private BettingRound street = BettingRound.PRE_FLOP;
+    private List<Card> board = List.of();
+    private final Map<Integer, List<Card>> holeCards = new HashMap<>();
+    private final Set<Integer> folded = new HashSet<>();
+    private final Map<Integer, HandRank> shown = new HashMap<>();
+    private final List<HandRecord.ActionRecord> actions = new ArrayList<>();
+    private final List<HandRecord.PotRecord> pots = new ArrayList<>();
+    private Map<Integer, Long> endStacks;
+
+    HandRecorder(long tableId, TableEngine.Snapshot before, Instant startedAt) {
+        this.tableId = tableId;
+        this.startedAt = startedAt;
+        before.seats().forEach(s -> seatsAtStart.put(s.seat(), s));
+    }
+
+    void on(TableEvent event) {
+        switch (event) {
+            case TableEvent.HandStarted e -> {
+                handNumber = e.handNumber();
+                buttonSeat = e.buttonSeat();
+                dealtIn = e.seats();
+            }
+            case TableEvent.HoleCardsDealt e -> holeCards.put(e.seat(), e.cards());
+            case TableEvent.ActionTaken e -> {
+                if (e.type() == com.poker.holdem.model.ActionType.FOLD) {
+                    folded.add(e.seat());
+                }
+                actions.add(new HandRecord.ActionRecord(
+                        e.seat(), seatsAtStart.get(e.seat()).playerId(), street, e.type(), e.added()));
+            }
+            case TableEvent.StreetDealt e -> {
+                street = e.street();
+                board = e.board();
+            }
+            case TableEvent.HandShown e -> shown.put(e.seat(), e.hand().rank());
+            case TableEvent.PotAwarded e -> pots.add(new HandRecord.PotRecord(pots.size(), e.amount(), e.winnings()));
+            case TableEvent.HandEnded e -> endStacks = e.stacks();
+            default -> {
+                // seating and turn events don't go into the history
+            }
+        }
+    }
+
+    boolean isFinished() {
+        return endStacks != null;
+    }
+
+    HandRecord finish(Instant endedAt, TableEngine.Snapshot after) {
+        if (endStacks == null) {
+            throw new IllegalStateException("Hand has not ended");
+        }
+        List<HandRecord.PlayerRecord> players = new ArrayList<>();
+        for (int seat : dealtIn) {
+            TableEngine.SeatSnapshot s = seatsAtStart.get(seat);
+            HandOutcome outcome = shown.containsKey(seat) ? HandOutcome.SHOWDOWN
+                    : folded.contains(seat) ? HandOutcome.FOLDED
+                    : HandOutcome.WON_UNCONTESTED;
+            players.add(new HandRecord.PlayerRecord(seat, s.playerId(), s.name(), s.stack(),
+                    holeCards.getOrDefault(seat, List.of()), outcome, shown.get(seat), endStacks.get(seat)));
+        }
+        return new HandRecord(tableId, handNumber, buttonSeat, startedAt, endedAt, board, players,
+                List.copyOf(actions), List.copyOf(pots), after.seats());
+    }
+}

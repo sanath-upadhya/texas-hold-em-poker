@@ -1,0 +1,363 @@
+package com.poker.holdem.table;
+
+import com.poker.holdem.engine.Command;
+import com.poker.holdem.engine.Command.Act;
+import com.poker.holdem.engine.Command.StartHand;
+import com.poker.holdem.engine.Command.Timeout;
+import com.poker.holdem.engine.IllegalActionException;
+import com.poker.holdem.engine.LegalActions;
+import com.poker.holdem.engine.TableConfig;
+import com.poker.holdem.engine.TableEngine;
+import com.poker.holdem.engine.TableEvent;
+import com.poker.holdem.engine.TableView;
+import com.poker.holdem.model.ActionType;
+import com.poker.holdem.model.Card;
+import com.poker.holdem.model.Deck;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Runs one live table. Every change goes through a mailbox and is handled one at a time, so the
+ * {@link TableEngine} inside never needs locks.
+ *
+ * <p>For each command the actor applies it to the engine, saves it (the hand log, or the hand
+ * history when a hand ends) through {@link TablePersistence}, then tells listeners. It also runs
+ * the table's clocks: the action clock with each player's time bank, the pause before the next
+ * hand, and the bots' thinking time. Timers never touch the engine directly; they post to the
+ * mailbox, and a timer that is no longer current (the player already acted) does nothing.
+ */
+public final class TableActor {
+
+    private static final Logger log = LoggerFactory.getLogger(TableActor.class);
+
+    /** What a task running on the actor's thread may use. */
+    public interface Context {
+        TableEngine engine();
+
+        /** Applies a command as if it had been submitted. */
+        List<TableEvent> apply(Command command);
+    }
+
+    /** Events from one command, for one table. */
+    public record Update(long tableId, List<TableEvent> events) {}
+
+    private final long tableId;
+    private TableEngine engine;
+    private final TablePersistence persistence;
+    private final TableTimers timers;
+    private final Executor mailbox;
+    private final Clock clock;
+    private final TableRuntimeProperties props;
+    private final Random shuffleRandom;
+    private final BotPolicy botPolicy;
+    private final Random botRandom;
+    private final List<Consumer<Update>> listeners = new CopyOnWriteArrayList<>();
+    private final Context context = new Context() {
+        @Override
+        public TableEngine engine() {
+            return engine;
+        }
+
+        @Override
+        public List<TableEvent> apply(Command command) {
+            return handle(command);
+        }
+    };
+
+    // Everything below is only touched on the actor's thread.
+    private final Set<String> bots = new HashSet<>();
+    private final Map<String, Duration> timeBanks = new HashMap<>();
+    private boolean replaying;
+    private boolean closed;
+    private HandRecorder recorder;
+    private int logSequence;
+    private TableTimers.Scheduled turnTimer;
+    private TableTimers.Scheduled nextHandTimer;
+    private int turnToken;
+    private String turnPlayer;
+    private Instant turnStartedAt;
+
+    public TableActor(long tableId, TableEngine engine, TablePersistence persistence, TableTimers timers,
+                      Executor mailbox, Clock clock, TableRuntimeProperties props, Random shuffleRandom,
+                      BotPolicy botPolicy, Random botRandom) {
+        this.tableId = tableId;
+        this.engine = engine;
+        this.persistence = persistence;
+        this.timers = timers;
+        this.mailbox = mailbox;
+        this.clock = clock;
+        this.props = props;
+        this.shuffleRandom = shuffleRandom;
+        this.botPolicy = botPolicy;
+        this.botRandom = botRandom;
+    }
+
+    public long tableId() {
+        return tableId;
+    }
+
+    /**
+     * Rebuilds the table after a restart: restores {@code snapshot} (the table between hands) or,
+     * if a hand was running, the snapshot saved at its start, then replays the hand's logged
+     * commands without saving or broadcasting them again. Clocks restart from a full action
+     * timeout for whoever is to act.
+     */
+    public CompletableFuture<Void> recover(TableConfig config, TableEngine.Snapshot snapshot, List<LoggedCommand> handLog) {
+        return call(ctx -> {
+            boolean handInLog = !handLog.isEmpty() && handLog.getFirst().startsHand();
+            engine = TableEngine.restore(config, handInLog ? handLog.getFirst().snapshot() : snapshot);
+            replaying = true;
+            try {
+                if (handInLog) {
+                    for (LoggedCommand entry : handLog) {
+                        handle(entry.toCommand());
+                    }
+                    logSequence = handLog.size() - 1;
+                }
+            } finally {
+                replaying = false;
+            }
+            if (engine.isHandRunning()) {
+                engine.playerToAct().ifPresent(p -> scheduleTurn(p));
+            } else {
+                maybeScheduleNextHand();
+            }
+            return null;
+        });
+    }
+
+    /** Runs {@code work} on the actor's thread, after everything already queued. */
+    public <T> CompletableFuture<T> call(Function<Context, T> work) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        mailbox.execute(() -> {
+            if (closed) {
+                result.completeExceptionally(new IllegalStateException("Table " + tableId + " is closed"));
+                return;
+            }
+            try {
+                result.complete(work.apply(context));
+            } catch (Throwable t) {
+                result.completeExceptionally(t);
+            }
+        });
+        return result;
+    }
+
+    public CompletableFuture<List<TableEvent>> submit(Command command) {
+        return call(ctx -> ctx.apply(command));
+    }
+
+    /** Seats a bot. Its moves come from the {@link BotPolicy}. */
+    public CompletableFuture<List<TableEvent>> addBot(String botId, String name, int seat, long stack) {
+        return call(ctx -> {
+            bots.add(botId);
+            try {
+                return ctx.apply(new Command.SitDown(botId, name, seat, stack));
+            } catch (RuntimeException e) {
+                bots.remove(botId);
+                throw e;
+            }
+        });
+    }
+
+    public CompletableFuture<TableView> view(String viewerId) {
+        return call(ctx -> engine.view(viewerId));
+    }
+
+    public void subscribe(Consumer<Update> listener) {
+        listeners.add(listener);
+    }
+
+    public void unsubscribe(Consumer<Update> listener) {
+        listeners.remove(listener);
+    }
+
+    /** Stops the clocks. Anything queued afterwards fails. */
+    public CompletableFuture<Void> close() {
+        return call(ctx -> {
+            cancelTurnTimer();
+            if (nextHandTimer != null) {
+                nextHandTimer.cancel();
+                nextHandTimer = null;
+            }
+            closed = true;
+            return null;
+        });
+    }
+
+    // ---------------------------------------------------------------------------------------
+
+    private List<TableEvent> handle(Command command) {
+        boolean wasRunning = engine.isHandRunning();
+        TableEngine.Snapshot before = command instanceof StartHand && !wasRunning ? engine.snapshot() : null;
+        List<TableEvent> events = engine.apply(command); // throws IllegalActionException: nothing changed
+        record(command, before, wasRunning, events);
+        if (!replaying) {
+            afterEvents(command, events);
+        }
+        return events;
+    }
+
+    private void record(Command command, TableEngine.Snapshot before, boolean wasRunning, List<TableEvent> events) {
+        if (command instanceof StartHand start) {
+            recorder = new HandRecorder(tableId, before, clock.instant());
+            logSequence = 0;
+            if (!replaying) {
+                persistence.commandApplied(tableId, engine.handNumber(), 0, LoggedCommand.startHand(start, before));
+            }
+        } else if (!wasRunning) {
+            return;
+        }
+        events.forEach(recorder::on);
+        if (engine.isHandRunning()) {
+            if (!(command instanceof StartHand)) {
+                logSequence++;
+                if (!replaying) {
+                    persistence.commandApplied(tableId, engine.handNumber(), logSequence, LoggedCommand.of(command));
+                }
+            }
+        } else if (recorder.isFinished()) {
+            HandRecord finished = recorder.finish(clock.instant(), engine.snapshot());
+            recorder = null;
+            if (!replaying) {
+                persistence.handFinished(finished);
+            }
+        }
+    }
+
+    private void afterEvents(Command command, List<TableEvent> events) {
+        Update update = new Update(tableId, List.copyOf(events));
+        for (Consumer<Update> listener : listeners) {
+            try {
+                listener.accept(update);
+            } catch (RuntimeException e) {
+                log.warn("Table listener failed: table={} error={}", tableId, e.toString());
+            }
+        }
+        for (TableEvent event : events) {
+            switch (event) {
+                case TableEvent.ActionTaken e -> spendTimeBank(command);
+                case TableEvent.ActionRequired e -> engine.playerToAct().ifPresent(this::scheduleTurn);
+                default -> { }
+            }
+        }
+        if (!engine.isHandRunning()) {
+            cancelTurnTimer();
+            maybeScheduleNextHand();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Clocks
+    // ---------------------------------------------------------------------------------------
+
+    private void scheduleTurn(String playerId) {
+        cancelTurnTimer();
+        int token = ++turnToken;
+        int handNumber = engine.handNumber();
+        turnPlayer = playerId;
+        turnStartedAt = clock.instant();
+        if (bots.contains(playerId)) {
+            turnTimer = timers.schedule(props.botThinkTime(), () -> onTimer(token, handNumber, () -> playBot(playerId)));
+        } else {
+            Duration allowed = props.actionTimeout().plus(timeBank(playerId));
+            turnTimer = timers.schedule(allowed, () -> onTimer(token, handNumber, () -> {
+                timeBanks.put(playerId, Duration.ZERO);
+                turnPlayer = null;
+                handle(new Timeout(playerId));
+            }));
+        }
+    }
+
+    /** Runs a timer's work on the actor thread, unless the turn it was set for is over. */
+    private void onTimer(int token, int handNumber, Runnable work) {
+        call(ctx -> {
+            if (token == turnToken && handNumber == engine.handNumber() && engine.isHandRunning()) {
+                work.run();
+            }
+            return null;
+        }).exceptionally(e -> {
+            log.warn("Table timer failed: table={} error={}", tableId, e.toString());
+            return null;
+        });
+    }
+
+    private void playBot(String botId) {
+        LegalActions legal = engine.legalActions(botId).orElseThrow();
+        BotPolicy.Move move = botPolicy.decide(engine.view(botId), legal, botRandom);
+        try {
+            handle(new Act(botId, move.type(), move.amount()));
+        } catch (IllegalActionException e) {
+            log.warn("Bot move refused, checking or folding: table={} bot={} move={} reason={}",
+                    tableId, botId, move, e.getMessage());
+            handle(new Act(botId, legal.canCheck() ? ActionType.CHECK : ActionType.FOLD, 0));
+        }
+    }
+
+    private Duration timeBank(String playerId) {
+        return timeBanks.getOrDefault(playerId, props.timeBank());
+    }
+
+    /** A person who acted after the action timeout ran out pays the extra time from their bank. */
+    private void spendTimeBank(Command command) {
+        if (!(command instanceof Act act) || turnPlayer == null || !turnPlayer.equals(act.playerId())) {
+            return;
+        }
+        if (!bots.contains(act.playerId())) {
+            Duration over = Duration.between(turnStartedAt, clock.instant()).minus(props.actionTimeout());
+            if (over.isPositive()) {
+                Duration left = timeBank(act.playerId()).minus(over);
+                timeBanks.put(act.playerId(), left.isNegative() ? Duration.ZERO : left);
+            }
+        }
+        turnPlayer = null;
+    }
+
+    private void cancelTurnTimer() {
+        if (turnTimer != null) {
+            turnTimer.cancel();
+            turnTimer = null;
+        }
+    }
+
+    private void maybeScheduleNextHand() {
+        if (nextHandTimer != null || engine.isHandRunning() || engine.playersReadyForHand() < 2) {
+            return;
+        }
+        nextHandTimer = timers.schedule(props.nextHandDelay(), () -> call(ctx -> {
+            nextHandTimer = null;
+            if (!engine.isHandRunning() && engine.playersReadyForHand() >= 2) {
+                handle(new StartHand(shuffledDeck()));
+            }
+            return null;
+        }).exceptionally(e -> {
+            log.warn("Could not start the next hand: table={} error={}", tableId, e.toString());
+            return null;
+        }));
+    }
+
+    private List<Card> shuffledDeck() {
+        Deck deck = new Deck();
+        deck.shuffle(shuffleRandom);
+        List<Card> cards = new ArrayList<>(Deck.SIZE);
+        while (deck.remaining() > 0) {
+            cards.add(deck.deal());
+        }
+        return cards;
+    }
+}
