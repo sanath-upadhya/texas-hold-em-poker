@@ -8,6 +8,7 @@ import { Logo } from '../ui/Logo';
 const TABS = [
   { to: '/lobby', label: 'Lobby' },
   { to: '/practice', label: 'Practice' },
+  { to: '/history', label: 'History' },
   { to: '/rules', label: 'Rules' },
 ];
 

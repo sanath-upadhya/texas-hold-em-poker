@@ -4,6 +4,8 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
+import { HandPage } from '../features/history/HandPage';
+import { HistoryPage } from '../features/history/HistoryPage';
 import { LobbyPage } from '../features/lobby/LobbyPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { TermsPage } from '../features/legal/TermsPage';
@@ -37,6 +39,9 @@ export const routes: RouteObject[] = [
             children: [
               { path: '/lobby', element: <LobbyPage /> },
               { path: '/practice', element: <PracticePage /> },
+              { path: '/history', element: <HistoryPage /> },
+              { path: '/history/latest', element: <HandPage /> },
+              { path: '/history/hands/:handId', element: <HandPage /> },
               { path: '/rules', element: <RulesPage /> },
               { path: '/profile', element: <ProfilePage /> },
             ],

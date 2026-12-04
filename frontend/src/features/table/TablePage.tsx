@@ -475,15 +475,41 @@ function TableFrame({
             Practice
           </span>
         ) : (
-          <div
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5"
-            title="Chip balance"
-          >
-            <ChipIcon className="size-3.5 text-accent" />
-            <span className="text-[13px] font-semibold">
-              <span className="sr-only">Balance </span>
-              {balance === undefined ? '—' : formatChips(balance)}
-            </span>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* A new tab, so looking back at a hand never leaves the seat. */}
+            <a
+              href="/history/latest"
+              target="_blank"
+              rel="noopener"
+              aria-label="Last hand (opens in a new tab)"
+              title="Last hand"
+              className="grid size-11 place-items-center rounded-[10px] border border-border bg-surface text-text-2 hover:bg-surface-2 hover:text-text"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </a>
+            <div
+              className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5"
+              title="Chip balance"
+            >
+              <ChipIcon className="size-3.5 text-accent" />
+              <span className="text-[13px] font-semibold">
+                <span className="sr-only">Balance </span>
+                {balance === undefined ? '—' : formatChips(balance)}
+              </span>
+            </div>
           </div>
         )}
       </header>
