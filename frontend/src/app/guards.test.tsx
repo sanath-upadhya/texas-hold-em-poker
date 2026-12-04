@@ -1,6 +1,14 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { alice, authResponse, json, mockFetch, renderApp, validSession } from '../test/helpers';
+import {
+  alice,
+  authResponse,
+  json,
+  mockFetch,
+  renderApp,
+  validSession,
+  withLobby,
+} from '../test/helpers';
 
 async function signIn(user: ReturnType<typeof renderApp>['user']) {
   await user.type(screen.getByLabelText('Username or email'), 'alice');
@@ -10,7 +18,9 @@ async function signIn(user: ReturnType<typeof renderApp>['user']) {
 
 describe('route guards', () => {
   it('sends signed-out visitors to sign in, then to the lobby (not the page they asked for)', async () => {
-    mockFetch((url) => (url.endsWith('/login') ? json(200, authResponse()) : json(200, alice)));
+    mockFetch(
+      withLobby((url) => (url.endsWith('/login') ? json(200, authResponse()) : json(200, alice))),
+    );
     const { user, router } = renderApp('/profile');
 
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
@@ -23,7 +33,9 @@ describe('route guards', () => {
   });
 
   it('logging out on another page and back in lands in the lobby', async () => {
-    mockFetch((url) => (url.endsWith('/login') ? json(200, authResponse()) : json(200, alice)));
+    mockFetch(
+      withLobby((url) => (url.endsWith('/login') ? json(200, authResponse()) : json(200, alice))),
+    );
     const { user, router } = renderApp('/rules', validSession());
 
     await user.click(await screen.findByRole('button', { name: 'Log out' }));
@@ -35,7 +47,7 @@ describe('route guards', () => {
   });
 
   it('skips sign-in for users who are already signed in', async () => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     const { router } = renderApp('/login', validSession());
 
     expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeInTheDocument();
