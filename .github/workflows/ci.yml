@@ -198,6 +198,12 @@ jobs:
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables | jq -e "any(.[]; .id == $NEW)" > /dev/null
           echo "Table $NEW opened at the micro level and runs on $OWNER"
+          # The lobby lists it under its stake level, and Play picks the busiest table that still has
+          # a free seat: the first one (five of six seats taken).
+          curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables/levels \
+            | jq -e "any(.[]; .id == \"micro\" and any(.tables[]; .id == $NEW))" > /dev/null
+          PLAY=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables/levels/micro/play | jq .tableId)
+          [ "$PLAY" = "$TABLE" ] || { echo "Play picked table $PLAY, expected the busiest with room ($TABLE)"; exit 1; }
           sql "DELETE FROM table_seats WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'filler%')"
           sql "DELETE FROM users WHERE username LIKE 'filler%'"
 

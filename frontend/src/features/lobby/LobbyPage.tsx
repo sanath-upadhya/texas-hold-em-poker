@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { Alert } from '../../ui/Alert';
-import type { TableSummaryResponse } from '../../core/api/types';
+import type { StakeLevelResponse, TableSummaryResponse } from '../../core/api/types';
 import { formatChips } from '../../ui/format';
 
 export function LobbyPage() {
@@ -46,7 +46,8 @@ export function LobbyPage() {
           <div className="flex flex-col gap-1.5">
             <h1 className="text-3xl font-bold tracking-tight">Lobby</h1>
             <p className="text-[15px] text-muted">
-              Pick a table. Your buy-in comes from your chip balance.
+              Pick your stakes and press Play, or choose a table. Your buy-in comes from your chip
+              balance.
             </p>
           </div>
           <div className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4 md:flex-col md:items-end md:border-0 md:bg-transparent md:p-0">
@@ -66,10 +67,11 @@ export function LobbyPage() {
   );
 }
 
-/** The running tables; refreshed every few seconds so seat counts stay current. */
+/** The stake levels with their tables; refreshed every few seconds so seat counts stay current. */
 function TableList() {
   const { api } = useServices();
-  const tables = useQuery({ queryKey: ['tables'], queryFn: api.tables, refetchInterval: 5000 });
+  const levels = useQuery({ queryKey: ['levels'], queryFn: api.levels, refetchInterval: 5000 });
+  const anyTables = levels.data?.some((level) => level.tables.length > 0) ?? false;
 
   return (
     <section aria-labelledby="tables-heading" className="flex flex-col gap-3">
@@ -79,20 +81,68 @@ function TableList() {
       >
         Tables
       </h2>
-      {tables.isPending && <p className="text-muted">Loading tables…</p>}
-      {tables.isError && (
-        <Alert tone="error">Couldn't load the tables. {tables.error.message}</Alert>
+      {levels.isPending && <p className="text-muted">Loading tables…</p>}
+      {levels.isError && (
+        <Alert tone="error">Couldn't load the tables. {levels.error.message}</Alert>
       )}
-      {tables.data?.length === 0 && (
+      {levels.data && !anyTables && (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
           <div className="size-12 rounded-xl border-2 border-felt-rail bg-[radial-gradient(circle_at_50%_40%,var(--color-felt-light),var(--color-felt-dark))]" />
           <p className="text-lg font-semibold">No tables are open</p>
           <p className="max-w-sm text-[15px] text-muted">Check back soon.</p>
         </div>
       )}
-      {tables.data && tables.data.length > 0 && (
+      {levels.data && anyTables && (
+        <div className="flex flex-col gap-6">
+          {levels.data.map((level) => (
+            <StakeLevel key={level.id} level={level} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** One stake level: its blinds, a Play button that finds you a seat, and its tables. */
+function StakeLevel({ level }: { level: StakeLevelResponse }) {
+  const { api } = useServices();
+  const navigate = useNavigate();
+  const play = useMutation({
+    mutationFn: () => api.play(level.id),
+    onSuccess: ({ tableId }) => navigate(`/tables/${tableId}`),
+  });
+  const seated = level.tables.reduce((sum, t) => sum + t.players, 0);
+  const seats = level.tables.reduce((sum, t) => sum + t.maxSeats, 0);
+  const ante = level.ante > 0 ? ` · ante ${formatChips(level.ante)}` : '';
+  const headingId = `level-${level.id}`;
+
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface-2 p-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h3 id={headingId} className="text-lg font-bold">
+            Blinds {formatChips(level.smallBlind)}/{formatChips(level.bigBlind)}
+            {ante}
+          </h3>
+          <p className="text-[13px] text-muted">
+            Buy-in {formatChips(level.minBuyIn)}–{formatChips(level.maxBuyIn)} · {seated}/{seats}{' '}
+            seated at {level.tables.length} {level.tables.length === 1 ? 'table' : 'tables'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => play.mutate()}
+          disabled={play.isPending}
+          aria-label={`Play at blinds ${formatChips(level.smallBlind)}/${formatChips(level.bigBlind)}`}
+          className="inline-flex min-h-11 items-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60"
+        >
+          {play.isPending ? 'Finding a seat…' : 'Play'}
+        </button>
+      </div>
+      {play.isError && <Alert tone="error">{play.error.message}</Alert>}
+      {level.tables.length > 0 && (
         <ul className="grid gap-3 md:grid-cols-2">
-          {tables.data.map((table) => (
+          {level.tables.map((table) => (
             <li key={table.id}>
               <TableCard table={table} />
             </li>
@@ -113,7 +163,7 @@ function TableCard({ table }: { table: TableSummaryResponse }) {
         aria-hidden="true"
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h3 className="truncate text-base font-semibold">{table.name}</h3>
+        <h4 className="truncate text-base font-semibold">{table.name}</h4>
         <p className="text-[13px] text-muted">
           Blinds {formatChips(table.smallBlind)}/{formatChips(table.bigBlind)}
           {ante} · buy-in {formatChips(table.minBuyIn)}–{formatChips(table.maxBuyIn)}

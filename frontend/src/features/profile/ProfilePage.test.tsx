@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { alice, json, mockFetch, renderApp, validSession } from '../../test/helpers';
+import { alice, json, mockFetch, renderApp, validSession, withLobby } from '../../test/helpers';
 
 describe('ProfilePage', () => {
   afterEach(() => {
@@ -8,7 +8,7 @@ describe('ProfilePage', () => {
   });
 
   it('shows the user details with their current avatar selected', async () => {
-    mockFetch(() => json(200, { ...alice, chipBalance: 48_200 }));
+    mockFetch(withLobby(() => json(200, { ...alice, chipBalance: 48_200 })));
     renderApp('/profile', validSession());
 
     const details = await screen.findByRole('region', { name: 'Your details' });
@@ -26,8 +26,10 @@ describe('ProfilePage', () => {
   it('saves a new avatar, then goes back to the lobby after 3 seconds', async () => {
     // Time still flows (for user events); the redirect delay is skipped with advanceTimersByTime.
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const fetch = mockFetch((_url, init) =>
-      init.method === 'PUT' ? json(200, { ...alice, avatar: 'OWL' }) : json(200, alice),
+    const fetch = mockFetch(
+      withLobby((_url, init) =>
+        init.method === 'PUT' ? json(200, { ...alice, avatar: 'OWL' }) : json(200, alice),
+      ),
     );
     const { user, services, router } = renderApp('/profile', validSession());
 
@@ -52,8 +54,10 @@ describe('ProfilePage', () => {
 
   it('picking another avatar after saving cancels the redirect', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    mockFetch((_url, init) =>
-      init.method === 'PUT' ? json(200, { ...alice, avatar: 'OWL' }) : json(200, alice),
+    mockFetch(
+      withLobby((_url, init) =>
+        init.method === 'PUT' ? json(200, { ...alice, avatar: 'OWL' }) : json(200, alice),
+      ),
     );
     const { user, router } = renderApp('/profile', validSession());
 
@@ -68,7 +72,7 @@ describe('ProfilePage', () => {
   });
 
   it('cancel goes back to the lobby without saving', async () => {
-    const fetch = mockFetch(() => json(200, alice));
+    const fetch = mockFetch(withLobby(() => json(200, alice)));
     const { user, router } = renderApp('/profile', validSession());
 
     await user.click(await screen.findByRole('radio', { name: 'Shark' }));
@@ -80,14 +84,16 @@ describe('ProfilePage', () => {
   });
 
   it('shows an error when saving fails and keeps the choice', async () => {
-    mockFetch((_url, init) =>
-      init.method === 'PUT'
-        ? json(400, {
-            status: 400,
-            detail: 'Validation failed',
-            errors: { avatar: 'Unknown avatar' },
-          })
-        : json(200, alice),
+    mockFetch(
+      withLobby((_url, init) =>
+        init.method === 'PUT'
+          ? json(400, {
+              status: 400,
+              detail: 'Validation failed',
+              errors: { avatar: 'Unknown avatar' },
+            })
+          : json(200, alice),
+      ),
     );
     const { user } = renderApp('/profile', validSession());
 
@@ -99,7 +105,7 @@ describe('ProfilePage', () => {
   });
 
   it('is reached from the header', async () => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     const { user, router } = renderApp('/lobby', validSession());
 
     await user.click(await screen.findByRole('link', { name: 'Your profile' }));

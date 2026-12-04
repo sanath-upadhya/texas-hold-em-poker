@@ -150,6 +150,22 @@ class TableApiTest {
     }
 
     @Test
+    void lobbyListsTheStakeLevelsWithTheirTables() throws Exception {
+        String body = mvc.perform(get("/api/tables/levels").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode levels = JSON.readTree(body);
+        assertThat(levels.findValuesAsString("id")).contains("micro", "low", "high");
+        assertThat(levels.get(0).path("bigBlind").asLong()).isEqualTo(2);
+        assertThat(levels.get(0).path("tables").get(0).path("name").asString()).isEqualTo("Penny Lane");
+    }
+
+    @Test
+    void playAtAnUnknownLevelIsNotFound() throws Exception {
+        mvc.perform(post("/api/tables/levels/nope/play").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void tablesNeedALogin() throws Exception {
         mvc.perform(get("/api/tables")).andExpect(status().isUnauthorized());
     }

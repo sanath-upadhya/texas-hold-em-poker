@@ -100,6 +100,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tables/levels/{levelId}/play': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['play'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/auth/register': {
     parameters: {
       query?: never;
@@ -204,6 +220,22 @@ export interface paths {
       cookie?: never;
     };
     get: operations['get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tables/levels': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['levels'];
     put?: never;
     post?: never;
     delete?: never;
@@ -342,6 +374,10 @@ export interface components {
       /** Format: int64 */
       expiresInSeconds: number;
     };
+    PlayResponse: {
+      /** Format: int64 */
+      tableId: number;
+    };
     RegisterRequest: {
       username: string;
       /** Format: email */
@@ -395,6 +431,23 @@ export interface components {
       maxSeats: number;
       /** Format: int32 */
       players: number;
+    };
+    StakeLevelResponse: {
+      id: string;
+      name: string;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int64 */
+      ante: number;
+      /** Format: int64 */
+      minBuyIn: number;
+      /** Format: int64 */
+      maxBuyIn: number;
+      /** Format: int32 */
+      seats: number;
+      tables: components['schemas']['TableSummaryResponse'][];
     };
   };
   responses: never;
@@ -541,6 +594,28 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['SocketTicketResponse'];
+        };
+      };
+    };
+  };
+  play: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        levelId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PlayResponse'];
         };
       };
     };
@@ -699,6 +774,26 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  levels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['StakeLevelResponse'][];
         };
       };
     };
