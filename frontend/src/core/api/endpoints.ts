@@ -7,6 +7,8 @@ import type {
   HandDetailResponse,
   HandListResponse,
   HandStatsResponse,
+  LeaderboardPeriod,
+  LeaderboardResponse,
   LoginRequest,
   PasswordResetResponse,
   PendingRegistrationResponse,
@@ -120,6 +122,9 @@ export function createEndpoints(api: ApiClient) {
       ),
     /** Hands played, hands won and net chips over all your hands. */
     handStats: () => api<HandStatsResponse>('/api/hands/stats'),
+    /** The top 50 by chips won in the period, plus your own line (null if you played no hands). */
+    leaderboard: (period: LeaderboardPeriod) =>
+      api<LeaderboardResponse>(`/api/leaderboard?period=${period.toLowerCase()}`),
     /** One of your hands, street by street. 404 if you didn't play in it. */
     hand: (id: number) => api<HandDetailResponse>(`/api/hands/${id}`),
     /** What a practice table can be set up with: bots, difficulties, blinds and clock speeds. */

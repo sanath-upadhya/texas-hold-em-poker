@@ -420,6 +420,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/leaderboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['get_1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/hands': {
     parameters: {
       query?: never;
@@ -443,7 +459,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['get_1'];
+    get: operations['get_2'];
     put?: never;
     post?: never;
     delete?: never;
@@ -773,6 +789,30 @@ export interface components {
       difficulties: components['schemas']['PracticeDifficultyResponse'][];
       blinds: components['schemas']['PracticeBlindsResponse'][];
       speeds: components['schemas']['TableSpeedResponse'][];
+    };
+    LeaderboardEntryResponse: {
+      /** Format: int32 */
+      rank: number;
+      name: string;
+      avatar: components['schemas']['Avatar'];
+      deleted: boolean;
+      you: boolean;
+      /** Format: int64 */
+      netChips: number;
+      /** Format: int64 */
+      handsPlayed: number;
+      /** Format: int64 */
+      handsWon: number;
+    };
+    LeaderboardResponse: {
+      /** @enum {string} */
+      period: 'WEEK' | 'MONTH' | 'ALL';
+      /** Format: date-time */
+      startsAt: string;
+      /** Format: date-time */
+      endsAt: string;
+      entries: components['schemas']['LeaderboardEntryResponse'][];
+      you: components['schemas']['LeaderboardEntryResponse'];
     };
     HandListResponse: {
       hands: components['schemas']['HandSummaryResponse'][];
@@ -1542,6 +1582,28 @@ export interface operations {
       };
     };
   };
+  get_1: {
+    parameters: {
+      query?: {
+        period?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['LeaderboardResponse'];
+        };
+      };
+    };
+  };
   list_1: {
     parameters: {
       query?: {
@@ -1565,7 +1627,7 @@ export interface operations {
       };
     };
   };
-  get_1: {
+  get_2: {
     parameters: {
       query?: never;
       header?: never;
