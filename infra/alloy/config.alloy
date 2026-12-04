@@ -1,0 +1,73 @@
+// Grafana Alloy: ships the output of every container in this Compose project to Loki.
+// Docs: https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.docker/
+//
+// Labels on every line:
+//   service    the Compose service (backend, frontend, db, openbao, mailpit, loki, grafana, alloy)
+//   container  the container name
+//   stream     stdout or stderr
+//   level      backend only: INFO, WARN, ERROR, ...
+// The backend's request id is kept as structured metadata (request_id), searchable without being a label.
+
+discovery.docker "compose" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "2s"
+
+  // Only this project's containers, not everything else running on the machine.
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("COMPOSE_PROJECT")]
+  }
+}
+
+discovery.relabel "compose" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "compose" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.docker.compose.targets
+  relabel_rules    = discovery.relabel.compose.rules
+  labels           = {"project" = sys.env("COMPOSE_PROJECT")}
+  refresh_interval = "2s"
+  forward_to       = [loki.process.backend.receiver]
+}
+
+loki.process "backend" {
+  // Spring Boot lines look like:
+  // 2026-12-03T16:34:25.878Z  INFO 1 --- [holdem] [exec-10] [cf161511] com.poker...AuthService : Login failed: ...
+  stage.match {
+    selector = "{service=\"backend\"}"
+
+    stage.regex {
+      expression = "^\\S+\\s+(?P<level>TRACE|DEBUG|INFO|WARN|ERROR)\\s+\\d+ --- \\[[^\\]]*\\] \\[[^\\]]*\\] \\[(?P<request_id>[^\\]]*)\\]"
+    }
+    stage.labels {
+      values = {level = ""}
+    }
+    stage.structured_metadata {
+      values = {request_id = ""}
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

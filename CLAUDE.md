@@ -17,18 +17,20 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | `frontend/src/core/` | No React: API client, generated API types, auth store, validation |
 | `frontend/src/ui/`, `features/`, `app/` | Shared components, screens (auth, lobby, rules), routing/guards/layout |
 | `infra/openbao/` | Secrets server config, policy, and `init.sh` (generates secrets on first run) |
-| `docker-compose.yml` | openbao, openbao-init, db (Postgres 16), mailpit, backend, frontend (nginx) |
+| `infra/loki/`, `infra/alloy/`, `infra/grafana/` | Centralised logs: Alloy ships every container's output to Loki; Grafana (provisioned data source + "Hold'em logs" dashboard) |
+| `docker-compose.yml` | openbao, openbao-init, db (Postgres 16), mailpit, backend, frontend (nginx), loki, alloy, grafana |
 
 ## Running
 
 ```bash
-docker compose up --build -d   # app http://localhost:3000, API :8080, emails http://localhost:8025, OpenBao UI :8200
+docker compose up --build -d   # app http://localhost:3000, API :8080, emails http://localhost:8025, OpenBao UI :8200, Grafana :3001
 docker compose down            # stop, keep data
 docker compose down -v         # wipe ALL data; OpenBao and Postgres volumes must always be wiped together
 ```
 
 - Registering needs the 6-digit code from the email: read it in Mailpit (UI or `GET :8025/api/v1/search?query=to:<email>`).
 - Swagger UI: http://localhost:8080/swagger-ui.html
+- Logs: Grafana http://localhost:3001 (admin; password `docker compose exec grafana cat /run/secrets/grafana/admin-password`). `./scripts/check-logs.sh [username]` verifies all services reach Loki.
 
 ## Testing and checks
 
@@ -50,7 +52,7 @@ docker compose down -v         # wipe ALL data; OpenBao and Postgres volumes mus
 - Response DTOs are named `*Response`; `OpenApiConfig` marks their fields required so generated TS types aren't optional.
 - New public endpoints must be added to `permitAll` in `config/SecurityConfig`; everything else requires the JWT (`Authorization: Bearer`).
 - Secrets (JWT key, DB password) live in OpenBao at `secret/holdem`, loaded via Spring Cloud Vault (AppRole). Never put secrets in the repo or `.env` files. Tests set their own JWT secret.
-- Logging: SLF4J, one line per event as `Thing happened: key=value ...`. Never log passwords, codes or tokens; mask emails with `LogValues`. Logs go to stdout and, in Docker, `/var/log/holdem/holdem.log` on the `backend-logs` volume (README "Logs").
+- Logging: SLF4J, one line per event as `Thing happened: key=value ...`. Never log passwords, codes or tokens; mask emails with `LogValues`. Logs go to stdout (shipped to Loki by Alloy; keep the Spring Boot line format, Alloy parses the level and request id from it) and, in Docker, `/var/log/holdem/holdem.log` on the `backend-logs` volume (README "Logs").
 - Use the injected `Clock` bean (not `Instant.now()`) for any time-based rule, so tests can control time.
 - nginx (frontend container) forwards `/api` with `Host $http_host`; the backend trusts forwarded headers. Keep both, or browser POSTs get 403 (CORS).
 - Frontend: mobile-first, touch targets ≥ 44px, real labels/buttons, design tokens in `src/index.css` (`bg-surface`, `text-muted`, `bg-accent`, felt colors). Visual reference: the "Hold'em UI Mockup" design canvas.
