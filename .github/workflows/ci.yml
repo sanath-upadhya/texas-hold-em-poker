@@ -176,6 +176,31 @@ jobs:
           # secret-id and revokes the old one, so a second run can revoke the one a backend just read.
           docker compose up -d --wait --wait-timeout 120
 
+      # Server-managed public tables: once every table at a stake level has at most one free seat,
+      # the table manager opens another one at that level and a backend starts running it.
+      - name: Public tables open as they fill
+        run: |
+          set -euo pipefail
+          sql() { docker compose exec -T db psql -U holdem -d holdem -v ON_ERROR_STOP=1 -tAc "$1"; }
+          open_micro() { sql "SELECT count(*) FROM poker_tables WHERE stake_level = 'micro' AND status = 'OPEN'"; }
+          TABLE=$(sql "SELECT id FROM poker_tables WHERE stake_level = 'micro' AND status = 'OPEN' ORDER BY id LIMIT 1")
+          [ "$(open_micro)" = 1 ] || { echo "Expected one micro table to start with"; exit 1; }
+          # Five stand-in players, straight into the database, leave one of the six seats free.
+          sql "INSERT INTO users (id, username, email, password_hash, avatar) SELECT gen_random_uuid(), 'filler' || i, 'filler' || i || '@example.com', 'x', 'SPADE' FROM generate_series(1, 5) i"
+          sql "INSERT INTO table_seats (table_id, seat_index, user_id, stack) SELECT $TABLE, row_number() OVER () - 1, id, 40 FROM users WHERE username LIKE 'filler%'"
+          for i in $(seq 1 30); do [ "$(open_micro)" -ge 2 ] && break; sleep 1; done
+          [ "$(open_micro)" -ge 2 ] || { echo "No second micro table opened"; exit 1; }
+          NEW=$(sql "SELECT id FROM poker_tables WHERE stake_level = 'micro' AND status = 'OPEN' ORDER BY id DESC LIMIT 1")
+          for i in $(seq 1 15); do OWNER=$(sql "SELECT owner_node FROM table_leases WHERE table_id = $NEW AND expires_at > now()"); [ -n "$OWNER" ] && break; sleep 1; done
+          [ -n "$OWNER" ] || { echo "Nobody runs the new table"; exit 1; }
+          TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"login":"ci_user","password":"ci-password-123"}' \
+            http://localhost:3000/api/auth/login | jq -r .accessToken)
+          curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables | jq -e "any(.[]; .id == $NEW)" > /dev/null
+          echo "Table $NEW opened at the micro level and runs on $OWNER"
+          sql "DELETE FROM table_seats WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'filler%')"
+          sql "DELETE FROM users WHERE username LIKE 'filler%'"
+
       # Every container's logs reach Loki (via Alloy), including ci_user's sign-up and login above,
       # and Grafana's provisioned Loki data source and dashboard work.
       - name: Logs reach Loki and Grafana
