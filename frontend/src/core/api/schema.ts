@@ -36,6 +36,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/users/me/top-up': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['topUpStatus'];
+    put?: never;
+    post: operations['topUp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/delete': {
     parameters: {
       query?: never;
@@ -562,6 +578,19 @@ export interface components {
       login: string;
       password: string;
     };
+    TopUpStatusResponse: {
+      available: boolean;
+      /** Format: int64 */
+      amount: number;
+      /** Format: int64 */
+      totalChips: number;
+      /** Format: int64 */
+      threshold: number;
+      /** Format: int64 */
+      topUpTo: number;
+      /** Format: date-time */
+      nextTopUpAt: string | null;
+    };
     TableSummaryResponse: {
       /** Format: int64 */
       id: number;
@@ -654,6 +683,46 @@ export interface operations {
         'application/json': components['schemas']['UpdateAvatarRequest'];
       };
     };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  topUpStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TopUpStatusResponse'];
+        };
+      };
+    };
+  };
+  topUp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description OK */
       200: {

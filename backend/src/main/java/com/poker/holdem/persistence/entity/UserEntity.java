@@ -53,6 +53,10 @@ public class UserEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** When the user last claimed a free chip top-up; null if never. */
+    @Column(name = "last_top_up_at")
+    private Instant lastTopUpAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -101,6 +105,16 @@ public class UserEntity {
         this.passwordHash = unusableHash;
         this.chipBalance = 0;
         this.deletedAt = now;
+    }
+
+    public Instant getLastTopUpAt() {
+        return lastTopUpAt;
+    }
+
+    /** Adds a free top-up to the balance and records when (for the cooldown). */
+    public void topUp(long amount, Instant now) {
+        credit(amount);
+        this.lastTopUpAt = now;
     }
 
     public Instant getDeletedAt() {

@@ -13,6 +13,8 @@ import { formatChips } from '../../ui/format';
 import { PlayingCard } from '../../ui/PlayingCard';
 import { formatCountdown, useNow } from '../../ui/useNow';
 import { ActionPanel } from './ActionPanel';
+import { BustedPanel } from '../topup/TopUp';
+import { useTopUp } from '../topup/useTopUp';
 import { BuyInForm } from './BuyInForm';
 import { SeatPod } from './SeatPod';
 import { useLiveTable } from './useLiveTable';
@@ -54,6 +56,7 @@ function LiveTable({ tableId }: { tableId: number }) {
   const [error, setError] = useState<string | null>(null);
   /** Asked to leave during a hand they're dealt into: the server only allows it between hands. */
   const [leaving, setLeaving] = useState(false);
+  const topUp = useTopUp();
 
   const refreshBalance = () => {
     void queryClient.invalidateQueries({ queryKey: ['me'] });
@@ -83,6 +86,22 @@ function LiveTable({ tableId }: { tableId: number }) {
     mutationFn: (out: boolean) => (out ? api.sitOut(tableId) : api.sitIn(tableId)),
     onSuccess: () => setError(null),
     onError,
+  });
+  /**
+   * Out of chips: optionally claim the free top-up, then leave the seat and sit straight back
+   * down in it with the most the balance allows (up to the table's maximum buy-in).
+   */
+  const rebuy = useMutation({
+    mutationFn: async ({ seat, topUpFirst }: { seat: number; topUpFirst: boolean }) => {
+      let balance = user?.chipBalance ?? 0;
+      if (topUpFirst) balance = (await topUp.claim.mutateAsync()).chipBalance;
+      await api.standUp(tableId);
+      const maxBuyIn = summary?.maxBuyIn ?? state!.bigBlind * 100;
+      await api.sitDown(tableId, { seat, buyIn: Math.min(maxBuyIn, balance) });
+    },
+    onSuccess: () => setError(null),
+    onError,
+    onSettled: refreshBalance,
   });
   const act = useMutation({
     mutationFn: (action: ActionRequest) => api.act(tableId, action),
@@ -137,6 +156,9 @@ function LiveTable({ tableId }: { tableId: number }) {
   const handRunning = state.street !== 'WAITING';
   const inHand =
     handRunning && !!mySeat && (mySeat.status === 'ACTIVE' || mySeat.status === 'ALL_IN');
+  const minBuyIn = summary?.minBuyIn ?? state.bigBlind * 20;
+  // Seated with nothing left after a hand: offer a rebuy (and the free top-up) instead.
+  const busted = !!mySeat && mySeat.stack === 0 && !inHand;
   const subtitle = `Blinds ${formatChips(state.smallBlind)}/${formatChips(state.bigBlind)} · ${
     state.speedName
   } ${state.actionSeconds} s · ${STREET_LABEL[state.street] ?? state.street}`;
@@ -171,7 +193,7 @@ function LiveTable({ tableId }: { tableId: number }) {
         {pickedSeat !== null && !seated && (
           <BuyInForm
             seat={pickedSeat}
-            minBuyIn={summary?.minBuyIn ?? state.bigBlind * 20}
+            minBuyIn={minBuyIn}
             maxBuyIn={summary?.maxBuyIn ?? state.bigBlind * 100}
             balance={user?.chipBalance ?? 0}
             busy={sitDown.isPending}
@@ -207,7 +229,16 @@ function LiveTable({ tableId }: { tableId: number }) {
                 </span>
               </div>
             )}
-            {state.legalActions.yourTurn ? (
+            {busted ? (
+              <BustedPanel
+                status={topUp.status}
+                canRebuy={(user?.chipBalance ?? 0) >= minBuyIn}
+                busy={rebuy.isPending}
+                onRebuy={(topUpFirst) => rebuy.mutate({ seat: mySeat.seat, topUpFirst })}
+                onLeave={() => standUp.mutate()}
+                leaving={standUp.isPending}
+              />
+            ) : state.legalActions.yourTurn ? (
               <>
                 <TurnClock view={view} />
                 <ActionPanel
@@ -222,7 +253,7 @@ function LiveTable({ tableId }: { tableId: number }) {
                 {waitingText(state, inHand, mySeat.sittingOut)}
               </p>
             )}
-            <div className="flex justify-center gap-2">
+            <div className={`flex justify-center gap-2 ${busted ? 'hidden' : ''}`}>
               <Button
                 variant="ghost"
                 loading={sitOutIn.isPending}
