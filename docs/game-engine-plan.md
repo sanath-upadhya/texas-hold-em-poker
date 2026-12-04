@@ -131,7 +131,7 @@ Sanath answered the open questions on 3 Dec 2026.
 | --- | --- | --- |
 | Message bus | Add Valkey | One Valkey container shared by all servers, as in the drawing above |
 | Where servers run | Several Docker hosts | Each host runs the backend with its own node id (from an env var). One nginx in front lists every backend host; Postgres and Valkey run once and every host connects to them over the network |
-| Action clock | 30 s per decision, 45 s time bank | Stored in the table config, so public tables can change it later |
+| Action clock | 30 s per decision, 45 s time bank | Stored per table (`poker_tables.action_timeout_ms`, `time_bank_ms`). Public tables come in Normal (30 s + 45 s) and Turbo (15 s + 20 s) speeds, picked with a lobby switch |
 | Scale | About 100 tables per server | Each server claims up to 100 table leases. To grow, start the backend on another Docker host and add it to nginx: it picks up free tables on its own. Postgres and Valkey become the limit only at many thousands of tables |
 | Practice tables | In memory, free chips | Practice tables skip leases, `hand_events` and chip balances. They live on the player's own server and vanish on restart, so bots never need user rows in the database |
 

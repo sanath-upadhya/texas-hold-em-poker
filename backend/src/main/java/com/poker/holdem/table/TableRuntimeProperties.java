@@ -23,6 +23,13 @@ public record TableRuntimeProperties(
         botThinkTime = botThinkTime == null ? Duration.ofMillis(1200) : botThinkTime;
     }
 
+    /** These settings with a table's own clock; a null value keeps the server default. */
+    public TableRuntimeProperties withClock(Long actionTimeoutMs, Long timeBankMs) {
+        return new TableRuntimeProperties(
+                actionTimeoutMs == null ? actionTimeout : Duration.ofMillis(actionTimeoutMs),
+                timeBankMs == null ? timeBank : Duration.ofMillis(timeBankMs), nextHandDelay, botThinkTime);
+    }
+
     public static TableRuntimeProperties defaults() {
         return new TableRuntimeProperties(null, null, null, null);
     }

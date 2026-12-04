@@ -133,8 +133,8 @@ function LiveTable({ tableId }: { tableId: number }) {
   const inHand =
     handRunning && !!mySeat && (mySeat.status === 'ACTIVE' || mySeat.status === 'ALL_IN');
   const subtitle = `Blinds ${formatChips(state.smallBlind)}/${formatChips(state.bigBlind)} · ${
-    STREET_LABEL[state.street] ?? state.street
-  }`;
+    state.speedName
+  } ${state.actionSeconds} s · ${STREET_LABEL[state.street] ?? state.street}`;
 
   return (
     <TableFrame title={state.name} subtitle={subtitle} balance={user?.chipBalance}>
@@ -278,12 +278,12 @@ function TableFrame({
             <path d="M15 6l-6 6 6 6" />
           </svg>
         </Link>
-        <div className="flex min-w-0 flex-col items-center">
-          <h1 className="truncate text-[15px] font-semibold">{title}</h1>
-          {subtitle && <span className="truncate text-xs text-muted">{subtitle}</span>}
+        <div className="flex min-w-0 flex-1 flex-col items-center">
+          <h1 className="max-w-full truncate text-[15px] font-semibold">{title}</h1>
+          {subtitle && <span className="max-w-full truncate text-xs text-muted">{subtitle}</span>}
         </div>
         <div
-          className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5"
           title="Chip balance"
         >
           <ChipIcon className="size-3.5 text-accent" />

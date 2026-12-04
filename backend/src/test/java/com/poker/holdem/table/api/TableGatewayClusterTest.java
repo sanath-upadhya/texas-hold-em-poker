@@ -25,6 +25,7 @@ import com.poker.holdem.table.BotPolicy;
 import com.poker.holdem.table.ClusterProperties;
 import com.poker.holdem.table.CommandLog;
 import com.poker.holdem.table.JpaTablePersistence;
+import com.poker.holdem.table.PublicTableProperties;
 import com.poker.holdem.table.TableActor;
 import com.poker.holdem.table.TableLeases;
 import com.poker.holdem.table.TableRuntimeProperties;
@@ -113,7 +114,8 @@ class TableGatewayClusterTest {
         serverB = new TableService(tables, seats, users, transactions, hands, commandLog, persistenceB, timers,
                 botPolicy, runtime, clock, tx, gameLog, leasesB);
         busB = new ValkeyTableBus(SharedValkey.url(), propsB.nodeId());
-        TableHost hostB = new TableHost(serverB, new TableResponses(serverB, clock), busB);
+        TableHost hostB = new TableHost(serverB, new TableResponses(serverB, clock, new PublicTableProperties(false, null, null, null, null),
+                TableRuntimeProperties.defaults()), busB);
         gatewayB = new TableGateway(serverB, leasesB, hostB, busB, tables);
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);

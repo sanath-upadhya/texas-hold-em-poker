@@ -10,6 +10,7 @@ import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.support.SharedPostgres;
 import com.poker.holdem.support.TestMailConfig;
 import com.poker.holdem.table.PublicTableProperties.Level;
+import com.poker.holdem.table.PublicTableProperties.Speed;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,8 @@ class TableManagerTest {
     @Autowired TableClaimer claimer;
 
     private String levelId;
+    private static final Speed NORMAL = new Speed("normal", "Normal", null, null);
+
     private Level level;
     private TableManager manager;
     private final List<UUID> createdUsers = new ArrayList<>();
@@ -61,7 +64,7 @@ class TableManagerTest {
 
     private TableManager managerOn(String node, Duration emptyCloseAfter) {
         return new TableManager(jdbc, tx, new PublicTableProperties(false, Duration.ofSeconds(10), emptyCloseAfter,
-                List.of(level)), new ClusterProperties(node, null, null, null, false));
+                List.of(level), null), new ClusterProperties(node, null, null, null, false));
     }
 
     @AfterEach
@@ -83,41 +86,63 @@ class TableManagerTest {
     @Test
     void opensTheLevelsMinimumWithItsSettings() {
         manager.manage();
-        List<TableManager.TableLoad> open = manager.load(levelId);
+        List<TableManager.TableLoad> open = manager.load(levelId, "normal");
         assertThat(open).hasSize(1);
         String name = jdbc.sql("SELECT name FROM poker_tables WHERE id = :t").param("t", open.getFirst().id())
                 .query(String.class).single();
         assertThat(name).isEqualTo(level.name());
 
         manager.manage();
-        assertThat(manager.load(levelId)).hasSize(1).first().extracting(TableManager.TableLoad::seats).isEqualTo(3);
+        assertThat(manager.load(levelId, "normal")).hasSize(1).first().extracting(TableManager.TableLoad::seats).isEqualTo(3);
+    }
+
+    @Test
+    void keepsTablesAtEverySpeed() {
+        Speed turbo = new Speed("turbo", "Turbo", Duration.ofSeconds(15), Duration.ofSeconds(20));
+        TableManager speedy = new TableManager(jdbc, tx, new PublicTableProperties(false, Duration.ofSeconds(10),
+                Duration.ZERO, List.of(level), List.of(NORMAL, turbo)),
+                new ClusterProperties("node-" + UUID.randomUUID(), null, null, null, false));
+        speedy.manage();
+
+        assertThat(speedy.load(levelId, "normal")).hasSize(1);
+        List<TableManager.TableLoad> fast = speedy.load(levelId, "turbo");
+        assertThat(fast).hasSize(1);
+        var row = jdbc.sql("SELECT name, action_timeout_ms, time_bank_ms FROM poker_tables WHERE id = :t")
+                .param("t", fast.getFirst().id())
+                .query((rs, i) -> List.of(rs.getString(1), rs.getLong(2), rs.getLong(3))).single();
+        assertThat(row).containsExactly(level.name() + " Turbo", 15_000L, 20_000L);
+
+        speedy.open(level, turbo);
+        String second = jdbc.sql("SELECT name FROM poker_tables WHERE stake_level = :l AND speed = 'turbo' ORDER BY id DESC LIMIT 1")
+                .param("l", levelId).query(String.class).single();
+        assertThat(second).isEqualTo(level.name() + " Turbo 2");
     }
 
     @Test
     void opensAnotherTableOnceEveryTableHasAtMostOneFreeSeat() {
         manager.manage();
-        long first = manager.load(levelId).getFirst().id();
+        long first = manager.load(levelId, "normal").getFirst().id();
         seat(first, 0);
         manager.manage();
-        assertThat(manager.load(levelId)).hasSize(1);
+        assertThat(manager.load(levelId, "normal")).hasSize(1);
 
         seat(first, 1); // 1 of 3 seats left
         manager.manage();
-        List<TableManager.TableLoad> open = manager.load(levelId);
+        List<TableManager.TableLoad> open = manager.load(levelId, "normal");
         assertThat(open).hasSize(2);
         String second = jdbc.sql("SELECT name FROM poker_tables WHERE id = :t").param("t", open.get(1).id())
                 .query(String.class).single();
         assertThat(second).isEqualTo(level.name() + " 2");
 
         manager.manage(); // the new table has room: nothing more
-        assertThat(manager.load(levelId)).hasSize(2);
+        assertThat(manager.load(levelId, "normal")).hasSize(2);
     }
 
     @Test
     void neverOpensMoreThanTheLevelsMaximum() {
         manager.manage();
         for (int i = 0; i < 5; i++) {
-            for (TableManager.TableLoad t : manager.load(levelId)) {
+            for (TableManager.TableLoad t : manager.load(levelId, "normal")) {
                 if (t.seated() < 2) {
                     seat(t.id(), 0);
                     seat(t.id(), 1);
@@ -125,52 +150,52 @@ class TableManagerTest {
             }
             manager.manage();
         }
-        assertThat(manager.load(levelId)).hasSize(3);
+        assertThat(manager.load(levelId, "normal")).hasSize(3);
     }
 
     @Test
     void closesExtraTablesOnceEmptyKeepingTheMinimum() {
         manager.manage();
-        long first = manager.load(levelId).getFirst().id();
+        long first = manager.load(levelId, "normal").getFirst().id();
         seat(first, 0);
         UUID second = seat(first, 1);
         manager.manage();
-        long extra = manager.load(levelId).get(1).id();
+        long extra = manager.load(levelId, "normal").get(1).id();
 
         // The second player leaves: the first table has room again and the extra one is empty.
         jdbc.sql("DELETE FROM table_seats WHERE user_id = :u").param("u", second).update();
         manager.manage(); // notes that it is empty...
         manager.manage(); // ...and closes it (empty-close-after is 0 here)
-        assertThat(manager.load(levelId)).extracting(TableManager.TableLoad::id).containsExactly(first);
+        assertThat(manager.load(levelId, "normal")).extracting(TableManager.TableLoad::id).containsExactly(first);
         assertThat(status(extra)).isEqualTo("CLOSED");
 
         // The last table stays even when empty: it is the level's minimum.
         jdbc.sql("DELETE FROM table_seats WHERE table_id = :t").param("t", first).update();
         manager.manage();
         manager.manage();
-        assertThat(manager.load(levelId)).hasSize(1);
+        assertThat(manager.load(levelId, "normal")).hasSize(1);
     }
 
     @Test
     void anEmptyTableWaitsBeforeClosing() {
         TableManager patient = managerOn("node-" + UUID.randomUUID(), Duration.ofMinutes(10));
         patient.manage();
-        long first = patient.load(levelId).getFirst().id();
-        patient.open(level);
+        long first = patient.load(levelId, "normal").getFirst().id();
+        patient.open(level, NORMAL);
         patient.manage();
         patient.manage();
-        assertThat(patient.load(levelId)).hasSize(2);
+        assertThat(patient.load(levelId, "normal")).hasSize(2);
 
         jdbc.sql("UPDATE poker_tables SET empty_since = now() - interval '11 minutes' WHERE stake_level = :l")
                 .param("l", levelId).update();
         patient.manage();
-        assertThat(patient.load(levelId)).extracting(TableManager.TableLoad::id).containsExactly(first);
+        assertThat(patient.load(levelId, "normal")).extracting(TableManager.TableLoad::id).containsExactly(first);
     }
 
     @Test
     void aTableWithSomeoneSeatedIsNotClosed() {
         manager.manage();
-        long table = manager.load(levelId).getFirst().id();
+        long table = manager.load(levelId, "normal").getFirst().id();
         seat(table, 0);
         assertThat(manager.close(table)).isFalse();
         assertThat(status(table)).isEqualTo("OPEN");
@@ -191,7 +216,7 @@ class TableManagerTest {
     @Test
     void aClosedTableStopsWhereItRunsAndTakesNoBuyIns() {
         manager.manage();
-        long table = manager.load(levelId).getFirst().id();
+        long table = manager.load(levelId, "normal").getFirst().id();
         tables.open(table);
         UUID user = createUser();
         jdbc.sql("UPDATE poker_tables SET status = 'CLOSED' WHERE id = :t").param("t", table).update();

@@ -1,6 +1,7 @@
 package com.poker.holdem.table;
 
 import com.poker.holdem.table.PublicTableProperties.Level;
+import com.poker.holdem.table.PublicTableProperties.Speed;
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Keeps the public tables: for each stake level in {@code app.public-tables.levels}, at least
+ * Keeps the public tables: for each stake level in {@code app.public-tables.levels} and each clock
+ * speed in {@code app.public-tables.speeds} (counted separately), at least
  * {@code min-tables} open, another one opened when every table at the level is full or has one
  * free seat left (up to {@code max-tables}), and extra tables closed once they have been empty
  * for {@code empty-close-after}.
@@ -98,23 +100,25 @@ public class TableManager {
     void manage() {
         markEmptyTables();
         for (Level level : props.levels()) {
-            manage(level);
+            for (Speed speed : props.speeds()) {
+                manage(level, speed);
+            }
         }
     }
 
-    private void manage(Level level) {
-        List<TableLoad> tables = load(level.id());
+    private void manage(Level level, Speed speed) {
+        List<TableLoad> tables = load(level.id(), speed.id());
         if (tables.size() < level.minTables()) {
             for (int i = tables.size(); i < level.minTables(); i++) {
-                open(level);
+                open(level, speed);
             }
             return;
         }
         if (tables.size() < level.maxTables() && tables.stream().allMatch(t -> t.freeSeats() <= 1)) {
-            open(level);
+            open(level, speed);
             return;
         }
-        closeIdleTables(level, tables);
+        closeIdleTables(level, speed, tables);
     }
 
     /**
@@ -122,7 +126,7 @@ public class TableManager {
      * minimum and always at least one table with two free seats (else the next round would open
      * a table again).
      */
-    private void closeIdleTables(Level level, List<TableLoad> tables) {
+    private void closeIdleTables(Level level, Speed speed, List<TableLoad> tables) {
         List<TableLoad> remaining = new ArrayList<>(tables);
         for (TableLoad table : tables.reversed()) {
             if (remaining.size() <= level.minTables()) {
@@ -134,7 +138,8 @@ public class TableManager {
             boolean roomElsewhere = remaining.stream().anyMatch(t -> t.id() != table.id() && t.freeSeats() >= 2);
             if (roomElsewhere && close(table.id())) {
                 remaining.remove(table);
-                log.info("Public table closed: table={} level={} reason=empty", table.id(), level.id());
+                log.info("Public table closed: table={} level={} speed={} reason=empty", table.id(), level.id(),
+                        speed.id());
             }
         }
     }
@@ -149,39 +154,47 @@ public class TableManager {
                 """).update();
     }
 
-    /** The level's open tables, oldest first. */
-    List<TableLoad> load(String levelId) {
+    /** The open tables at the level and speed, oldest first. */
+    List<TableLoad> load(String levelId, String speedId) {
         return jdbc.sql("""
                 SELECT t.id, t.max_seats,
                        (SELECT count(*) FROM table_seats s WHERE s.table_id = t.id) AS seated,
                        (t.empty_since IS NOT NULL AND t.empty_since <= now() - :after * interval '1 millisecond') AS idle
                 FROM poker_tables t
-                WHERE t.status = 'OPEN' AND t.stake_level = :level
+                WHERE t.status = 'OPEN' AND t.stake_level = :level AND t.speed = :speed
                 ORDER BY t.id
                 """)
-                .param("level", levelId).param("after", props.emptyCloseAfter().toMillis())
+                .param("level", levelId).param("speed", speedId).param("after", props.emptyCloseAfter().toMillis())
                 .query((rs, i) -> new TableLoad(rs.getLong("id"), rs.getInt("max_seats"), rs.getInt("seated"),
                         rs.getBoolean("idle")))
                 .list();
     }
 
-    /** Adds a table at the level; a server claims it on its next round. */
-    long open(Level level) {
-        int number = jdbc.sql("SELECT count(*) FROM poker_tables WHERE stake_level = :level")
-                .param("level", level.id()).query(Integer.class).single() + 1;
-        String name = number == 1 ? level.name() : level.name() + " " + number;
+    /**
+     * Adds a table at the level and speed; a server claims it on its next round. Tables at the
+     * default speed are named after the level ("Main Street", "Main Street 2"), others also after
+     * the speed ("Main Street Turbo", "Main Street Turbo 2").
+     */
+    long open(Level level, Speed speed) {
+        int number = jdbc.sql("SELECT count(*) FROM poker_tables WHERE stake_level = :level AND speed = :speed")
+                .param("level", level.id()).param("speed", speed.id()).query(Integer.class).single() + 1;
+        String base = speed.equals(props.defaultSpeed()) ? level.name() : level.name() + " " + speed.name();
+        String name = number == 1 ? base : base + " " + number;
         long id = jdbc.sql("""
                 INSERT INTO poker_tables (name, max_seats, small_blind, big_blind, ante, min_buy_in, max_buy_in,
-                                          stake_level)
-                VALUES (:name, :seats, :sb, :bb, :ante, :minBuyIn, :maxBuyIn, :level)
+                                          stake_level, speed, action_timeout_ms, time_bank_ms)
+                VALUES (:name, :seats, :sb, :bb, :ante, :minBuyIn, :maxBuyIn, :level, :speed, :action, :bank)
                 RETURNING id
                 """)
+                .param("speed", speed.id())
+                .param("action", speed.actionTimeout() == null ? null : speed.actionTimeout().toMillis(), java.sql.Types.BIGINT)
+                .param("bank", speed.timeBank() == null ? null : speed.timeBank().toMillis(), java.sql.Types.BIGINT)
                 .param("name", name).param("seats", level.seats()).param("sb", level.smallBlind())
                 .param("bb", level.bigBlind()).param("ante", level.ante()).param("minBuyIn", level.minBuyIn())
                 .param("maxBuyIn", level.maxBuyIn()).param("level", level.id())
                 .query(Long.class).single();
-        log.info("Public table opened: table={} level={} name=\"{}\" blinds={}/{}", id, level.id(), name,
-                level.smallBlind(), level.bigBlind());
+        log.info("Public table opened: table={} level={} speed={} name=\"{}\" blinds={}/{}", id, level.id(),
+                speed.id(), name, level.smallBlind(), level.bigBlind());
         return id;
     }
 

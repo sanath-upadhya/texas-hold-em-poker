@@ -228,6 +228,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tables/speeds': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['speeds'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tables/levels': {
     parameters: {
       query?: never;
@@ -356,6 +372,12 @@ export interface components {
       seats: components['schemas']['SeatResponse'][];
       legalActions: components['schemas']['LegalActionsResponse'];
       actionClock: components['schemas']['ActionClockResponse'];
+      speed: string;
+      speedName: string;
+      /** Format: int64 */
+      actionSeconds: number;
+      /** Format: int64 */
+      timeBankSeconds: number;
     };
     SitDownRequest: {
       /** Format: int32 */
@@ -431,6 +453,19 @@ export interface components {
       maxSeats: number;
       /** Format: int32 */
       players: number;
+      speed: string;
+      /** Format: int64 */
+      actionSeconds: number;
+      /** Format: int64 */
+      timeBankSeconds: number;
+    };
+    TableSpeedResponse: {
+      id: string;
+      name: string;
+      /** Format: int64 */
+      actionSeconds: number;
+      /** Format: int64 */
+      timeBankSeconds: number;
     };
     StakeLevelResponse: {
       id: string;
@@ -600,7 +635,9 @@ export interface operations {
   };
   play: {
     parameters: {
-      query?: never;
+      query?: {
+        speed?: string;
+      };
       header?: never;
       path: {
         levelId: string;
@@ -774,6 +811,26 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
+  speeds: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableSpeedResponse'][];
         };
       };
     };

@@ -146,7 +146,7 @@ public class TableService {
 
         ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("table-" + tableId).factory());
         TableActor actor = new TableActor(tableId, TableEngine.restore(config, snapshot), persistence, timers,
-                thread, clock, props, random, botPolicy, new SecureRandom());
+                thread, clock, clockOf(info), random, botPolicy, new SecureRandom());
         join(actor.recover(config, snapshot, handLog));
         live.put(tableId, new LiveTable(info, actor, thread));
         infos.put(tableId, info);
@@ -371,6 +371,11 @@ public class TableService {
     }
 
     /** The table's settings, if it runs (or ran) on this server. */
+    /** The table's timing: the server's settings with the table's own clock. */
+    public TableRuntimeProperties clockOf(PokerTableEntity info) {
+        return props.withClock(info.getActionTimeoutMs(), info.getTimeBankMs());
+    }
+
     public PokerTableEntity info(long tableId) {
         PokerTableEntity info = infos.get(tableId);
         return info != null ? info : table(tableId).info();

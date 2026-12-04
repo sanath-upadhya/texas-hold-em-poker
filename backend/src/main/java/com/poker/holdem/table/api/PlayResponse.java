@@ -1,4 +1,4 @@
 package com.poker.holdem.table.api;
 
-/** Where to play: a table at the chosen stake level with a seat for you. */
+/** Where Play dealt you in: the table you now sit at. */
 public record PlayResponse(long tableId) {}

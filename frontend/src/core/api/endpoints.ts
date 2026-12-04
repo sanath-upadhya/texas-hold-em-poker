@@ -10,6 +10,7 @@ import type {
   SitDownRequest,
   SocketTicketResponse,
   StakeLevelResponse,
+  TableSpeedResponse,
   TableStateResponse,
   TableSummaryResponse,
   UserResponse,
@@ -39,13 +40,20 @@ export function createEndpoints(api: ApiClient) {
       api<UserResponse>('/api/users/me/avatar', { method: 'PUT', json: { avatar } }),
 
     tables: () => api<TableSummaryResponse[]>('/api/tables'),
-    /** The public stake levels, each with its open tables. */
+    /** The clock speeds (Normal, Turbo…), the default first. */
+    speeds: () => api<TableSpeedResponse[]>('/api/tables/speeds'),
+    /** The public stake levels, each with its open tables at every speed. */
     levels: () => api<StakeLevelResponse[]>('/api/tables/levels'),
-    /** A table at the stake level with a seat for you (yours, the busiest with room, or a new one). */
-    play: (levelId: string) =>
-      api<PlayResponse>(`/api/tables/levels/${encodeURIComponent(levelId)}/play`, {
-        method: 'POST',
-      }),
+    /**
+     * Deals you in at the stake level and clock speed: your table, else a free seat at the busiest
+     * table with room, else at a new one, buying in with the level's maximum (or your balance).
+     */
+    play: (levelId: string, speed?: string) =>
+      api<PlayResponse>(
+        `/api/tables/levels/${encodeURIComponent(levelId)}/play` +
+          (speed ? `?speed=${encodeURIComponent(speed)}` : ''),
+        { method: 'POST' },
+      ),
     table: (tableId: number) => api<TableStateResponse>(`/api/tables/${tableId}`),
     /** Moves `buyIn` chips from the balance to the table. */
     sitDown: (tableId: number, body: SitDownRequest) =>
