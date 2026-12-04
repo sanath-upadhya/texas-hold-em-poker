@@ -40,6 +40,11 @@
     @apply bg-bg font-sans text-text antialiased;
     font-variant-numeric: tabular-nums;
   }
+  /* Tailwind 4 resets buttons to the default arrow cursor; show the hand on anything clickable. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
