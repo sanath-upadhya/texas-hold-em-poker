@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import type { Avatar as AvatarKey, UserResponse } from '../../core/api/types';
 import { Alert } from '../../ui/Alert';
@@ -8,6 +9,9 @@ import { AVATAR_ART, AVATAR_GROUPS } from '../../ui/avatars';
 import { Button } from '../../ui/Button';
 import { ChipIcon } from '../../ui/ChipIcon';
 import { formatChips, formatDate } from '../../ui/format';
+
+/** After a successful save, the page goes back to the lobby after this long. */
+export const REDIRECT_AFTER_SAVE_MS = 3000;
 
 /** The signed-in player's details, and a picker to change their avatar. */
 export function ProfilePage() {
@@ -41,6 +45,15 @@ function ProfileContent({ user }: { user: UserResponse }) {
   });
 
   const changed = selected !== user.avatar;
+
+  // Saved: show the confirmation briefly, then go back to the lobby. Picking another avatar in the
+  // meantime resets the mutation, which cancels the redirect.
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!save.isSuccess) return;
+    const timer = setTimeout(() => navigate('/lobby'), REDIRECT_AFTER_SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [save.isSuccess, navigate]);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -116,7 +129,9 @@ function ProfileContent({ user }: { user: UserResponse }) {
         {save.isError && (
           <Alert tone="error">Couldn't save your avatar. {save.error.message}</Alert>
         )}
-        {save.isSuccess && !changed && <Alert tone="success">Avatar saved.</Alert>}
+        {save.isSuccess && !changed && (
+          <Alert tone="success">Profile saved. Taking you back to the lobby…</Alert>
+        )}
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           {changed && (
@@ -125,7 +140,7 @@ function ProfileContent({ user }: { user: UserResponse }) {
             </Button>
           )}
           <Button type="submit" disabled={!changed} loading={save.isPending}>
-            Save avatar
+            Save profile
           </Button>
         </div>
       </form>
