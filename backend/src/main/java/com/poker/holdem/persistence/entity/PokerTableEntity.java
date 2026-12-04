@@ -46,6 +46,10 @@ public class PokerTableEntity {
     @Column(nullable = false, length = 16)
     private TableStatus status = TableStatus.OPEN;
 
+    /** The public stake level this table belongs to (server-managed), or null. */
+    @Column(name = "stake_level", length = 32)
+    private String stakeLevel;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -107,6 +111,10 @@ public class PokerTableEntity {
 
     public void setStatus(TableStatus status) {
         this.status = status;
+    }
+
+    public String getStakeLevel() {
+        return stakeLevel;
     }
 
     public Instant getCreatedAt() {

@@ -1,5 +1,6 @@
 package com.poker.holdem.table.api;
 
+import com.poker.holdem.table.PublicTables;
 import com.poker.holdem.table.TableService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -28,18 +29,38 @@ public class TableController {
     private final TableGateway gateway;
     private final TableResponses responses;
     private final SocketTickets tickets;
+    private final PublicTables publicTables;
 
     public TableController(TableService tables, TableGateway gateway, TableResponses responses,
-                           SocketTickets tickets) {
+                           SocketTickets tickets, PublicTables publicTables) {
         this.tables = tables;
         this.gateway = gateway;
         this.responses = responses;
         this.tickets = tickets;
+        this.publicTables = publicTables;
     }
 
     @GetMapping
     public List<TableSummaryResponse> list() {
         return tables.listTables().stream().map(responses::summary).toList();
+    }
+
+    /** The public stake levels, each with its open tables. */
+    @GetMapping("/levels")
+    public List<StakeLevelResponse> levels() {
+        return publicTables.levels().stream().map(l -> new StakeLevelResponse(l.level().id(), l.level().name(),
+                l.level().smallBlind(), l.level().bigBlind(), l.level().ante(), l.level().minBuyIn(),
+                l.level().maxBuyIn(), l.level().seats(), l.tables().stream().map(responses::summary).toList()))
+                .toList();
+    }
+
+    /**
+     * A table at the stake level with a seat for the caller (the one they sit at, the busiest one
+     * with room, or a new one). Sitting down is then up to them.
+     */
+    @PostMapping("/levels/{levelId}/play")
+    public PlayResponse play(@AuthenticationPrincipal Jwt jwt, @PathVariable String levelId) {
+        return new PlayResponse(publicTables.tableFor(levelId, userId(jwt)));
     }
 
     @GetMapping("/{tableId}")

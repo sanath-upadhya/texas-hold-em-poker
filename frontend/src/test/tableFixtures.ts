@@ -1,4 +1,9 @@
-import type { SeatResponse, TableStateResponse, TableSummaryResponse } from '../core/api/types';
+import type {
+  SeatResponse,
+  StakeLevelResponse,
+  TableStateResponse,
+  TableSummaryResponse,
+} from '../core/api/types';
 
 export const pennyLane: TableSummaryResponse = {
   id: 1,
@@ -11,6 +16,21 @@ export const pennyLane: TableSummaryResponse = {
   maxSeats: 6,
   players: 1,
 };
+
+/** The 1/2 stake level with the given tables (Penny Lane by default). */
+export function microLevel(tables: TableSummaryResponse[] = [pennyLane]): StakeLevelResponse {
+  return {
+    id: 'micro',
+    name: 'Penny Lane',
+    smallBlind: 1,
+    bigBlind: 2,
+    ante: 0,
+    minBuyIn: 40,
+    maxBuyIn: 200,
+    seats: 6,
+    tables,
+  };
+}
 
 export function seat(overrides: Partial<SeatResponse> = {}): SeatResponse {
   return {

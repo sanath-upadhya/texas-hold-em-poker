@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { alice, json, mockFetch, renderApp, validSession } from '../../test/helpers';
+import { alice, json, mockFetch, renderApp, validSession, withLobby } from '../../test/helpers';
 
 describe('Rules tab', () => {
   it('appears after login and opens the rules', async () => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     const { user, router } = renderApp('/lobby', validSession());
 
     const nav = screen.getAllByRole('navigation', { name: 'Main' })[0];
@@ -26,7 +26,7 @@ describe('Rules tab', () => {
   });
 
   it('can go back to the lobby', async () => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     const { user } = renderApp('/rules', validSession());
     const nav = screen.getAllByRole('navigation', { name: 'Main' })[0];
     await user.click(within(nav).getByRole('link', { name: 'Lobby' }));
@@ -39,7 +39,7 @@ describe('Rules tab', () => {
   });
 
   it('keeps the header (balance, log out) on the rules page', async () => {
-    mockFetch(() => json(200, { ...alice, chipBalance: 48_200 }));
+    mockFetch(withLobby(() => json(200, { ...alice, chipBalance: 48_200 })));
     renderApp('/rules', validSession());
     expect(await screen.findByText('48,200')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
@@ -48,7 +48,7 @@ describe('Rules tab', () => {
 
 describe('RulesPage content', () => {
   it('covers every part of the game', () => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     renderApp('/rules', validSession());
     for (const heading of [
       'The goal',
@@ -67,7 +67,7 @@ describe('RulesPage content', () => {
   });
 
   it('lists the ten hands from strongest to weakest, each with five example cards', () => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     renderApp('/rules', validSession());
     const section = screen.getByRole('region', { name: 'Hand rankings' });
     const hands = within(section)

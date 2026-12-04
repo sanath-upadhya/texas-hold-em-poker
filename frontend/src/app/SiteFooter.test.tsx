@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { alice, json, mockFetch, renderApp, validSession } from '../test/helpers';
+import { alice, json, mockFetch, renderApp, validSession, withLobby } from '../test/helpers';
 
 const EXPECTED_LINKS = [
   ['Facebook', 'https://www.facebook.com/'],
@@ -24,7 +24,7 @@ describe('Site footer', () => {
   );
 
   it.each(['/lobby', '/rules'])('is on the signed-in page %s', (path) => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     renderApp(path, validSession());
     expect(footer()).toBeInTheDocument();
   });
@@ -53,7 +53,7 @@ describe('Site footer', () => {
   });
 
   it('opens the Terms and Conditions page when signed in', async () => {
-    mockFetch(() => json(200, alice));
+    mockFetch(withLobby(() => json(200, alice)));
     const { user, router } = renderApp('/lobby', validSession());
     await user.click(within(footer()).getByRole('link', { name: 'Terms and Conditions' }));
     expect(router.state.location.pathname).toBe('/terms');
