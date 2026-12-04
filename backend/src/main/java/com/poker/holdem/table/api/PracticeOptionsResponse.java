@@ -1,6 +1,5 @@
 package com.poker.holdem.table.api;
 
-import com.poker.holdem.table.practice.BotDifficulty;
 import java.util.List;
 
 /**
@@ -8,11 +7,6 @@ import java.util.List;
  * starts with {@code startingBigBlinds} big blinds of practice chips. A speed with
  * {@code actionSeconds} 0 has no clock.
  */
-public record PracticeOptionsResponse(int maxBots, int startingBigBlinds, List<Difficulty> difficulties,
-                                      List<Blinds> blinds, List<TableSpeedResponse> speeds) {
-
-    /** {@code available} is false for difficulties that can't be picked yet. */
-    public record Difficulty(BotDifficulty id, String name, boolean available) {}
-
-    public record Blinds(String levelId, long smallBlind, long bigBlind) {}
-}
+public record PracticeOptionsResponse(int maxBots, int startingBigBlinds,
+                                      List<PracticeDifficultyResponse> difficulties,
+                                      List<PracticeBlindsResponse> blinds, List<TableSpeedResponse> speeds) {}

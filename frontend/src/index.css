@@ -60,3 +60,56 @@
     }
   }
 }
+
+/* The practice style slider: green (cautious) to red (aggressive). */
+.style-slider {
+  appearance: none;
+  background: transparent;
+}
+.style-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    var(--color-success),
+    var(--color-accent),
+    var(--color-danger)
+  );
+}
+.style-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    var(--color-success),
+    var(--color-accent),
+    var(--color-danger)
+  );
+}
+.style-slider::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--color-text);
+  border: 3px solid var(--color-bg);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+.style-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--color-text);
+  border: 3px solid var(--color-bg);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+.style-slider.is-mixed::-webkit-slider-thumb {
+  opacity: 0;
+}
+.style-slider.is-mixed::-moz-range-thumb {
+  opacity: 0;
+}
+.style-slider.is-mixed::-webkit-slider-runnable-track {
+  opacity: 0.45;
+}

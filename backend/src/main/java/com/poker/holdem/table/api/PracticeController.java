@@ -49,10 +49,10 @@ public class PracticeController {
     public PracticeOptionsResponse options() {
         return new PracticeOptionsResponse(practice.properties().maxBots(), practice.properties().startingBigBlinds(),
                 Arrays.stream(BotDifficulty.values())
-                        .map(d -> new PracticeOptionsResponse.Difficulty(d, d.displayName(), d.available()))
+                        .map(d -> new PracticeDifficultyResponse(d, d.displayName(), d.available()))
                         .toList(),
                 practice.blinds().stream()
-                        .map(l -> new PracticeOptionsResponse.Blinds(l.id(), l.smallBlind(), l.bigBlind()))
+                        .map(l -> new PracticeBlindsResponse(l.id(), l.smallBlind(), l.bigBlind()))
                         .toList(),
                 practice.speeds().stream()
                         .map(s -> new TableSpeedResponse(s.id(), s.name(), s.clock().actionTimeout().toSeconds(),

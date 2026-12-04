@@ -8,6 +8,9 @@ import type {
   PasswordResetResponse,
   PendingRegistrationResponse,
   PlayResponse,
+  PracticeOptionsResponse,
+  PracticeRequest,
+  PracticeTableResponse,
   RegisterRequest,
   ResetPasswordRequest,
   SitDownRequest,
@@ -107,6 +110,17 @@ export function createEndpoints(api: ApiClient) {
     /** After a hand: turns face up the cards you kept hidden (won without a showdown, or mucked). */
     showCards: (tableId: number) =>
       api<TableStateResponse>(`/api/tables/${tableId}/show-cards`, { method: 'POST' }),
+    /** What a practice table can be set up with: bots, difficulties, blinds and clock speeds. */
+    practiceOptions: () => api<PracticeOptionsResponse>('/api/practice/options'),
+    /** Your practice table; 404 if you have none (or it has ended). */
+    practiceTable: () => api<PracticeTableResponse>('/api/practice'),
+    /** Opens a practice table against bots with free practice chips, ending your old one. */
+    startPractice: (body: PracticeRequest) =>
+      api<PracticeTableResponse>('/api/practice', { method: 'POST', json: body }),
+    /** Ends your practice table. */
+    endPractice: () => api<void>('/api/practice', { method: 'DELETE' }),
+    /** Between hands, refills your practice stack for free. 409 if it's already full. */
+    practiceRebuy: () => api<TableStateResponse>('/api/practice/rebuy', { method: 'POST' }),
     /** A one-time ticket for opening the table WebSocket (valid for 30 s). */
     socketTicket: () => api<SocketTicketResponse>('/api/tables/socket-ticket', { method: 'POST' }),
   };

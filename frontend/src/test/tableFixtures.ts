@@ -1,4 +1,5 @@
 import type {
+  PracticeOptionsResponse,
   SeatResponse,
   StakeLevelResponse,
   TableSpeedResponse,
@@ -129,6 +130,49 @@ export function aliceToAct(overrides: Partial<TableStateResponse> = {}): TableSt
       maxRaiseTo: 200,
     },
     actionClock: { seat: 2, actionMsLeft: 30_000, timeBankMsLeft: 45_000 },
+    ...overrides,
+  });
+}
+
+export const practiceOptions: PracticeOptionsResponse = {
+  maxBots: 8,
+  startingBigBlinds: 100,
+  difficulties: [
+    { id: 'EASY', name: 'Easy', available: true },
+    { id: 'MEDIUM', name: 'Medium', available: false },
+    { id: 'HARD', name: 'Hard', available: false },
+  ],
+  blinds: [
+    { levelId: 'micro', smallBlind: 1, bigBlind: 2 },
+    { levelId: 'low', smallBlind: 5, bigBlind: 10 },
+    { levelId: 'high', smallBlind: 50, bigBlind: 100 },
+  ],
+  speeds: [
+    { id: 'normal', name: 'Normal', actionSeconds: 30, timeBankSeconds: 45 },
+    { id: 'turbo', name: 'Turbo', actionSeconds: 15, timeBankSeconds: 20 },
+    { id: 'relaxed', name: 'Relaxed', actionSeconds: 0, timeBankSeconds: 0 },
+  ],
+};
+
+/** A practice table at 5/10 on the Relaxed clock: the viewer (alice, seat 0) and two bots. */
+export function practiceState(overrides: Partial<TableStateResponse> = {}): TableStateResponse {
+  return tableState({
+    tableId: -7,
+    name: 'Practice · 2 bots',
+    smallBlind: 5,
+    bigBlind: 10,
+    maxSeats: 3,
+    yourSeat: 0,
+    practice: true,
+    speed: 'relaxed',
+    speedName: 'Relaxed',
+    actionSeconds: 0,
+    timeBankSeconds: 0,
+    seats: [
+      seat({ seat: 0, playerId: 'alice-id', name: 'alice', avatar: 'FOX', stack: 1000 }),
+      seat({ seat: 1, playerId: 'bot-0', name: 'Ace', avatar: 'SHARK', stack: 1000 }),
+      seat({ seat: 2, playerId: 'bot-1', name: 'Nova', avatar: 'FOX', stack: 1000 }),
+    ],
     ...overrides,
   });
 }
