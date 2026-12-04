@@ -9,6 +9,8 @@ import com.poker.holdem.table.PublicTableProperties;
 import com.poker.holdem.table.TableRuntimeProperties;
 import com.poker.holdem.table.TableService;
 import com.poker.holdem.table.TurnClock;
+import com.poker.holdem.table.practice.PracticeRoutes;
+import com.poker.holdem.table.practice.PracticeTables;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -25,10 +27,12 @@ public class TableResponses {
     private final Clock clock;
     private final PublicTableProperties publicTables;
     private final TableRuntimeProperties runtime;
+    private final PracticeTables practice;
 
     public TableResponses(TableService tables, Clock clock, PublicTableProperties publicTables,
-                          TableRuntimeProperties runtime) {
+                          TableRuntimeProperties runtime, PracticeTables practice) {
         this.tables = tables;
+        this.practice = practice;
         this.clock = clock;
         this.publicTables = publicTables;
         this.runtime = runtime;
@@ -57,6 +61,9 @@ public class TableResponses {
     }
 
     public TableStateResponse state(long tableId, TableView view, String viewerId, TurnClock turnClock) {
+        if (PracticeRoutes.isPractice(tableId)) {
+            return practiceState(tableId, view, viewerId, turnClock);
+        }
         PokerTableEntity info = tables.info(tableId);
         int yourSeat = -1;
         List<SeatResponse> seats = new java.util.ArrayList<>();
@@ -64,20 +71,45 @@ public class TableResponses {
             if (s.playerId().equals(viewerId)) {
                 yourSeat = s.seat();
             }
-            seats.add(new SeatResponse(s.seat(), s.playerId(), s.name(), tables.avatarOf(s.playerId()), s.stack(),
-                    s.sittingOut(), s.status() == null ? "NOT_IN_HAND" : s.status().name(), s.streetBet(),
-                    codes(s.holeCards())));
+            seats.add(seat(s, tables.avatarOf(s.playerId())));
         }
-        LegalActionsResponse legal = view.legalActions()
-                .map(l -> new LegalActionsResponse(true, l.canCheck(), l.callAmount(), l.canRaise(), l.minRaiseTo(),
-                        l.maxRaiseTo()))
-                .orElse(new LegalActionsResponse(false, false, 0, false, 0, 0));
+        LegalActionsResponse legal = legal(view);
         return new TableStateResponse(tableId, info.getName(), info.getSmallBlind(), info.getBigBlind(),
                 info.getMaxSeats(), view.handNumber(), view.buttonSeat(),
                 view.street() == null ? "WAITING" : view.street().name(), codes(view.board()), view.potTotal(),
                 view.currentBet(), view.toActSeat(), yourSeat, seats, legal, actionClock(turnClock), info.getSpeed(),
                 speedName(info.getSpeed()), tables.clockOf(info).actionTimeout().toSeconds(),
-                tables.clockOf(info).timeBank().toSeconds(), view.canShowCards());
+                tables.clockOf(info).timeBank().toSeconds(), view.canShowCards(), false);
+    }
+
+    private TableStateResponse practiceState(long tableId, TableView view, String viewerId, TurnClock turnClock) {
+        PracticeTables.Settings s = practice.settings(tableId)
+                .orElseThrow(() -> new java.util.NoSuchElementException("Practice table " + tableId + " is not running here"));
+        int yourSeat = -1;
+        List<SeatResponse> seats = new java.util.ArrayList<>();
+        for (TableView.SeatView seat : view.seats()) {
+            if (seat.playerId().equals(viewerId)) {
+                yourSeat = seat.seat();
+            }
+            seats.add(seat(seat, practice.avatarOf(tableId, seat.playerId())));
+        }
+        return new TableStateResponse(tableId, s.name(), s.smallBlind(), s.bigBlind(), s.maxSeats(),
+                view.handNumber(), view.buttonSeat(), view.street() == null ? "WAITING" : view.street().name(),
+                codes(view.board()), view.potTotal(), view.currentBet(), view.toActSeat(), yourSeat, seats,
+                legal(view), actionClock(turnClock), s.speed(), s.speedName(), s.clock().actionTimeout().toSeconds(),
+                s.clock().timeBank().toSeconds(), view.canShowCards(), true);
+    }
+
+    private static SeatResponse seat(TableView.SeatView s, com.poker.holdem.persistence.entity.Avatar avatar) {
+        return new SeatResponse(s.seat(), s.playerId(), s.name(), avatar, s.stack(), s.sittingOut(),
+                s.status() == null ? "NOT_IN_HAND" : s.status().name(), s.streetBet(), codes(s.holeCards()));
+    }
+
+    private static LegalActionsResponse legal(TableView view) {
+        return view.legalActions()
+                .map(l -> new LegalActionsResponse(true, l.canCheck(), l.callAmount(), l.canRaise(), l.minRaiseTo(),
+                        l.maxRaiseTo()))
+                .orElse(new LegalActionsResponse(false, false, 0, false, 0, 0));
     }
 
     /** Milliseconds left, measured now, so the client needn't trust its own clock. */

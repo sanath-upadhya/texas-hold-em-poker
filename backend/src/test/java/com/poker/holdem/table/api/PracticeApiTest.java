@@ -1,0 +1,322 @@
+package com.poker.holdem.table.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.poker.holdem.auth.TokenService;
+import com.poker.holdem.engine.Command;
+import com.poker.holdem.engine.TableView;
+import com.poker.holdem.model.ActionType;
+import com.poker.holdem.model.Card;
+import com.poker.holdem.model.Deck;
+import com.poker.holdem.persistence.entity.Avatar;
+import com.poker.holdem.persistence.entity.UserEntity;
+import com.poker.holdem.persistence.repository.UserRepository;
+import com.poker.holdem.support.MutableClock;
+import com.poker.holdem.support.SharedPostgres;
+import com.poker.holdem.support.TestMailConfig;
+import com.poker.holdem.table.BotPolicy;
+import com.poker.holdem.table.TableActor;
+import com.poker.holdem.table.practice.PracticeTables;
+import com.poker.holdem.table.practice.PracticeTestAccess;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Practice tables through the API, against a real Postgres. Hands only start when the test
+ * starts them; bots think for a few milliseconds.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestMailConfig.class)
+@Testcontainers(disabledWithoutDocker = true)
+@TestPropertySource(properties = {
+    "app.auth.jwt-secret=test-only-secret-that-is-at-least-32-bytes",
+    "app.tables.next-hand-delay=1h",
+    "app.tables.bot-think-time=5ms"
+})
+class PracticeApiTest {
+
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = SharedPostgres.INSTANCE;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String THREE_BOTS = """
+            {"levelId":"low","bots":[{"difficulty":"EASY","style":50},{"difficulty":"EASY","style":10},
+             {"difficulty":"EASY","style":90}]}""";
+
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired TokenService tokens;
+    @Autowired TransactionTemplate tx;
+    @Autowired JdbcClient jdbc;
+    @Autowired PracticeTables practice;
+    @Autowired MutableClock clock;
+
+    private UUID alice;
+    private String aliceToken;
+    private String bobToken;
+    private UUID bob;
+
+    @BeforeEach
+    void setUp() {
+        clock.reset();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        alice = createUser("alice" + suffix);
+        bob = createUser("bob" + suffix);
+        aliceToken = tokens.issue(users.findById(alice).orElseThrow());
+        bobToken = tokens.issue(users.findById(bob).orElseThrow());
+    }
+
+    @AfterEach
+    void cleanUp() {
+        for (UUID user : List.of(alice, bob)) {
+            jdbc.sql("SELECT id FROM practice_tables WHERE user_id = :u").param("u", user).query(Long.class)
+                    .optional().ifPresent(id -> practice.end(-id));
+        }
+        jdbc.sql("DELETE FROM users WHERE id IN (:u)").param("u", List.of(alice, bob)).update();
+    }
+
+    private UUID createUser(String name) {
+        return tx.execute(s -> {
+            UserEntity user = new UserEntity(name, name + "@example.com", "not-a-real-hash", Avatar.CROWN);
+            user.credit(10_000);
+            return users.save(user).getId();
+        });
+    }
+
+    private ResultActions start(String token, String body) throws Exception {
+        return mvc.perform(post("/api/practice").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private long startThreeBots() throws Exception {
+        String body = start(aliceToken, THREE_BOTS).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JSON.readTree(body).path("tableId").asLong();
+    }
+
+    private JsonNode table(String token, long tableId) throws Exception {
+        return JSON.readTree(mvc.perform(get("/api/tables/{id}", tableId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+
+    @Test
+    void optionsListTheBlindsSpeedsAndDifficulties() throws Exception {
+        mvc.perform(get("/api/practice/options").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxBots").value(8))
+                .andExpect(jsonPath("$.startingBigBlinds").value(100))
+                .andExpect(jsonPath("$.difficulties[0].id").value("EASY"))
+                .andExpect(jsonPath("$.difficulties[0].available").value(true))
+                .andExpect(jsonPath("$.difficulties[2].id").value("HARD"))
+                .andExpect(jsonPath("$.difficulties[2].available").value(false))
+                .andExpect(jsonPath("$.blinds[1].levelId").value("low"))
+                .andExpect(jsonPath("$.blinds[1].bigBlind").value(10))
+                .andExpect(jsonPath("$.speeds[0].id").value("normal"))
+                .andExpect(jsonPath("$.speeds[2].id").value("relaxed"))
+                .andExpect(jsonPath("$.speeds[2].actionSeconds").value(0));
+    }
+
+    @Test
+    void startSeatsYouWithTheBotsOnPracticeChips() throws Exception {
+        long tableId = startThreeBots();
+        assertThat(tableId).isNegative();
+
+        JsonNode state = table(aliceToken, tableId);
+        assertThat(state.path("practice").asBoolean()).isTrue();
+        assertThat(state.path("name").asString()).isEqualTo("Practice · 3 bots");
+        assertThat(state.path("maxSeats").asInt()).isEqualTo(4);
+        assertThat(state.path("bigBlind").asLong()).isEqualTo(10);
+        assertThat(state.path("yourSeat").asInt()).isZero();
+        assertThat(state.path("seats")).hasSize(4);
+        for (JsonNode seat : state.path("seats")) {
+            assertThat(seat.path("stack").asLong()).isEqualTo(1_000);
+        }
+        assertThat(state.path("seats").get(0).path("avatar").asString()).isEqualTo("CROWN");
+        assertThat(state.path("seats").get(1).path("playerId").asString()).startsWith("bot-");
+        assertThat(state.path("seats").get(1).path("name").asString()).isEqualTo("Ace");
+
+        assertThat(users.findById(alice).orElseThrow().getChipBalance())
+                .as("the real balance is untouched").isEqualTo(10_000);
+        mvc.perform(get("/api/practice").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tableId").value(tableId));
+    }
+
+    @Test
+    void aPracticeTableIsOnlyForItsPlayer() throws Exception {
+        long tableId = startThreeBots();
+        mvc.perform(get("/api/tables/{id}", tableId).header("Authorization", "Bearer " + bobToken))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/tables/{id}/sit-out", tableId).header("Authorization", "Bearer " + bobToken))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/practice").header("Authorization", "Bearer " + bobToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void relaxedTablesHaveNoClock() throws Exception {
+        String body = start(aliceToken, """
+                {"levelId":"micro","speed":"relaxed","bots":[{"difficulty":"EASY","style":50}]}""")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        JsonNode state = table(aliceToken, JSON.readTree(body).path("tableId").asLong());
+        assertThat(state.path("speedName").asString()).isEqualTo("Relaxed");
+        assertThat(state.path("actionSeconds").asLong()).isZero();
+        assertThat(state.path("seats").get(0).path("stack").asLong()).isEqualTo(200);
+    }
+
+    @Test
+    void choicesThatAreNotOfferedAreRefused() throws Exception {
+        start(aliceToken, """
+                {"levelId":"low","bots":[{"difficulty":"HARD","style":50}]}""").andExpect(status().isBadRequest());
+        start(aliceToken, """
+                {"levelId":"low","bots":[{"difficulty":"EASY","style":101}]}""").andExpect(status().isBadRequest());
+        start(aliceToken, """
+                {"levelId":"nope","bots":[{"difficulty":"EASY","style":50}]}""").andExpect(status().isBadRequest());
+        start(aliceToken, """
+                {"levelId":"low","speed":"glacial","bots":[{"difficulty":"EASY","style":50}]}""")
+                .andExpect(status().isBadRequest());
+        start(aliceToken, """
+                {"levelId":"low","bots":[]}""").andExpect(status().isBadRequest());
+        String nine = String.join(",", Collections.nCopies(9, "{\"difficulty\":\"EASY\",\"style\":50}"));
+        start(aliceToken, "{\"levelId\":\"low\",\"bots\":[" + nine + "]}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void startingAgainReplacesTheOldTable() throws Exception {
+        long first = startThreeBots();
+        long second = startThreeBots();
+        assertThat(second).isNotEqualTo(first);
+        assertThat(practice.runs(first)).isFalse();
+        mvc.perform(get("/api/tables/{id}", first).header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isNotFound());
+        table(aliceToken, second);
+    }
+
+    @Test
+    void endingClosesTheTable() throws Exception {
+        long tableId = startThreeBots();
+        mvc.perform(delete("/api/practice").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isNoContent());
+        assertThat(practice.runs(tableId)).isFalse();
+        mvc.perform(get("/api/practice").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/practice").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anIdleTableClosesItself() throws Exception {
+        long tableId = startThreeBots();
+        clock.advance(Duration.ofMinutes(9));
+        table(aliceToken, tableId); // activity keeps it open
+        clock.advance(Duration.ofMinutes(9));
+        practice.sweep();
+        assertThat(practice.runs(tableId)).isTrue();
+
+        clock.advance(Duration.ofMinutes(2));
+        practice.sweep();
+        assertThat(practice.runs(tableId)).isFalse();
+        mvc.perform(get("/api/practice").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rebuyRefillsAShortStackBetweenHands() throws Exception {
+        long tableId = startThreeBots();
+        mvc.perform(post("/api/practice/rebuy").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isConflict());
+
+        TableActor actor = PracticeTestAccess.actor(practice, tableId);
+        String me = alice.toString();
+        actor.call(ctx -> {
+            ctx.apply(new Command.StandUp(me));
+            return ctx.apply(new Command.SitDown(me, "alice", 0, 30));
+        }).join();
+        mvc.perform(post("/api/practice/rebuy").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.seats[0].stack").value(1_000))
+                .andExpect(jsonPath("$.yourSeat").value(0));
+        assertThat(users.findById(alice).orElseThrow().getChipBalance()).isEqualTo(10_000);
+    }
+
+    @Test
+    void aBotThatGoesBrokeIsReplacedAfterTheHand() throws Exception {
+        String body = start(aliceToken, """
+                {"levelId":"low","bots":[{"difficulty":"EASY","style":50}]}""")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long tableId = JSON.readTree(body).path("tableId").asLong();
+        TableActor actor = PracticeTestAccess.actor(practice, tableId);
+        String me = alice.toString();
+        // The bot has just enough for a blind and shoves every hand; alice calls until it's broke.
+        BotPolicy shove = (view, legal, random) -> new BotPolicy.Move(ActionType.ALL_IN, 0);
+        actor.call(ctx -> {
+            actor.removeBot(ctx, "bot-0");
+            return actor.seatBot(ctx, "bot-0", "Ace", 1, 10, shove);
+        }).join();
+
+        for (int hand = 0; hand < 40 && seat(actor, 1).playerId().equals("bot-0"); hand++) {
+            List<Card> deck = unshuffledDeck();
+            Collections.rotate(deck, hand * 7);
+            actor.submit(new Command.StartHand(deck)).join();
+            long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (actor.view(null).join().street() != null && System.nanoTime() < until) {
+                TableView view = actor.view(me).join();
+                if (view.legalActions().isPresent()) {
+                    actor.submit(new Command.Act(me, view.legalActions().get().canCheck()
+                            ? ActionType.CHECK : ActionType.CALL, 0)).join();
+                }
+                Thread.sleep(5);
+            }
+            Thread.sleep(50); // the after-hand work is queued behind the hand's last update
+            if (seat(actor, 0).stack() == 0) {
+                actor.call(ctx -> {
+                    ctx.apply(new Command.StandUp(me));
+                    return ctx.apply(new Command.SitDown(me, "alice", 0, 1_000));
+                }).join();
+            }
+        }
+        TableView.SeatView replacement = seat(actor, 1);
+        assertThat(replacement.playerId()).isNotEqualTo("bot-0").startsWith("bot-");
+        assertThat(replacement.name()).isNotEqualTo("Ace");
+        assertThat(replacement.stack()).isEqualTo(1_000);
+    }
+
+    private static List<Card> unshuffledDeck() {
+        Deck deck = new Deck();
+        List<Card> cards = new ArrayList<>();
+        while (deck.remaining() > 0) {
+            cards.add(deck.deal());
+        }
+        return cards;
+    }
+
+    private static TableView.SeatView seat(TableActor actor, int seat) {
+        return actor.view(null).join().seats().stream().filter(s -> s.seat() == seat).findFirst().orElseThrow();
+    }
+}

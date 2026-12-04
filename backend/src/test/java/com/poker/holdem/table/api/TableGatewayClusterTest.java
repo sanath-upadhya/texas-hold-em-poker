@@ -40,6 +40,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ScheduledExecutorService;
+import com.poker.holdem.table.practice.BotDifficulty;
+import com.poker.holdem.table.practice.BotSetup;
+import com.poker.holdem.table.practice.PracticeProperties;
+import com.poker.holdem.table.practice.PracticeRoutes;
+import com.poker.holdem.table.practice.PracticeTables;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,11 +102,15 @@ class TableGatewayClusterTest {
     @Autowired TransactionTemplate tx;
     @Autowired GameEventLog gameLog;
     @Autowired JdbcClient jdbc;
+    @Autowired PracticeTables practiceA;
+    @Autowired PublicTableProperties publicTables;
+    @Autowired ScheduledExecutorService timerExecutor;
 
     private final JsonMapper json = JsonMapper.builder().build();
     private TableService serverB;
     private ValkeyTableBus busB;
     private TableGateway gatewayB;
+    private PracticeTables practiceB;
     private long tableId;
     private UUID alice;
     private UUID bob;
@@ -114,9 +124,12 @@ class TableGatewayClusterTest {
         serverB = new TableService(tables, seats, users, transactions, hands, commandLog, persistenceB, timers,
                 botPolicy, runtime, clock, tx, gameLog, leasesB);
         busB = new ValkeyTableBus(SharedValkey.url(), propsB.nodeId());
-        TableHost hostB = new TableHost(serverB, new TableResponses(serverB, clock, new PublicTableProperties(false, null, null, null, null),
-                TableRuntimeProperties.defaults()), busB);
-        gatewayB = new TableGateway(serverB, leasesB, hostB, busB, tables);
+        PracticeRoutes routesB = new PracticeRoutes(jdbc);
+        practiceB = new PracticeTables(routesB, PracticeProperties.defaults(), publicTables, runtime, timers, clock,
+                propsB, timerExecutor);
+        TableHost hostB = new TableHost(serverB, new TableResponses(serverB, clock, publicTables,
+                TableRuntimeProperties.defaults(), practiceB), busB, practiceB);
+        gatewayB = new TableGateway(serverB, leasesB, hostB, busB, tables, practiceB, routesB, propsB);
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         alice = createUser("alice" + suffix);
@@ -161,6 +174,37 @@ class TableGatewayClusterTest {
         assertThat(last.path("players").path(alice.toString()).path("state").path("yourSeat").asInt()).isZero();
         assertThat(last.path("public").path("state").path("yourSeat").asInt()).isEqualTo(-1);
         assertThat(gatewayB.state(tableId, bob).seats()).hasSize(2);
+    }
+
+    @Test
+    void aPracticeTableOnOneServerIsPlayedThroughTheOther() {
+        long practiceId = practiceA.open(alice, "alice", Avatar.FOX, new PracticeTables.Setup("low", null,
+                List.of(new BotSetup(BotDifficulty.EASY, 50), new BotSetup(BotDifficulty.EASY, 90))));
+        try {
+            TableStateResponse state = gatewayB.state(practiceId, alice);
+            assertThat(state.practice()).isTrue();
+            assertThat(state.yourSeat()).isZero();
+            assertThat(state.seats()).hasSize(3);
+            assertThatThrownBy(() -> gatewayB.practiceRebuy(practiceId, alice))
+                    .isInstanceOf(IllegalActionException.class).hasMessageContaining("already have");
+            assertThatThrownBy(() -> gatewayB.state(practiceId, bob))
+                    .as("only its player may see a practice table").isInstanceOf(java.util.NoSuchElementException.class);
+
+            gatewayB.endPractice(practiceId, alice);
+            assertThat(practiceA.runs(practiceId)).isFalse();
+            assertThatThrownBy(() -> gatewayB.state(practiceId, alice))
+                    .isInstanceOf(java.util.NoSuchElementException.class);
+        } finally {
+            practiceA.end(practiceId);
+        }
+    }
+
+    @Test
+    void aPracticeTableWhoseServerStoppedHasEnded() {
+        long practiceId = new PracticeRoutes(jdbc).create(alice, "gone-" + UUID.randomUUID());
+        assertThatThrownBy(() -> gatewayB.state(practiceId, alice))
+                .isInstanceOf(java.util.NoSuchElementException.class).hasMessageContaining("ended");
+        assertThat(new PracticeRoutes(jdbc).tableOf(alice)).isEmpty();
     }
 
     @Test

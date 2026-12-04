@@ -18,11 +18,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -90,7 +88,10 @@ public final class TableActor {
     };
 
     // Everything below is only touched on the actor's thread.
-    private final Set<String> bots = new HashSet<>();
+    /** Each bot seated here with how it decides. */
+    private final Map<String, BotPolicy> bots = new HashMap<>();
+    /** Called on the actor's thread after each hand ends (see {@link #onHandEnded}). */
+    private volatile Consumer<Context> handEndedHook;
     private final Map<String, Duration> timeBanks = new HashMap<>();
     private boolean replaying;
     private boolean closed;
@@ -175,17 +176,41 @@ public final class TableActor {
         return call(ctx -> ctx.apply(command));
     }
 
-    /** Seats a bot. Its moves come from the {@link BotPolicy}. */
+    /** Seats a bot. Its moves come from the table's default {@link BotPolicy}. */
     public CompletableFuture<List<TableEvent>> addBot(String botId, String name, int seat, long stack) {
-        return call(ctx -> {
-            bots.add(botId);
-            try {
-                return ctx.apply(new Command.SitDown(botId, name, seat, stack));
-            } catch (RuntimeException e) {
-                bots.remove(botId);
-                throw e;
-            }
-        });
+        return addBot(botId, name, seat, stack, botPolicy);
+    }
+
+    /** Seats a bot whose moves come from {@code policy}. */
+    public CompletableFuture<List<TableEvent>> addBot(String botId, String name, int seat, long stack,
+                                                      BotPolicy policy) {
+        return call(ctx -> seatBot(ctx, botId, name, seat, stack, policy));
+    }
+
+    /** On the actor's thread: seats a bot (for {@link #onHandEnded} hooks replacing bots). */
+    public List<TableEvent> seatBot(Context ctx, String botId, String name, int seat, long stack, BotPolicy policy) {
+        bots.put(botId, policy);
+        try {
+            return ctx.apply(new Command.SitDown(botId, name, seat, stack));
+        } catch (RuntimeException e) {
+            bots.remove(botId);
+            throw e;
+        }
+    }
+
+    /** On the actor's thread: stands a bot up between hands and forgets it. */
+    public List<TableEvent> removeBot(Context ctx, String botId) {
+        List<TableEvent> events = ctx.apply(new Command.StandUp(botId));
+        bots.remove(botId);
+        return events;
+    }
+
+    /**
+     * Runs {@code hook} on the actor's thread after every hand, once listeners have the hand's
+     * last update and before the next hand starts. It may apply commands (seat a new bot, say).
+     */
+    public void onHandEnded(Consumer<Context> hook) {
+        this.handEndedHook = hook;
     }
 
     public CompletableFuture<TableView> view(String viewerId) {
@@ -316,10 +341,20 @@ public final class TableActor {
         if (drained != null && !engine.isHandRunning()) {
             drained.complete(null);
         }
+        if (handEndedHook != null && events.stream().anyMatch(e -> e instanceof TableEvent.HandEnded)) {
+            // Queued, so it runs after this command and its update, not in the middle of them.
+            call(ctx -> {
+                handEndedHook.accept(ctx);
+                return null;
+            }).exceptionally(e -> {
+                log.warn("After-hand work failed: table={} error={}", tableId, e.toString());
+                return null;
+            });
+        }
     }
 
     private TurnClock currentClock() {
-        if (turnPlayer == null || bots.contains(turnPlayer) || !engine.isHandRunning()) {
+        if (turnPlayer == null || bots.containsKey(turnPlayer) || !engine.isHandRunning() || noClock()) {
             return TurnClock.NONE;
         }
         return new TurnClock(engine.seatOf(turnPlayer), turnStartedAt, props.actionTimeout(), timeBank(turnPlayer));
@@ -335,9 +370,9 @@ public final class TableActor {
         int handNumber = engine.handNumber();
         turnPlayer = playerId;
         turnStartedAt = clock.instant();
-        if (bots.contains(playerId)) {
+        if (bots.containsKey(playerId)) {
             turnTimer = timers.schedule(props.botThinkTime(), () -> onTimer(token, handNumber, () -> playBot(playerId)));
-        } else {
+        } else if (!noClock()) {
             Duration allowed = props.actionTimeout().plus(timeBank(playerId));
             turnTimer = timers.schedule(allowed, () -> onTimer(token, handNumber, () -> {
                 timeBanks.put(playerId, Duration.ZERO);
@@ -360,9 +395,14 @@ public final class TableActor {
         });
     }
 
+    /** A zero action timeout: people take as long as they like (Relaxed practice tables). */
+    private boolean noClock() {
+        return props.actionTimeout().isZero();
+    }
+
     private void playBot(String botId) {
         LegalActions legal = engine.legalActions(botId).orElseThrow();
-        BotPolicy.Move move = botPolicy.decide(engine.view(botId), legal, botRandom);
+        BotPolicy.Move move = bots.get(botId).decide(engine.view(botId), legal, botRandom);
         try {
             handle(new Act(botId, move.type(), move.amount()));
         } catch (IllegalActionException e) {
@@ -381,7 +421,7 @@ public final class TableActor {
         if (!(command instanceof Act act) || turnPlayer == null || !turnPlayer.equals(act.playerId())) {
             return;
         }
-        if (!bots.contains(act.playerId())) {
+        if (!bots.containsKey(act.playerId()) && !noClock()) {
             Duration over = Duration.between(turnStartedAt, clock.instant()).minus(props.actionTimeout());
             if (over.isPositive()) {
                 Duration left = timeBank(act.playerId()).minus(over);

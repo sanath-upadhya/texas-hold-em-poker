@@ -2,6 +2,7 @@ package com.poker.holdem.table;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.poker.holdem.engine.Command;
@@ -252,6 +253,91 @@ class TableActorTest {
             assertEquals(0, hand.players().stream().mapToLong(HandRecord.PlayerRecord::netResult).sum(),
                     "chips only move between players");
         }
+    }
+
+    @Test
+    void eachBotDecidesWithItsOwnPolicy() {
+        List<String> asked = new ArrayList<>();
+        BotPolicy folder = (v, legal, r) -> {
+            asked.add("folder");
+            return new BotPolicy.Move(legal.canCheck() ? ActionType.CHECK : ActionType.FOLD, 0);
+        };
+        BotPolicy caller = (v, legal, r) -> {
+            asked.add("caller");
+            return new BotPolicy.Move(legal.canCheck() ? ActionType.CHECK : ActionType.CALL, 0);
+        };
+        actor.addBot("a", "A", 0, 1000, folder).join();
+        actor.addBot("b", "B", 1, 1000, caller).join();
+        for (int step = 0; step < 120 && !(asked.contains("folder") && asked.contains("caller")); step++) {
+            timers.advance(Duration.ofSeconds(1));
+        }
+        assertTrue(asked.contains("folder") && asked.contains("caller"), "both policies were asked: " + asked);
+    }
+
+    @Test
+    void handEndedHookRunsAfterEachHandAndMayReseatABot() {
+        List<Integer> hookHands = new ArrayList<>();
+        actor.onHandEnded(ctx -> {
+            hookHands.add(ctx.engine().handNumber());
+            if (ctx.engine().handNumber() == 1) {
+                actor.removeBot(ctx, "b");
+                actor.seatBot(ctx, "c", "C", 1, 500, new SimpleBotPolicy());
+            }
+        });
+        actor.addBot("a", "A", 0, 1000).join();
+        actor.addBot("b", "B", 1, 1000).join();
+        for (int step = 0; step < 200 && saved.hands.size() < 2; step++) {
+            timers.advance(Duration.ofSeconds(1));
+        }
+        assertTrue(hookHands.size() >= 2, "the hook ran after each hand: " + hookHands);
+        assertTrue(view().seats().stream().anyMatch(seat -> seat.playerId().equals("c")), "C took B's seat");
+        assertFalse(view().seats().stream().anyMatch(seat -> seat.playerId().equals("b")));
+    }
+
+    @Test
+    void aZeroActionTimeoutMeansNoClock() {
+        TableRuntimeProperties relaxed = PROPS.withClock(0L, 0L);
+        TableActor noClock = new TableActor(2L, new TableEngine(CONFIG), saved, timers, Runnable::run, clock,
+                relaxed, new Random(7), new SimpleBotPolicy(), new Random(11));
+        noClock.submit(new SitDown("p0", "Player 0", 0, 1000)).join();
+        noClock.submit(new SitDown("p1", "Player 1", 1, 1000)).join();
+        timers.advance(PROPS.nextHandDelay());
+        int toAct = noClock.view(null).join().toActSeat();
+        assertTrue(toAct >= 0);
+        assertFalse(noClock.turnClock().join().running(), "no clock to show");
+        timers.advance(Duration.ofHours(5));
+        assertEquals(toAct, noClock.view(null).join().toActSeat(), "still their turn hours later");
+    }
+
+    @Test
+    void aggressiveBotsBetAndRaiseMoreThanCautiousOnes() {
+        double cautious = betsAndRaisesPerHand(0);
+        double balanced = betsAndRaisesPerHand(SimpleBotPolicy.BALANCED);
+        double aggressive = betsAndRaisesPerHand(100);
+        assertTrue(cautious < balanced && balanced < aggressive,
+                "bets and raises per hand: cautious " + cautious + ", balanced " + balanced + ", aggressive " + aggressive);
+    }
+
+    /** Four bots of one style play 150 hands; how many bets and raises a hand on average. */
+    private double betsAndRaisesPerHand(int style) {
+        events.clear();
+        setUp();
+        for (int i = 0; i < 4; i++) {
+            actor.addBot("bot" + i, "Bot " + i, i, 100_000, new SimpleBotPolicy(style)).join();
+        }
+        for (int step = 0; step < 20_000 && saved.hands.size() < 150; step++) {
+            timers.advance(Duration.ofSeconds(1));
+        }
+        long aggressive = events.stream().filter(TableEvent.ActionTaken.class::isInstance)
+                .map(TableEvent.ActionTaken.class::cast)
+                .filter(a -> a.type() == ActionType.BET || a.type() == ActionType.RAISE).count();
+        return (double) aggressive / saved.hands.size();
+    }
+
+    @Test
+    void botStyleMustBeFrom0To100() {
+        assertThrows(IllegalArgumentException.class, () -> new SimpleBotPolicy(101));
+        assertThrows(IllegalArgumentException.class, () -> new SimpleBotPolicy(-1));
     }
 
     @Test

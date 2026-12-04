@@ -89,6 +89,7 @@ export function tableState(overrides: Partial<TableStateResponse> = {}): TableSt
     actionSeconds: 30,
     timeBankSeconds: 45,
     canShowCards: false,
+    practice: false,
     ...overrides,
   };
 }

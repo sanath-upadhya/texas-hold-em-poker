@@ -180,6 +180,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/practice': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['current'];
+    put?: never;
+    post: operations['start'];
+    delete: operations['end'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/practice/rebuy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rebuy'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/auth/register': {
     parameters: {
       query?: never;
@@ -372,6 +404,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/practice/options': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['options'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tables/{tableId}/seats/me': {
     parameters: {
       query?: never;
@@ -498,6 +546,7 @@ export interface components {
       /** Format: int64 */
       timeBankSeconds: number;
       canShowCards: boolean;
+      practice: boolean;
     };
     SitDownRequest: {
       /** Format: int32 */
@@ -517,6 +566,22 @@ export interface components {
       expiresInSeconds: number;
     };
     PlayResponse: {
+      /** Format: int64 */
+      tableId: number;
+    };
+    Bot: {
+      difficulty: components['schemas']['BotDifficulty'];
+      /** Format: int32 */
+      style: number;
+    };
+    /** @enum {string} */
+    BotDifficulty: 'EASY' | 'MEDIUM' | 'HARD';
+    PracticeRequest: {
+      levelId: string;
+      speed?: string;
+      bots: components['schemas']['Bot'][];
+    };
+    PracticeTableResponse: {
       /** Format: int64 */
       tableId: number;
     };
@@ -639,6 +704,27 @@ export interface components {
       /** Format: int32 */
       seats: number;
       tables: components['schemas']['TableSummaryResponse'][];
+    };
+    Blinds: {
+      levelId?: string;
+      /** Format: int64 */
+      smallBlind?: number;
+      /** Format: int64 */
+      bigBlind?: number;
+    };
+    Difficulty: {
+      id?: components['schemas']['BotDifficulty'];
+      name?: string;
+      available?: boolean;
+    };
+    PracticeOptionsResponse: {
+      /** Format: int32 */
+      maxBots: number;
+      /** Format: int32 */
+      startingBigBlinds: number;
+      difficulties: components['schemas']['Difficulty'][];
+      blinds: components['schemas']['Blinds'][];
+      speeds: components['schemas']['TableSpeedResponse'][];
     };
   };
   responses: never;
@@ -919,6 +1005,88 @@ export interface operations {
       };
     };
   };
+  current: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PracticeTableResponse'];
+        };
+      };
+    };
+  };
+  start: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PracticeRequest'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PracticeTableResponse'];
+        };
+      };
+    };
+  };
+  end: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  rebuy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['TableStateResponse'];
+        };
+      };
+    };
+  };
   register: {
     parameters: {
       query?: never;
@@ -1185,6 +1353,26 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['StakeLevelResponse'][];
+        };
+      };
+    };
+  };
+  options: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PracticeOptionsResponse'];
         };
       };
     };

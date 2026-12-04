@@ -9,10 +9,13 @@ import com.poker.holdem.table.TurnClock;
 import com.poker.holdem.table.bus.BusReply;
 import com.poker.holdem.table.bus.BusRequest;
 import com.poker.holdem.table.bus.TableBus;
+import com.poker.holdem.table.practice.PracticeRoutes;
+import com.poker.holdem.table.practice.PracticeTables;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -35,21 +38,27 @@ public class TableHost {
     private final TableService tables;
     private final TableResponses responses;
     private final TableBus bus;
+    private final PracticeTables practice;
     private final JsonMapper json = JsonMapper.builder().build();
     /** Each table's latest change here, for answering a request that raced a handoff. */
     private final Map<Long, TableActor.Update> lastUpdates = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public TableHost(TableService tables, TableResponses responses, TableBus bus) {
+    public TableHost(TableService tables, TableResponses responses, TableBus bus, PracticeTables practice) {
         this.tables = tables;
         this.responses = responses;
         this.bus = bus;
+        this.practice = practice;
         bus.onRequest(this::handle);
-        tables.onStarted(this::broadcastChanges);
+        tables.onStarted(id -> broadcastChanges(id, listener -> tables.subscribe(id, listener)));
+        practice.onStarted(id -> broadcastChanges(id, listener -> practice.subscribe(id, listener)));
     }
 
     /** Applies a request to a table running here, answering with the player's view. */
     public BusReply handle(BusRequest request) {
         long tableId = request.tableId();
+        if (PracticeRoutes.isPractice(tableId)) {
+            return handlePractice(request);
+        }
         if (!tables.runs(tableId)) {
             return BusReply.failed(request.id(), BusReply.Error.MOVED, "Table " + tableId + " is not run here");
         }
@@ -64,12 +73,52 @@ public class TableHost {
                 case SHOW_CARDS -> tables.showCards(tableId, user);
                 case ACT -> tables.act(tableId, user, ActionType.valueOf(request.action()),
                         request.amount() == null ? 0 : request.amount());
+                case PRACTICE_REBUY, PRACTICE_END ->
+                        throw new IllegalActionException("Table " + tableId + " is not a practice table");
             }
             return BusReply.ok(request.id(), json.writeValueAsString(stateAfter(tableId, user)));
         } catch (IllegalActionException e) {
             return BusReply.failed(request.id(), BusReply.Error.ILLEGAL, e.getMessage());
         } catch (LeaseLostException | NoSuchElementException e) {
             return BusReply.failed(request.id(), BusReply.Error.MOVED, e.getMessage());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return BusReply.failed(request.id(), BusReply.Error.INVALID, "Bad request: " + e.getMessage());
+        }
+    }
+
+    /**
+     * A request for a practice table: only its player may use it. Replies MOVED if it doesn't
+     * run here (its server restarted), NOT_FOUND if it isn't the player's.
+     */
+    private BusReply handlePractice(BusRequest request) {
+        long tableId = request.tableId();
+        if (!practice.runs(tableId)) {
+            return BusReply.failed(request.id(), BusReply.Error.MOVED, "Practice table " + tableId + " is not run here");
+        }
+        try {
+            UUID user = UUID.fromString(request.userId());
+            practice.settingsFor(tableId, user);
+            switch (request.op()) {
+                case STATE -> { }
+                case SIT_DOWN -> throw new IllegalActionException("Your seat at a practice table is kept for you");
+                case STAND_UP -> throw new IllegalActionException("End the practice table to leave it");
+                case SIT_OUT -> practice.sitOut(tableId, user);
+                case SIT_IN -> practice.sitIn(tableId, user);
+                case SHOW_CARDS -> practice.showCards(tableId, user);
+                case ACT -> practice.act(tableId, user, ActionType.valueOf(request.action()),
+                        request.amount() == null ? 0 : request.amount());
+                case PRACTICE_REBUY -> practice.rebuy(tableId, user);
+                case PRACTICE_END -> {
+                    practice.end(tableId);
+                    return BusReply.ok(request.id(), "null");
+                }
+            }
+            return BusReply.ok(request.id(), json.writeValueAsString(responses.state(tableId,
+                    practice.view(tableId, user), user.toString(), practice.turnClock(tableId))));
+        } catch (IllegalActionException e) {
+            return BusReply.failed(request.id(), BusReply.Error.ILLEGAL, e.getMessage());
+        } catch (NoSuchElementException e) {
+            return BusReply.failed(request.id(), BusReply.Error.NOT_FOUND, e.getMessage());
         } catch (IllegalArgumentException | NullPointerException e) {
             return BusReply.failed(request.id(), BusReply.Error.INVALID, "Bad request: " + e.getMessage());
         }
@@ -91,10 +140,12 @@ public class TableHost {
         }
     }
 
-    private void broadcastChanges(long tableId) {
+    private void broadcastChanges(long tableId, Consumer<Consumer<TableActor.Update>> subscribe) {
         lastUpdates.remove(tableId);
-        tables.subscribe(tableId, update -> {
-            lastUpdates.put(tableId, update);
+        subscribe.accept(update -> {
+            if (!PracticeRoutes.isPractice(tableId)) {
+                lastUpdates.put(tableId, update); // practice tables have no handoffs
+            }
             try {
                 bus.publish(tableId, payload(update));
             } catch (RuntimeException e) {
