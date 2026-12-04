@@ -1,6 +1,5 @@
 package com.poker.holdem.persistence.entity;
 
-import com.poker.holdem.model.ActionType;
 import com.poker.holdem.model.BettingRound;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -16,7 +15,11 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import org.hibernate.annotations.CreationTimestamp;
 
-/** A single action within a hand. {@code sequence} gives the order, starting at 1. */
+/**
+ * A single action within a hand, including blinds, antes and returned bets. {@code sequence} gives
+ * the order, starting at 1. {@code amount} is the chips this action moved; {@code streetTotal} is the
+ * player's bet this street afterwards (null for antes, returns and hands saved before it existed).
+ */
 @Entity
 @Table(name = "hand_actions")
 public class HandActionEntity {
@@ -42,10 +45,13 @@ public class HandActionEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "action_type", nullable = false, updatable = false, length = 16)
-    private ActionType actionType;
+    private HandActionType actionType;
 
     @Column(nullable = false, updatable = false)
     private long amount;
+
+    @Column(name = "street_total", updatable = false)
+    private Long streetTotal;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -55,12 +61,13 @@ public class HandActionEntity {
     }
 
     public HandActionEntity(int sequence, UserEntity user, BettingRound bettingRound,
-                            ActionType actionType, long amount) {
+                            HandActionType actionType, long amount, Long streetTotal) {
         this.sequence = sequence;
         this.user = user;
         this.bettingRound = bettingRound;
         this.actionType = actionType;
         this.amount = amount;
+        this.streetTotal = streetTotal;
     }
 
     void setHand(HandEntity hand) {
@@ -87,12 +94,16 @@ public class HandActionEntity {
         return bettingRound;
     }
 
-    public ActionType getActionType() {
+    public HandActionType getActionType() {
         return actionType;
     }
 
     public long getAmount() {
         return amount;
+    }
+
+    public Long getStreetTotal() {
+        return streetTotal;
     }
 
     public Instant getCreatedAt() {
