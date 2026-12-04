@@ -219,6 +219,85 @@ jobs:
           sql "DELETE FROM table_seats WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'filler%')"
           sql "DELETE FROM users WHERE username LIKE 'filler%'"
 
+      # A backend that dies mid-hand (no graceful handoff): its lease runs out, the other backend
+      # takes the table over, replays the hand from the command log and the hand carries on with
+      # the same cards; the next action finishes it and no chips are lost.
+      - name: A hand survives its backend dying
+        run: |
+          set -euo pipefail
+          sql() { docker compose exec -T db psql -U holdem -d holdem -v ON_ERROR_STOP=1 -tAc "$1"; }
+          port() { [ "$1" = backend-1 ] && echo 8080 || echo 8081; }
+          service() { [ "$1" = backend-1 ] && echo backend || echo backend-2; }
+          login() {
+            curl -fsS -H 'Content-Type: application/json' -d "{\"login\":\"$1\",\"password\":\"ci-password-123\"}" \
+              http://localhost:3000/api/auth/login | jq -r .accessToken
+          }
+          # A second player, registered like ci_user (code from Mailpit).
+          ID=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"username":"ci_user2","email":"ci2@example.com","password":"ci-password-123"}' \
+            http://localhost:3000/api/auth/register | jq -r .registrationId)
+          for i in $(seq 1 20); do
+            MSG=$(curl -fsS 'http://localhost:8025/api/v1/search?query=to:ci2@example.com' | jq -r '.messages[0].ID // empty')
+            [ -n "$MSG" ] && break; sleep 0.5
+          done
+          CODE=$(curl -fsS "http://localhost:8025/api/v1/message/$MSG" | jq -r .Text | grep -oE '[0-9]{6}' | head -1)
+          curl -fsS -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg id "$ID" --arg code "$CODE" '{registrationId: $id, code: $code}')" \
+            http://localhost:3000/api/auth/register/verify > /dev/null
+          A=$(login ci_user); B=$(login ci_user2)
+          chips() { sql "SELECT sum(chip_balance) FROM users WHERE username IN ('ci_user', 'ci_user2')"; }
+          CHIPS=$(chips)
+
+          # Both sit at the normal-speed 5/10 table (30 s to act, so nobody times out meanwhile).
+          TABLE=$(sql "SELECT id FROM poker_tables WHERE stake_level = 'low' AND speed = 'normal' AND status = 'OPEN' ORDER BY id LIMIT 1")
+          for p in "0 $A" "1 $B"; do
+            set -- $p
+            curl -fsS -H "Authorization: Bearer $2" -H 'Content-Type: application/json' \
+              -d "{\"seat\":$1,\"buyIn\":500}" "http://localhost:3000/api/tables/$TABLE/seats" > /dev/null
+          done
+          state() { curl -fsS -H "Authorization: Bearer $1" "http://localhost:$(port "$2")/api/tables/$TABLE"; }
+          OWNER=$(sql "SELECT owner_node FROM table_leases WHERE table_id = $TABLE")
+          OTHER=$([ "$OWNER" = backend-1 ] && echo backend-2 || echo backend-1)
+          for i in $(seq 1 20); do [ "$(state "$A" "$OWNER" | jq -r .street)" = PRE_FLOP ] && break; sleep 0.5; done
+          BEFORE=$(state "$A" "$OWNER")
+          HAND=$(echo "$BEFORE" | jq .handNumber)
+          [ "$(echo "$BEFORE" | jq -r .street)" = PRE_FLOP ] || { echo "No hand started at table $TABLE"; exit 1; }
+          CARDS=$(echo "$BEFORE" | jq -c '.seats[] | select(.seat == 0) | .holeCards')
+          echo "Hand $HAND running at table $TABLE on $OWNER; ci_user holds $CARDS"
+
+          # Kill (SIGKILL, no shutdown handoff) the backend running the table, mid-hand.
+          docker compose kill "$(service "$OWNER")"
+          for i in $(seq 1 40); do
+            [ "$(sql "SELECT owner_node FROM table_leases WHERE table_id = $TABLE AND expires_at > now()")" = "$OTHER" ] && break
+            sleep 1
+          done
+          [ "$(sql "SELECT owner_node FROM table_leases WHERE table_id = $TABLE AND expires_at > now()")" = "$OTHER" ] \
+            || { echo "$OTHER did not take table $TABLE over"; exit 1; }
+          AFTER=$(state "$A" "$OTHER")
+          echo "$AFTER" | jq -e ".handNumber == $HAND and .street == \"PRE_FLOP\"" > /dev/null \
+            || { echo "Hand $HAND did not carry on at $OTHER: $(echo "$AFTER" | jq -c '{handNumber, street}')"; exit 1; }
+          [ "$(echo "$AFTER" | jq -c '.seats[] | select(.seat == 0) | .holeCards')" = "$CARDS" ] \
+            || { echo "ci_user's cards changed in the takeover"; exit 1; }
+          echo "$OTHER took the table over and replayed hand $HAND"
+
+          # The player to act folds, which ends the heads-up hand; after leaving, no chips are lost.
+          TO_ACT=$(echo "$AFTER" | jq .toActSeat)
+          ACTOR=$([ "$TO_ACT" = 0 ] && echo "$A" || echo "$B")
+          curl -fsS -H "Authorization: Bearer $ACTOR" -H 'Content-Type: application/json' -d '{"type":"FOLD"}' \
+            "http://localhost:$(port "$OTHER")/api/tables/$TABLE/actions" > /dev/null
+          for i in $(seq 1 20); do
+            [ -n "$(sql "SELECT 1 FROM hands WHERE table_id = $TABLE AND hand_number = $HAND AND ended_at IS NOT NULL")" ] && break
+            sleep 0.5
+          done
+          [ -n "$(sql "SELECT 1 FROM hands WHERE table_id = $TABLE AND hand_number = $HAND AND ended_at IS NOT NULL")" ] \
+            || { echo "Hand $HAND was not finished"; exit 1; }
+          for t in "$A" "$B"; do
+            curl -fsS -H "Authorization: Bearer $t" -X DELETE "http://localhost:$(port "$OTHER")/api/tables/$TABLE/seats/me" > /dev/null
+          done
+          [ "$(chips)" = "$CHIPS" ] || { echo "Chips went missing: $CHIPS before, $(chips) after"; exit 1; }
+          echo "Hand $HAND finished on $OTHER; both players left with all $CHIPS chips"
+          docker compose up -d --wait --wait-timeout 120
+
       # Every container's logs reach Loki (via Alloy), including ci_user's sign-up and login above,
       # and Grafana's provisioned Loki data source and dashboard work.
       - name: Logs reach Loki and Grafana
