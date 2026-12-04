@@ -58,7 +58,7 @@ public final class TableActor {
      * seated player sees it (their own hole cards). Views are taken right after the command.
      */
     public record Update(long tableId, List<TableEvent> events, TableView publicView,
-                         Map<String, TableView> playerViews) {
+                         Map<String, TableView> playerViews, TurnClock clock) {
 
         /** The view for this viewer: their own if seated, otherwise the public one. */
         public TableView viewFor(String viewerId) {
@@ -189,6 +189,11 @@ public final class TableActor {
         return call(ctx -> engine.view(viewerId));
     }
 
+    /** The action clock of whoever is to act now. */
+    public CompletableFuture<TurnClock> turnClock() {
+        return call(ctx -> currentClock());
+    }
+
     public void subscribe(Consumer<Update> listener) {
         listeners.add(listener);
     }
@@ -251,18 +256,7 @@ public final class TableActor {
     }
 
     private void afterEvents(Command command, List<TableEvent> events) {
-        Map<String, TableView> playerViews = new HashMap<>();
-        for (TableView.SeatView seat : engine.view(null).seats()) {
-            playerViews.put(seat.playerId(), engine.view(seat.playerId()));
-        }
-        Update update = new Update(tableId, List.copyOf(events), engine.view(null), Map.copyOf(playerViews));
-        for (Consumer<Update> listener : listeners) {
-            try {
-                listener.accept(update);
-            } catch (RuntimeException e) {
-                log.warn("Table listener failed: table={} error={}", tableId, e.toString());
-            }
-        }
+        // Clocks first, so the update carries the new turn's clock.
         for (TableEvent event : events) {
             switch (event) {
                 case TableEvent.ActionTaken e -> spendTimeBank(command);
@@ -272,8 +266,29 @@ public final class TableActor {
         }
         if (!engine.isHandRunning()) {
             cancelTurnTimer();
+            turnPlayer = null;
             maybeScheduleNextHand();
         }
+        Map<String, TableView> playerViews = new HashMap<>();
+        for (TableView.SeatView seat : engine.view(null).seats()) {
+            playerViews.put(seat.playerId(), engine.view(seat.playerId()));
+        }
+        Update update = new Update(tableId, List.copyOf(events), engine.view(null), Map.copyOf(playerViews),
+                currentClock());
+        for (Consumer<Update> listener : listeners) {
+            try {
+                listener.accept(update);
+            } catch (RuntimeException e) {
+                log.warn("Table listener failed: table={} error={}", tableId, e.toString());
+            }
+        }
+    }
+
+    private TurnClock currentClock() {
+        if (turnPlayer == null || bots.contains(turnPlayer) || !engine.isHandRunning()) {
+            return TurnClock.NONE;
+        }
+        return new TurnClock(engine.seatOf(turnPlayer), turnStartedAt, props.actionTimeout(), timeBank(turnPlayer));
     }
 
     // ---------------------------------------------------------------------------------------

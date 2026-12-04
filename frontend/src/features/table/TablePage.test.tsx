@@ -1,0 +1,153 @@
+import { act, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeSocket } from '../../test/fakeSocket';
+import { alice, json, mockFetch, renderApp, validSession } from '../../test/helpers';
+import { aliceToAct, pennyLane, seat, tableState } from '../../test/tableFixtures';
+
+type Calls = { url: string; method: string; body: unknown }[];
+
+/** Answers the table page's requests; records the rest. */
+function server(state = tableState()) {
+  const calls: Calls = [];
+  const fetch = mockFetch((url, init) => {
+    const method = init.method ?? 'GET';
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+    calls.push({ url, method, body });
+    if (url === '/api/users/me') return json(200, alice);
+    if (url === '/api/tables') return json(200, [pennyLane]);
+    if (url === '/api/tables/socket-ticket')
+      return json(201, { ticket: 't', expiresInSeconds: 30 });
+    if (url === '/api/tables/1' && method === 'GET') return json(200, state);
+    if (url === '/api/tables/99') return json(404, { status: 404, detail: 'No table 99' });
+    return json(200, state);
+  });
+  return { calls, fetch };
+}
+
+/** The socket opened by the page, connected. */
+async function liveSocket() {
+  await waitUntil(() => FakeSocket.instances.length > 0);
+  const ws = FakeSocket.latest();
+  act(() => ws.open());
+  return ws;
+}
+
+async function waitUntil(check: () => boolean) {
+  for (let i = 0; i < 50 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+  if (!check()) throw new Error('timed out');
+}
+
+function push(ws: FakeSocket, state: ReturnType<typeof tableState>, events: unknown[] = []) {
+  act(() => ws.receive({ type: 'state', tableId: 1, state, events }));
+}
+
+describe('TablePage', () => {
+  beforeEach(() => FakeSocket.install());
+
+  it('shows the table and lets a watcher pick a seat and buy in', async () => {
+    const { calls } = server();
+    const { user } = renderApp('/tables/1', validSession());
+
+    expect(await screen.findByRole('heading', { name: 'Penny Lane' })).toBeInTheDocument();
+    expect(screen.getByText(/Blinds 1\/2 · Waiting for the next hand/)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /^bob, 200 chips/ })).toBeInTheDocument();
+    const ws = await liveSocket();
+    expect(ws.sent).toContainEqual({ type: 'subscribe', tableId: 1 });
+
+    await user.click(screen.getByRole('button', { name: 'Sit in seat 3' }));
+    const form = screen.getByRole('form', { name: 'Buy in' });
+    const amount = within(form).getByRole('spinbutton', { name: 'Buy-in' });
+    expect(amount).toHaveValue(200);
+    await user.clear(amount);
+    await user.type(amount, '20');
+    expect(within(form).getByText('Between 40 and 200')).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: /Buy in/ })).toBeDisabled();
+
+    await user.clear(amount);
+    await user.type(amount, '150');
+    await user.click(within(form).getByRole('button', { name: 'Buy in 150' }));
+    expect(calls).toContainEqual({
+      url: '/api/tables/1/seats',
+      method: 'POST',
+      body: { seat: 2, buyIn: 150 },
+    });
+  });
+
+  it('plays a turn: call, and raise with a preset', async () => {
+    const { calls } = server(aliceToAct());
+    const { user } = renderApp('/tables/1', validSession());
+    const ws = await liveSocket();
+    push(ws, aliceToAct());
+
+    const hand = await screen.findByRole('region', { name: 'Your hand' });
+    expect(within(hand).getByRole('img', { name: 'Ace of spades' })).toBeInTheDocument();
+    expect(within(hand).getByText('Your turn · 0:30')).toBeInTheDocument();
+
+    await user.click(within(hand).getByRole('button', { name: 'Call 1' }));
+    expect(calls.at(-1)).toEqual({
+      url: '/api/tables/1/actions',
+      method: 'POST',
+      body: { type: 'CALL' },
+    });
+
+    await user.click(within(hand).getByRole('button', { name: 'Raise' }));
+    await user.click(within(hand).getByRole('button', { name: /^Pot/ }));
+    await user.click(within(hand).getByRole('button', { name: 'Raise to 6' }));
+    expect(calls.at(-1)).toEqual({
+      url: '/api/tables/1/actions',
+      method: 'POST',
+      body: { type: 'RAISE', amount: 6 },
+    });
+  });
+
+  it('shows who won the last hand until the next one starts', async () => {
+    server(aliceToAct());
+    renderApp('/tables/1', validSession());
+    const ws = await liveSocket();
+    push(ws, aliceToAct(), [{ type: 'HandStarted', handNumber: 1, buttonSeat: 2 }]);
+    push(
+      ws,
+      tableState({
+        yourSeat: 2,
+        seats: [seat({ stack: 196 }), seat({ seat: 2, name: 'alice', playerId: 'a', stack: 204 })],
+      }),
+      [
+        { type: 'ActionTaken', seat: 0, action: 'FOLD', added: 0, streetBet: 2, stack: 196 },
+        { type: 'PotAwarded', potIndex: 0, amount: 8, eligibleSeats: [2], winnings: { '2': 8 } },
+        { type: 'HandEnded', handNumber: 1 },
+      ],
+    );
+    expect(await screen.findByText('You win 8')).toBeInTheDocument();
+    expect(
+      screen.getByRole('group', { name: /alice \(you\), 204 chips.*won 8/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves after the hand when asked during one', async () => {
+    const { calls } = server(aliceToAct());
+    const { user } = renderApp('/tables/1', validSession());
+    const ws = await liveSocket();
+    push(ws, aliceToAct({ legalActions: { ...aliceToAct().legalActions, yourTurn: false } }));
+
+    await user.click(await screen.findByRole('button', { name: 'Leave after this hand' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+
+    push(ws, tableState({ yourSeat: 2, seats: [seat({ seat: 2, name: 'alice', playerId: 'a' })] }));
+    await waitUntil(() => calls.some((c) => c.method === 'DELETE'));
+    expect(calls.find((c) => c.method === 'DELETE')?.url).toBe('/api/tables/1/seats/me');
+  });
+
+  it('says when the connection drops', async () => {
+    server();
+    renderApp('/tables/1', validSession());
+    const ws = await liveSocket();
+    act(() => ws.drop());
+    expect(await screen.findByText('Connection lost. Reconnecting…')).toBeInTheDocument();
+  });
+
+  it('says so when the table does not exist', async () => {
+    server();
+    renderApp('/tables/99', validSession());
+    expect(await screen.findByText("This table doesn't exist or has closed.")).toBeInTheDocument();
+  });
+});

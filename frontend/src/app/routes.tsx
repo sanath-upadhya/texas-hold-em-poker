@@ -6,6 +6,7 @@ import { LobbyPage } from '../features/lobby/LobbyPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { TermsPage } from '../features/legal/TermsPage';
 import { RulesPage } from '../features/rules/RulesPage';
+import { TablePage } from '../features/table/TablePage';
 import { AppLayout } from './AppLayout';
 import { GuestOnly, RequireAuth } from './guards';
 import { SiteLayout } from './SiteLayout';
@@ -34,6 +35,8 @@ export const routes: RouteObject[] = [
               { path: '/profile', element: <ProfilePage /> },
             ],
           },
+          // Its own compact header, to leave room for the table on phones.
+          { path: '/tables/:tableId', element: <TablePage /> },
         ],
       },
       // Public: linked from the footer, readable signed in or out.

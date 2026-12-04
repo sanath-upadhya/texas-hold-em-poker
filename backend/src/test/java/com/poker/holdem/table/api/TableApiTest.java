@@ -173,6 +173,10 @@ class TableApiTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"seat\":-1,\"buyIn\":500}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.seat").exists());
+        mvc.perform(post("/api/tables/{id}/seats", tableId).header("Authorization", "Bearer " + bobToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"seat\":3}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.buyIn").exists());
         mvc.perform(get("/api/tables/{id}", 999_999_999).header("Authorization", "Bearer " + bobToken))
                 .andExpect(status().isNotFound());
 
@@ -194,14 +198,16 @@ class TableApiTest {
                 .andExpect(jsonPath("$.seats[1].holeCards.length()").value(0))
                 .andExpect(jsonPath("$.legalActions.yourTurn").value(true))
                 .andExpect(jsonPath("$.legalActions.callAmount").value(5))
-                .andExpect(jsonPath("$.legalActions.minRaiseTo").value(20));
+                .andExpect(jsonPath("$.legalActions.minRaiseTo").value(20))
+                .andExpect(jsonPath("$.actionClock.seat").value(0))
+                .andExpect(jsonPath("$.actionClock.timeBankMsLeft").value(45_000));
         mvc.perform(get("/api/tables/{id}", tableId).header("Authorization", "Bearer " + bobToken))
                 .andExpect(jsonPath("$.seats[0].holeCards.length()").value(0))
                 .andExpect(jsonPath("$.seats[1].holeCards.length()").value(2))
                 .andExpect(jsonPath("$.legalActions.yourTurn").value(false));
 
         mvc.perform(post("/api/tables/{id}/actions", tableId).header("Authorization", "Bearer " + bobToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"CHECK\",\"amount\":0}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"CHECK\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("It's not your turn"));
         mvc.perform(post("/api/tables/{id}/actions", tableId).header("Authorization", "Bearer " + aliceToken)

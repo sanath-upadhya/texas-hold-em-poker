@@ -16,3 +16,4 @@ export type LegalActionsResponse = components['schemas']['LegalActionsResponse']
 export type SitDownRequest = components['schemas']['SitDownRequest'];
 export type ActionRequest = components['schemas']['ActionRequest'];
 export type SocketTicketResponse = components['schemas']['SocketTicketResponse'];
+export type ActionClockResponse = components['schemas']['ActionClockResponse'];

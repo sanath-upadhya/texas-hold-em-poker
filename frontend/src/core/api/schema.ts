@@ -264,6 +264,14 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    ActionClockResponse: {
+      /** Format: int32 */
+      seat: number;
+      /** Format: int64 */
+      actionMsLeft: number;
+      /** Format: int64 */
+      timeBankMsLeft: number;
+    };
     LegalActionsResponse: {
       yourTurn: boolean;
       canCheck: boolean;
@@ -315,12 +323,13 @@ export interface components {
       yourSeat: number;
       seats: components['schemas']['SeatResponse'][];
       legalActions: components['schemas']['LegalActionsResponse'];
+      actionClock: components['schemas']['ActionClockResponse'];
     };
     SitDownRequest: {
       /** Format: int32 */
-      seat?: number;
+      seat: number;
       /** Format: int64 */
-      buyIn?: number;
+      buyIn: number;
     };
     ActionRequest: {
       /** @enum {string} */

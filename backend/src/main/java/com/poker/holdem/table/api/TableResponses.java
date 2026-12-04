@@ -6,6 +6,9 @@ import com.poker.holdem.engine.TableView;
 import com.poker.holdem.model.Card;
 import com.poker.holdem.persistence.entity.PokerTableEntity;
 import com.poker.holdem.table.TableService;
+import com.poker.holdem.table.TurnClock;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,9 +20,11 @@ import org.springframework.stereotype.Component;
 public class TableResponses {
 
     private final TableService tables;
+    private final Clock clock;
 
-    public TableResponses(TableService tables) {
+    public TableResponses(TableService tables, Clock clock) {
         this.tables = tables;
+        this.clock = clock;
     }
 
     public TableSummaryResponse summary(TableService.TableSummary t) {
@@ -28,7 +33,7 @@ public class TableResponses {
                 i.getMinBuyIn(), i.getMaxBuyIn(), i.getMaxSeats(), t.players());
     }
 
-    public TableStateResponse state(long tableId, TableView view, String viewerId) {
+    public TableStateResponse state(long tableId, TableView view, String viewerId, TurnClock turnClock) {
         PokerTableEntity info = tables.info(tableId);
         int yourSeat = -1;
         List<SeatResponse> seats = new java.util.ArrayList<>();
@@ -47,7 +52,17 @@ public class TableResponses {
         return new TableStateResponse(tableId, info.getName(), info.getSmallBlind(), info.getBigBlind(),
                 info.getMaxSeats(), view.handNumber(), view.buttonSeat(),
                 view.street() == null ? "WAITING" : view.street().name(), codes(view.board()), view.potTotal(),
-                view.currentBet(), view.toActSeat(), yourSeat, seats, legal);
+                view.currentBet(), view.toActSeat(), yourSeat, seats, legal, actionClock(turnClock));
+    }
+
+    /** Milliseconds left, measured now, so the client needn't trust its own clock. */
+    private ActionClockResponse actionClock(TurnClock turnClock) {
+        if (!turnClock.running()) {
+            return new ActionClockResponse(-1, 0, 0);
+        }
+        Instant now = clock.instant();
+        return new ActionClockResponse(turnClock.seat(), turnClock.actionLeft(now).toMillis(),
+                turnClock.timeBankLeft(now).toMillis());
     }
 
     /** True if the viewer (in seat {@code viewerSeat}, or -1) may see this event. */

@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { alice, json, mockFetch, renderApp, validSession } from '../../test/helpers';
+import { pennyLane } from '../../test/tableFixtures';
 
 describe('LobbyPage', () => {
   it('shows the user and their current balance from /api/users/me', async () => {
@@ -31,5 +32,28 @@ describe('LobbyPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
+  });
+
+  it('lists the tables and opens one', async () => {
+    mockFetch((url) =>
+      url === '/api/tables'
+        ? json(200, [pennyLane, { ...pennyLane, id: 2, name: 'Full House', players: 6 }])
+        : json(200, alice),
+    );
+    const { user, router } = renderApp('/lobby', validSession());
+
+    expect(await screen.findByRole('heading', { name: 'Penny Lane' })).toBeInTheDocument();
+    expect(screen.getAllByText('Blinds 1/2 · buy-in 40–200')).toHaveLength(2);
+    expect(screen.getByText('1/6 seated')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Watch Full House' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Open Penny Lane' }));
+    expect(router.state.location.pathname).toBe('/tables/1');
+  });
+
+  it('says when no tables are open', async () => {
+    mockFetch((url) => (url === '/api/tables' ? json(200, []) : json(200, alice)));
+    renderApp('/lobby', validSession());
+    expect(await screen.findByText('No tables are open')).toBeInTheDocument();
   });
 });

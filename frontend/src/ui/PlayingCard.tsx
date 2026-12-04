@@ -12,18 +12,34 @@ function suitColor(suit: Suit, fourColor: boolean) {
 }
 
 const sizes = {
-  sm: { box: 'w-11 h-[62px] rounded-md', rank: 'text-base', corner: 'text-sm', pip: 'text-2xl' },
+  xs: {
+    box: 'w-[26px] h-[36px] rounded md:w-[30px] md:h-[42px]',
+    rank: 'text-[12px] md:text-sm',
+    corner: 'hidden',
+    pip: 'text-[13px] md:text-base',
+    // Thin stripes, so the pattern still shows at this size.
+    back: 'border-2 bg-[repeating-linear-gradient(45deg,#3a4c63_0_3px,#202b37_3px_6px)]',
+  },
+  sm: {
+    box: 'w-11 h-[62px] rounded-md',
+    rank: 'text-base',
+    corner: 'text-sm',
+    pip: 'text-2xl',
+    back: 'border-4 bg-[repeating-linear-gradient(45deg,#1a222c_0_6px,#202b37_6px_12px)]',
+  },
   md: {
     box: 'w-[66px] h-[92px] rounded-lg',
     rank: 'text-xl',
     corner: 'text-base',
     pip: 'text-4xl',
+    back: 'border-4 bg-[repeating-linear-gradient(45deg,#1a222c_0_6px,#202b37_6px_12px)]',
   },
   lg: {
     box: 'w-[120px] h-[168px] rounded-xl',
     rank: 'text-3xl',
     corner: 'text-2xl',
     pip: 'text-6xl',
+    back: 'border-4 bg-[repeating-linear-gradient(45deg,#1a222c_0_6px,#202b37_6px_12px)]',
   },
 };
 
@@ -50,7 +66,7 @@ export function PlayingCard({
       <div
         role="img"
         aria-label="Face-down card"
-        className={`${s.box} border-4 border-white bg-[repeating-linear-gradient(45deg,#1a222c_0_6px,#202b37_6px_12px)] shadow-lg ${className}`}
+        className={`${s.box} border-white shadow-lg ${s.back} ${className}`}
       />
     );
   }

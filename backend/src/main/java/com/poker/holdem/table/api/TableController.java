@@ -73,7 +73,7 @@ public class TableController {
     @PostMapping("/{tableId}/actions")
     public TableStateResponse act(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId,
                                   @Valid @RequestBody ActionRequest request) {
-        tables.act(tableId, userId(jwt), request.type(), request.amount());
+        tables.act(tableId, userId(jwt), request.type(), request.amountOrZero());
         return state(tableId, userId(jwt));
     }
 
@@ -84,7 +84,7 @@ public class TableController {
     }
 
     private TableStateResponse state(long tableId, UUID userId) {
-        return responses.state(tableId, tables.view(tableId, userId), userId.toString());
+        return responses.state(tableId, tables.view(tableId, userId), userId.toString(), tables.turnClock(tableId));
     }
 
     private static UUID userId(Jwt jwt) {

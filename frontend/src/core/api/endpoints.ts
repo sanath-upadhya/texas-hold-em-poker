@@ -1,10 +1,15 @@
 import type { ApiClient } from './client';
 import type {
+  ActionRequest,
   AuthResponse,
   Avatar,
   LoginRequest,
   PendingRegistrationResponse,
   RegisterRequest,
+  SitDownRequest,
+  SocketTicketResponse,
+  TableStateResponse,
+  TableSummaryResponse,
   UserResponse,
   VerifyRegistrationRequest,
 } from './types';
@@ -30,6 +35,24 @@ export function createEndpoints(api: ApiClient) {
     /** Switches to another preset avatar; returns the updated user. */
     updateAvatar: (avatar: Avatar) =>
       api<UserResponse>('/api/users/me/avatar', { method: 'PUT', json: { avatar } }),
+
+    tables: () => api<TableSummaryResponse[]>('/api/tables'),
+    table: (tableId: number) => api<TableStateResponse>(`/api/tables/${tableId}`),
+    /** Moves `buyIn` chips from the balance to the table. */
+    sitDown: (tableId: number, body: SitDownRequest) =>
+      api<TableStateResponse>(`/api/tables/${tableId}/seats`, { method: 'POST', json: body }),
+    /** Leaves the seat (folding a running hand); the stack goes back to the balance. */
+    standUp: (tableId: number) =>
+      api<TableStateResponse>(`/api/tables/${tableId}/seats/me`, { method: 'DELETE' }),
+    sitOut: (tableId: number) =>
+      api<TableStateResponse>(`/api/tables/${tableId}/sit-out`, { method: 'POST' }),
+    sitIn: (tableId: number) =>
+      api<TableStateResponse>(`/api/tables/${tableId}/sit-in`, { method: 'POST' }),
+    /** BET and RAISE take the total to raise to; the others ignore `amount`. */
+    act: (tableId: number, body: ActionRequest) =>
+      api<TableStateResponse>(`/api/tables/${tableId}/actions`, { method: 'POST', json: body }),
+    /** A one-time ticket for opening the table WebSocket (valid for 30 s). */
+    socketTicket: () => api<SocketTicketResponse>('/api/tables/socket-ticket', { method: 'POST' }),
   };
 }
 
