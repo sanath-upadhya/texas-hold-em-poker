@@ -1,6 +1,7 @@
 import type { ApiClient } from './client';
 import type {
   AuthResponse,
+  Avatar,
   LoginRequest,
   PendingRegistrationResponse,
   RegisterRequest,
@@ -26,6 +27,9 @@ export function createEndpoints(api: ApiClient) {
     login: (body: LoginRequest) =>
       api<AuthResponse>('/api/auth/login', { method: 'POST', json: body }),
     me: () => api<UserResponse>('/api/users/me'),
+    /** Switches to another preset avatar; returns the updated user. */
+    updateAvatar: (avatar: Avatar) =>
+      api<UserResponse>('/api/users/me/avatar', { method: 'PUT', json: { avatar } }),
   };
 }
 

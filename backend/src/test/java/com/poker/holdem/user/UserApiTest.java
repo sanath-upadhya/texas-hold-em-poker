@@ -1,0 +1,115 @@
+package com.poker.holdem.user;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import com.poker.holdem.persistence.entity.Avatar;
+import com.poker.holdem.persistence.repository.UserRepository;
+import com.poker.holdem.support.ApiTestBase;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+class UserApiTest extends ApiTestBase {
+
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+
+    @Test
+    void newAccountGetsAPresetAvatar() throws Exception {
+        String body = register("alice", "alice@example.com").andReturn().getResponse().getContentAsString();
+
+        String avatar = JsonPath.read(body, "$.user.avatar");
+        List<String> presets = Arrays.stream(Avatar.values()).map(Enum::name).toList();
+        assertThat(presets).contains(avatar);
+        assertThat(users.findByUsernameIgnoreCase("alice").orElseThrow().getAvatar().name()).isEqualTo(avatar);
+    }
+
+    @Test
+    void meIncludesAvatarAndMemberSince() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatar").isNotEmpty())
+                .andExpect(jsonPath("$.createdAt").isNotEmpty());
+    }
+
+    @Test
+    void changesAvatar() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+
+        updateAvatar(token, "\"OWL\"")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("alice"))
+                .andExpect(jsonPath("$.avatar").value("OWL"));
+
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.avatar").value("OWL"));
+        assertThat(users.findByUsernameIgnoreCase("alice").orElseThrow().getAvatar()).isEqualTo(Avatar.OWL);
+    }
+
+    @Test
+    void unknownAvatarIsAFieldError() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+        Avatar before = users.findByUsernameIgnoreCase("alice").orElseThrow().getAvatar();
+
+        updateAvatar(token, "\"UNICORN\"")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.avatar").value("Unknown avatar"));
+        // Keys are exact: lower case isn't accepted.
+        updateAvatar(token, "\"owl\"").andExpect(status().isBadRequest());
+
+        assertThat(users.findByUsernameIgnoreCase("alice").orElseThrow().getAvatar()).isEqualTo(before);
+    }
+
+    @Test
+    void missingAvatarIsAFieldError() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+
+        updateAvatar(token, "null")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.avatar").exists());
+    }
+
+    @Test
+    void changingAvatarNeedsALogin() throws Exception {
+        mvc.perform(put("/api/users/me/avatar").contentType(MediaType.APPLICATION_JSON).content("""
+                {"avatar": "OWL"}"""))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private ResultActions updateAvatar(String token, String avatarJson) throws Exception {
+        return mvc.perform(put("/api/users/me/avatar")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"avatar\": " + avatarJson + "}"));
+    }
+
+    /** Full two-step registration with the emailed code. */
+    private ResultActions register(String username, String email) throws Exception {
+        String started = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+                {"username": "%s", "email": "%s", "password": "correct-horse"}""".formatted(username, email)))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(started, "$.registrationId");
+        return mvc.perform(post("/api/auth/register/verify").contentType(MediaType.APPLICATION_JSON).content("""
+                {"registrationId": "%s", "code": "%s"}""".formatted(id, emails.lastCodeFor(email))))
+                .andExpect(status().isCreated());
+    }
+
+    private static String token(ResultActions result) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.accessToken");
+    }
+}

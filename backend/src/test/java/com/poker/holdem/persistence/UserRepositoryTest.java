@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.entity.UserEntity;
@@ -25,7 +26,7 @@ class UserRepositoryTest extends PostgresTestBase {
 
     @Test
     void savesUserAndFindsByUsernameIgnoringCase() {
-        UserEntity saved = users.saveAndFlush(new UserEntity("Alice", "alice@example.com", "hash"));
+        UserEntity saved = users.saveAndFlush(new UserEntity("Alice", "alice@example.com", "hash", Avatar.SPADE));
 
         assertNotNull(saved.getId());
         assertNotNull(saved.getCreatedAt());
@@ -35,21 +36,21 @@ class UserRepositoryTest extends PostgresTestBase {
 
     @Test
     void usernameIsUniqueIgnoringCase() {
-        users.saveAndFlush(new UserEntity("Bob", "bob@example.com", "hash"));
+        users.saveAndFlush(new UserEntity("Bob", "bob@example.com", "hash", Avatar.SPADE));
         assertThrows(DataIntegrityViolationException.class,
-                () -> users.saveAndFlush(new UserEntity("bob", "other@example.com", "hash")));
+                () -> users.saveAndFlush(new UserEntity("bob", "other@example.com", "hash", Avatar.SPADE)));
     }
 
     @Test
     void emailIsUniqueIgnoringCase() {
-        users.saveAndFlush(new UserEntity("Carol", "carol@example.com", "hash"));
+        users.saveAndFlush(new UserEntity("Carol", "carol@example.com", "hash", Avatar.SPADE));
         assertThrows(DataIntegrityViolationException.class,
-                () -> users.saveAndFlush(new UserEntity("Carol2", "CAROL@example.com", "hash")));
+                () -> users.saveAndFlush(new UserEntity("Carol2", "CAROL@example.com", "hash", Avatar.SPADE)));
     }
 
     @Test
     void staleBalanceUpdateIsRejected() {
-        UserEntity user = users.saveAndFlush(new UserEntity("Dave", "dave@example.com", "hash"));
+        UserEntity user = users.saveAndFlush(new UserEntity("Dave", "dave@example.com", "hash", Avatar.SPADE));
         em.clear();
 
         UserEntity stale = users.findById(user.getId()).orElseThrow();
@@ -66,7 +67,7 @@ class UserRepositoryTest extends PostgresTestBase {
 
     @Test
     void recordsChipTransactions() {
-        UserEntity user = users.saveAndFlush(new UserEntity("Erin", "erin@example.com", "hash"));
+        UserEntity user = users.saveAndFlush(new UserEntity("Erin", "erin@example.com", "hash", Avatar.SPADE));
         user.credit(1000);
         transactions.save(new ChipTransactionEntity(user, ChipTransactionType.DEPOSIT, 1000, 1000, null));
         user.debit(200);

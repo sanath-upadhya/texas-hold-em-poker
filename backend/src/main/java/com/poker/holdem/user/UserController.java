@@ -1,12 +1,14 @@
 package com.poker.holdem.user;
 
-import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.dto.UserResponse;
-import com.poker.holdem.persistence.repository.UserRepository;
+import com.poker.holdem.user.dto.UpdateAvatarRequest;
+import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -14,18 +16,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/users")
 public class UserController {
 
-    private final UserRepository users;
+    private final UserService userService;
 
-    public UserController(UserRepository users) {
-        this.users = users;
+    public UserController(UserService userService) {
+        this.userService = userService;
     }
 
     /** The logged-in user, read fresh from the database (so the chip balance is current). */
     @GetMapping("/me")
     public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
-        return users.findById(UUID.fromString(jwt.getSubject()))
-                .map(UserResponse::from)
-                // Valid token but the account no longer exists.
-                .orElseThrow(InvalidCredentialsException::new);
+        return userService.get(userId(jwt));
+    }
+
+    /** Switches the logged-in user's avatar to another preset. */
+    @PutMapping("/me/avatar")
+    public UserResponse updateAvatar(@AuthenticationPrincipal Jwt jwt,
+                                     @Valid @RequestBody UpdateAvatarRequest request) {
+        return userService.changeAvatar(userId(jwt), request.avatar());
+    }
+
+    private static UUID userId(Jwt jwt) {
+        return UUID.fromString(jwt.getSubject());
     }
 }

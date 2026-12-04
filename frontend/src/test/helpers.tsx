@@ -12,6 +12,8 @@ export const alice = {
   username: 'alice',
   email: 'alice@example.com',
   chipBalance: 50_000,
+  avatar: 'FOX' as const,
+  createdAt: '2026-11-02T15:00:00Z',
 };
 
 export function authResponse(user = alice) {

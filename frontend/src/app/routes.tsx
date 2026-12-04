@@ -3,6 +3,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { LobbyPage } from '../features/lobby/LobbyPage';
+import { ProfilePage } from '../features/profile/ProfilePage';
 import { TermsPage } from '../features/legal/TermsPage';
 import { RulesPage } from '../features/rules/RulesPage';
 import { AppLayout } from './AppLayout';
@@ -30,6 +31,7 @@ export const routes: RouteObject[] = [
             children: [
               { path: '/lobby', element: <LobbyPage /> },
               { path: '/rules', element: <RulesPage /> },
+              { path: '/profile', element: <ProfilePage /> },
             ],
           },
         ],

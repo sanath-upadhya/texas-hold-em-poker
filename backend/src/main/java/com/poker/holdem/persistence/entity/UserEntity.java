@@ -2,6 +2,8 @@ package com.poker.holdem.persistence.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -40,6 +42,10 @@ public class UserEntity {
     @Column(name = "chip_balance", nullable = false)
     private long chipBalance;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private Avatar avatar;
+
     @Version
     private long version;
 
@@ -54,10 +60,11 @@ public class UserEntity {
     protected UserEntity() {
     }
 
-    public UserEntity(String username, String email, String passwordHash) {
+    public UserEntity(String username, String email, String passwordHash, Avatar avatar) {
         this.username = username;
         this.email = email;
         this.passwordHash = passwordHash;
+        this.avatar = avatar;
     }
 
     /** Adds chips to the balance. */
@@ -105,6 +112,14 @@ public class UserEntity {
 
     public long getChipBalance() {
         return chipBalance;
+    }
+
+    public Avatar getAvatar() {
+        return avatar;
+    }
+
+    public void setAvatar(Avatar avatar) {
+        this.avatar = avatar;
     }
 
     public long getVersion() {

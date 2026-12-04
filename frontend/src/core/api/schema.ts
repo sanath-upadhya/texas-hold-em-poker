@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+  '/api/users/me/avatar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['updateAvatar'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/auth/register': {
     parameters: {
       query?: never;
@@ -88,6 +104,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @enum {string} */
+    Avatar:
+      | 'SPADE'
+      | 'HEART'
+      | 'DIAMOND'
+      | 'CLUB'
+      | 'CHIP'
+      | 'ACE'
+      | 'DEALER'
+      | 'CROWN'
+      | 'FOX'
+      | 'OWL'
+      | 'CAT'
+      | 'BEAR'
+      | 'PANDA'
+      | 'SHARK'
+      | 'FROG'
+      | 'PENGUIN';
+    UpdateAvatarRequest: {
+      avatar: components['schemas']['Avatar'];
+    };
+    UserResponse: {
+      /** Format: uuid */
+      id: string;
+      username: string;
+      email: string;
+      /** Format: int64 */
+      chipBalance: number;
+      avatar: components['schemas']['Avatar'];
+      /** Format: date-time */
+      createdAt: string;
+    };
     RegisterRequest: {
       username: string;
       /** Format: email */
@@ -115,14 +163,6 @@ export interface components {
       expiresIn: number;
       user: components['schemas']['UserResponse'];
     };
-    UserResponse: {
-      /** Format: uuid */
-      id: string;
-      username: string;
-      email: string;
-      /** Format: int64 */
-      chipBalance: number;
-    };
     ResendCodeRequest: {
       /** Format: uuid */
       registrationId: string;
@@ -140,6 +180,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  updateAvatar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateAvatarRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
   register: {
     parameters: {
       query?: never;

@@ -5,6 +5,7 @@ import com.poker.holdem.auth.dto.LoginRequest;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.config.AuthProperties;
 import com.poker.holdem.logging.LogValues;
+import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.entity.UserEntity;
@@ -12,6 +13,7 @@ import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -61,13 +63,14 @@ public class AuthService {
     }
 
     /**
-     * Creates the account from an already-hashed password, grants the signup bonus and logs the
-     * user in. Called once the email address has been verified.
+     * Creates the account from an already-hashed password with a random avatar, grants the signup
+     * bonus and logs the user in. Called once the email address has been verified.
      */
     @Transactional
     public AuthResponse createAccount(String username, String email, String passwordHash) {
         ensureAvailable(username, email);
-        UserEntity user = new UserEntity(username, email, passwordHash);
+        UserEntity user = new UserEntity(username, email, passwordHash,
+                Avatar.random(ThreadLocalRandom.current()));
         long bonus = props.signupBonusChips();
         if (bonus > 0) {
             user.credit(bonus);
@@ -83,8 +86,8 @@ public class AuthService {
             transactions.save(new ChipTransactionEntity(
                     user, ChipTransactionType.BONUS, bonus, user.getChipBalance(), null));
         }
-        log.info("Account created: user={} id={} email={} bonusChips={}",
-                user.getUsername(), user.getId(), LogValues.maskEmail(user.getEmail()), bonus);
+        log.info("Account created: user={} id={} email={} bonusChips={} avatar={}",
+                user.getUsername(), user.getId(), LogValues.maskEmail(user.getEmail()), bonus, user.getAvatar());
         return authResponse(user);
     }
 

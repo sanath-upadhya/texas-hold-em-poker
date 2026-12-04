@@ -65,6 +65,7 @@ The `[3f9c2a1b]` part is the request id. Every line written while handling one r
 | Requests | `holdem.requests` | `GET /api/users/me 200 7ms user=alice ip=…` (health checks are skipped) |
 | Sign-ups | `c.p.h.auth.registration.RegistrationService`, `c.p.h.auth.AuthService` | started, code resent, wrong code, expired, limits hit, account created |
 | Logins | `c.p.h.auth.AuthService` | `Login: user=alice`, `Login failed: … reason=unknown-user / wrong-password` |
+| Profile | `c.p.h.user.UserService` | `Avatar changed: user=alice from=FOX to=OWL` |
 | Errors | `c.p.h.web.ApiExceptionHandler` | stack trace of any unexpected 500, failed verification emails |
 | Games | `holdem.game` | table opened/closed, player seated/left, hand started/finished (ready for the game engine) |
 
@@ -155,14 +156,17 @@ requested (`retryAfterSeconds`), `503` the email could not be sent. Registering 
 same email replaces the previous code.
 
 **2. `POST /api/auth/register/verify`** with `{ "registrationId": "…", "code": "482913" }` creates
-the account (50,000 play chips) and logs in: `201 Created`:
+the account (50,000 play chips and a random avatar) and logs in: `201 Created`:
 
 ```json
 {
   "accessToken": "eyJhbGciOi...",
   "tokenType": "Bearer",
   "expiresIn": 14400,
-  "user": { "id": "…", "username": "alice", "email": "alice@example.com", "chipBalance": 50000 }
+  "user": {
+    "id": "…", "username": "alice", "email": "alice@example.com", "chipBalance": 50000,
+    "avatar": "FOX", "createdAt": "2026-12-03T16:34:25.894Z"
+  }
 }
 ```
 
@@ -185,3 +189,14 @@ body as step 1. At most one email per 60 seconds and 5 per hour to an address (`
 ### `GET /api/users/me`
 
 Requires `Authorization: Bearer <accessToken>`. Returns the logged-in user. `401` if the token is missing, invalid or expired (tokens last 4 hours).
+
+### `PUT /api/users/me/avatar`
+
+```json
+{ "avatar": "OWL" }
+```
+
+Switches the logged-in user's avatar to another preset and returns the updated user. Presets
+(the `Avatar` enum): `SPADE HEART DIAMOND CLUB CHIP ACE DEALER CROWN` and
+`FOX OWL CAT BEAR PANDA SHARK FROG PENGUIN`. `400` with `errors.avatar` for anything else.
+The web app's profile page (`/profile`, via the avatar in the header) uses it.

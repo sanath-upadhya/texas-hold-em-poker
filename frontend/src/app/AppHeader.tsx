@@ -1,4 +1,6 @@
 import { NavLink } from 'react-router';
+import type { Avatar as AvatarKey } from '../core/api/types';
+import { Avatar } from '../ui/Avatar';
 import { ChipIcon } from '../ui/ChipIcon';
 import { formatChips } from '../ui/format';
 import { Logo } from '../ui/Logo';
@@ -33,17 +35,21 @@ function Tabs({ className = '' }: { className?: string }) {
   );
 }
 
-/** Header for signed-in pages: logo, tabs, balance, user, log out. Tabs get their own row on phones. */
+/**
+ * Header for signed-in pages: logo, tabs, balance, user (links to their profile), log out. Tabs
+ * get their own row on phones.
+ */
 export function AppHeader({
   username,
+  avatar,
   balance,
   onLogout,
 }: {
   username?: string;
+  avatar?: AvatarKey;
   balance?: number;
   onLogout: () => void;
 }) {
-  const initials = username?.slice(0, 2).toUpperCase() ?? '';
   return (
     <header className="border-b border-border">
       <div className="flex h-16 items-center justify-between gap-4 px-4 md:px-7">
@@ -59,15 +65,18 @@ export function AppHeader({
             </div>
           )}
           {username && (
-            <div className="flex items-center gap-2">
-              <div
-                className="grid size-8 place-items-center rounded-full bg-[#2b3a4a] text-[13px] font-bold"
-                aria-hidden="true"
-              >
-                {initials}
-              </div>
+            <NavLink
+              to="/profile"
+              aria-label="Your profile"
+              className={({ isActive }) =>
+                `flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-1.5 transition-colors hover:bg-surface md:pr-3 ${
+                  isActive ? 'bg-surface' : ''
+                }`
+              }
+            >
+              <Avatar avatar={avatar} username={username} />
               <span className="hidden text-[15px] font-medium md:inline">{username}</span>
-            </div>
+            </NavLink>
           )}
           <button
             type="button"
