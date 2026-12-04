@@ -38,8 +38,8 @@ describe('PracticePage', () => {
     ).toHaveLength(5);
     expect(screen.getByText(/Everyone starts with 1,000 practice chips/)).toBeInTheDocument();
 
-    // Hard isn't built yet.
-    expect(screen.getByRole('button', { name: /Hard/ })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Hard' }));
+    expect(screen.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: 'Fewer bots' }));
     await user.click(screen.getByRole('button', { name: 'Fewer bots' }));
@@ -56,9 +56,9 @@ describe('PracticePage', () => {
         levelId: 'high',
         speed: 'relaxed',
         bots: [
-          { difficulty: 'EASY', style: 50 },
-          { difficulty: 'EASY', style: 50 },
-          { difficulty: 'EASY', style: 50 },
+          { difficulty: 'HARD', style: 50 },
+          { difficulty: 'HARD', style: 50 },
+          { difficulty: 'HARD', style: 50 },
         ],
       },
     });
@@ -97,7 +97,11 @@ describe('PracticePage', () => {
       bots: { difficulty: string; style: number }[];
     };
     expect(mixed.bots).toHaveLength(5);
-    expect(mixed.bots.every((b) => b.difficulty === 'EASY' && b.style % 5 === 0)).toBe(true);
+    expect(
+      mixed.bots.every(
+        (b) => ['EASY', 'MEDIUM', 'HARD'].includes(b.difficulty) && b.style % 5 === 0,
+      ),
+    ).toBe(true);
   });
 
   it('offers to go back to a practice table that is still running', async () => {

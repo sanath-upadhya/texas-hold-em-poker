@@ -67,8 +67,8 @@ class PracticeApiTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String THREE_BOTS = """
-            {"levelId":"low","bots":[{"difficulty":"EASY","style":50},{"difficulty":"EASY","style":10},
-             {"difficulty":"EASY","style":90}]}""";
+            {"levelId":"low","bots":[{"difficulty":"EASY","style":50},{"difficulty":"MEDIUM","style":10},
+             {"difficulty":"HARD","style":90}]}""";
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
@@ -135,7 +135,7 @@ class PracticeApiTest {
                 .andExpect(jsonPath("$.difficulties[0].id").value("EASY"))
                 .andExpect(jsonPath("$.difficulties[0].available").value(true))
                 .andExpect(jsonPath("$.difficulties[2].id").value("HARD"))
-                .andExpect(jsonPath("$.difficulties[2].available").value(false))
+                .andExpect(jsonPath("$.difficulties[2].available").value(true))
                 .andExpect(jsonPath("$.blinds[1].levelId").value("low"))
                 .andExpect(jsonPath("$.blinds[1].bigBlind").value(10))
                 .andExpect(jsonPath("$.speeds[0].id").value("normal"))
@@ -193,7 +193,7 @@ class PracticeApiTest {
     @Test
     void choicesThatAreNotOfferedAreRefused() throws Exception {
         start(aliceToken, """
-                {"levelId":"low","bots":[{"difficulty":"HARD","style":50}]}""").andExpect(status().isBadRequest());
+                {"levelId":"low","bots":[{"difficulty":"EXPERT","style":50}]}""").andExpect(status().isBadRequest());
         start(aliceToken, """
                 {"levelId":"low","bots":[{"difficulty":"EASY","style":101}]}""").andExpect(status().isBadRequest());
         start(aliceToken, """

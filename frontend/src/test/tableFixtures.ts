@@ -139,8 +139,8 @@ export const practiceOptions: PracticeOptionsResponse = {
   startingBigBlinds: 100,
   difficulties: [
     { id: 'EASY', name: 'Easy', available: true },
-    { id: 'MEDIUM', name: 'Medium', available: false },
-    { id: 'HARD', name: 'Hard', available: false },
+    { id: 'MEDIUM', name: 'Medium', available: true },
+    { id: 'HARD', name: 'Hard', available: true },
   ],
   blinds: [
     { levelId: 'micro', smallBlind: 1, bigBlind: 2 },

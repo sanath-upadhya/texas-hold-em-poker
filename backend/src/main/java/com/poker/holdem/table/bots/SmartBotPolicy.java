@@ -1,0 +1,305 @@
+package com.poker.holdem.table.bots;
+
+import com.poker.holdem.engine.LegalActions;
+import com.poker.holdem.engine.TableView;
+import com.poker.holdem.model.ActionType;
+import com.poker.holdem.model.BettingRound;
+import com.poker.holdem.model.Card;
+import com.poker.holdem.model.PlayerStatus;
+import com.poker.holdem.table.BotPolicy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * The Medium and Hard practice bots. Both work out their equity (their share of the pot at a
+ * showdown) by dealing out the unknown cards many times, then weigh it against the price of a call
+ * and bet for value when they're ahead. What sets them apart is the {@link Skill}: Hard reads its
+ * opponents' likely hands from how they bet, plays its position, keeps the lead after raising
+ * before the flop, sets traps and varies its bet sizes; Medium misjudges its odds more often and
+ * does none of that.
+ *
+ * <p>The style runs from 0 (cautious) to 100 (aggressive); 50 is balanced. Aggressive bots bet,
+ * raise and bluff more and call more loosely; cautious ones need a stronger hand to put chips in.
+ *
+ * <p>Not thread-safe: each instance belongs to one bot, and the table calls it from one thread.
+ */
+public final class SmartBotPolicy implements BotPolicy {
+
+    public static final int BALANCED = 50;
+
+    /**
+     * How well a bot plays. {@code samples} is how many deals each equity estimate uses;
+     * {@code noise} is how far off the bot's sense of its equity can be; {@code callSlack} is how
+     * much equity short of the price it still calls with (it hates folding).
+     */
+    public record Skill(String name, int samples, double noise, double callSlack, boolean readsRanges,
+                        boolean playsPosition, boolean keepsInitiative, boolean setsTraps, boolean variesSizes) {
+
+        public static final Skill MEDIUM = new Skill("Medium", 250, 0.08, 0.06, false, false, false, false, false);
+        public static final Skill HARD = new Skill("Hard", 800, 0.0, 0.0, true, true, true, true, true);
+    }
+
+    private final Skill skill;
+    private final int style;
+    /** The hand in which this bot made the last raise before the flop, or -1. */
+    private int preflopAggressorInHand = -1;
+
+    public SmartBotPolicy(Skill skill, int style) {
+        if (style < 0 || style > 100) {
+            throw new IllegalArgumentException("style must be between 0 and 100");
+        }
+        this.skill = skill;
+        this.style = style;
+    }
+
+    public Skill skill() {
+        return skill;
+    }
+
+    public int style() {
+        return style;
+    }
+
+    @Override
+    public Move decide(TableView view, LegalActions legal, Random random) {
+        TableView.SeatView me = view.seats().stream()
+                .filter(s -> s.seat() == legal.seat()).findFirst().orElseThrow();
+        List<TableView.SeatView> opponents = view.seats().stream()
+                .filter(s -> s.seat() != me.seat())
+                .filter(s -> s.status() == PlayerStatus.ACTIVE || s.status() == PlayerStatus.ALL_IN)
+                .toList();
+        boolean preflop = view.street() == BettingRound.PRE_FLOP || view.board().isEmpty();
+        // -1 (most cautious) .. 0 (balanced) .. +1 (most aggressive)
+        double lean = (style - BALANCED) / 50.0;
+
+        double equity = Equity.estimate(me.holeCards(), view.board(), ranges(view, opponents, preflop),
+                skill.samples(), random);
+        if (skill.noise() > 0) {
+            equity = clamp(equity + random.nextGaussian() * skill.noise());
+        }
+        int count = opponents.size();
+        double fairShare = 1.0 / (count + 1);
+        double position = skill.playsPosition() ? position(view, me, opponents) : 0.5;
+        Decision d = new Decision(view, legal, me, random, lean, equity, count, fairShare, position);
+
+        Move move = preflop ? preflop(d) : postflop(d);
+        if (preflop && (move.type() == ActionType.RAISE || move.type() == ActionType.ALL_IN)) {
+            preflopAggressorInHand = view.handNumber();
+        }
+        return move;
+    }
+
+    private record Decision(TableView view, LegalActions legal, TableView.SeatView me, Random random,
+                            double lean, double equity, int opponents, double fairShare, double position) {
+
+        long pot() {
+            return Math.max(view.potTotal(), 1);
+        }
+
+        /** The share of the pot (after calling) that a call costs: the equity a call needs. */
+        double priceOfCall() {
+            long call = legal.callAmount();
+            return call == 0 ? 0 : (double) call / (pot() + call);
+        }
+
+        boolean chance(double probability) {
+            return random.nextDouble() < probability;
+        }
+    }
+
+    private Move preflop(Decision d) {
+        LegalActions legal = d.legal();
+        TableView view = d.view();
+        // Equity relative to an even share: 1.0 is an average hand against this many players.
+        double relative = d.equity() / d.fairShare();
+        double positionBonus = (d.position() - 0.5) * 0.3;
+        boolean raised = preflopRaised(view, legal);
+
+        if (!raised) {
+            // Fewer opponents means weaker hands are worth playing.
+            double openAt = 0.95 + 0.11 * (d.opponents() - 1) - 0.2 * d.lean() - positionBonus;
+            if (relative >= openAt && legal.canRaise()) {
+                return raiseTo(legal, view.currentBet() * 3 + limpers(view, legal));
+            }
+            if (legal.canCheck()) {
+                return check();
+            }
+            // Hard doesn't limp in; Medium limps with hands a little under its opening ones.
+            if (!skill.keepsInitiative() && relative >= openAt - 0.2 && legal.callAmount() * 20 < d.me().stack()) {
+                return call();
+            }
+            return fold();
+        }
+
+        double reraiseAt = 1.35 + 0.15 * (d.opponents() - 1) - 0.3 * d.lean() - positionBonus;
+        if (relative >= reraiseAt && legal.canRaise() && (d.opponents() <= 2 || relative >= reraiseAt + 0.3)) {
+            return raiseTo(legal, view.currentBet() * 3);
+        }
+        if (legal.canCheck()) {
+            return check();
+        }
+        // Calling now also buys the chance to win more on later streets when deep, so it may call
+        // slightly under the price of the call.
+        double deep = legal.callAmount() * 10 < d.me().stack() ? 0.85 : 1.0;
+        double needed = d.priceOfCall() * deep + 0.03 - 0.05 * d.lean() - skill.callSlack();
+        return d.equity() >= needed && relative >= 0.9 - 0.15 * d.lean() ? call() : fold();
+    }
+
+    private Move postflop(Decision d) {
+        LegalActions legal = d.legal();
+        TableView view = d.view();
+        double equity = d.equity();
+        boolean river = view.board().size() >= 5;
+        boolean headsUp = d.opponents() == 1;
+        // Thresholds sit between an even share (fairShare) and a sure win (1).
+        double strongAt = above(d.fairShare(), skill.readsRanges() ? -0.04 : 0.04) - 0.06 * d.lean();
+        double monsterAt = above(d.fairShare(), 0.6);
+
+        if (legal.canCheck()) {
+            if (equity >= strongAt && legal.canRaise()) {
+                // Hard sometimes checks a very strong hand to let others bet into it.
+                if (skill.setsTraps() && !river && equity >= monsterAt && d.chance(0.12 - 0.08 * d.lean())) {
+                    return check();
+                }
+                return bet(d, equity >= monsterAt ? 0.75 : 0.6, 0.66);
+            }
+            boolean ledPreflop = skill.keepsInitiative() && preflopAggressorInHand == view.handNumber()
+                    && view.board().size() == 3;
+            double bluff = (0.08 + 0.1 * d.lean()) * (headsUp ? 1 : 0.35);
+            if (ledPreflop) {
+                bluff += headsUp ? 0.25 : 0.1;
+            }
+            if (skill.playsPosition()) {
+                bluff *= 0.6 + 0.8 * d.position();
+            }
+            if (!river && equity >= 0.3 && skill.readsRanges()) {
+                bluff += 0.15; // a semi-bluff: a draw that may improve
+            }
+            if (legal.canRaise() && d.chance(Math.max(0, bluff))) {
+                return bet(d, 0.5, 0.66);
+            }
+            return check();
+        }
+
+        double raiseAt = above(d.fairShare(), 0.45) - 0.07 * d.lean();
+        if (equity >= raiseAt && legal.canRaise()) {
+            return raiseTo(legal, view.currentBet() * 2 + view.potTotal() / 2);
+        }
+        if (skill.readsRanges() && headsUp && !river && legal.canRaise() && equity >= 0.3
+                && d.chance(0.06 + 0.06 * d.lean())) {
+            // A raise on a draw: it may win now, and can still improve if called.
+            return raiseTo(legal, view.currentBet() * 3);
+        }
+        double needed = d.priceOfCall() - 0.02 - 0.06 * d.lean() - skill.callSlack();
+        return equity >= needed ? call() : fold();
+    }
+
+    /**
+     * The fraction of the weakest starting hands each opponent is unlikely to hold. Only Hard
+     * reads this: players still in after the flop rarely hold the worst hands, and someone who
+     * bet or raised this street holds a stronger range again.
+     */
+    private double[] ranges(TableView view, List<TableView.SeatView> opponents, boolean preflop) {
+        double[] ranges = new double[opponents.size()];
+        if (!skill.readsRanges()) {
+            return ranges;
+        }
+        for (int i = 0; i < ranges.length; i++) {
+            TableView.SeatView o = opponents.get(i);
+            boolean aggressor = o.streetBet() > 0 && o.streetBet() == view.currentBet();
+            double range = preflop ? 0 : 0.15;
+            if (aggressor && (!preflop || o.streetBet() > smallestBlind(view))) {
+                range += preflop ? 0.55 : 0.35;
+            }
+            if (o.status() == PlayerStatus.ALL_IN) {
+                range += 0.1;
+            }
+            ranges[i] = Math.min(range, 0.85);
+        }
+        return ranges;
+    }
+
+    /** Before the flop, whether anyone has raised beyond the big blind. */
+    private static boolean preflopRaised(TableView view, LegalActions legal) {
+        if (!legal.canRaise()) {
+            return legal.callAmount() > 0;
+        }
+        // Unraised, the minimum raise is one more big blind: the current bet doubled.
+        long lastRaise = legal.minRaiseTo() - view.currentBet();
+        return view.currentBet() > lastRaise;
+    }
+
+    private static long smallestBlind(TableView view) {
+        return view.seats().stream().mapToLong(TableView.SeatView::streetBet).filter(b -> b > 0).min().orElse(0)
+                * 2;
+    }
+
+    /** Chips limpers have put in ahead of an opening raise, so the raise grows with them. */
+    private static long limpers(TableView view, LegalActions legal) {
+        long callers = view.seats().stream()
+                .filter(s -> s.seat() != legal.seat() && s.streetBet() == view.currentBet() && s.streetBet() > 0)
+                .count();
+        return Math.max(0, callers - 1) * view.currentBet();
+    }
+
+    /**
+     * 0 (first to act after the flop) to 1 (last to act, on the button): acting later means
+     * seeing what the others do first.
+     */
+    private static double position(TableView view, TableView.SeatView me, List<TableView.SeatView> opponents) {
+        if (opponents.isEmpty()) {
+            return 1;
+        }
+        int seats = view.seats().stream().mapToInt(TableView.SeatView::seat).max().orElse(0) + 1;
+        List<Integer> distances = new ArrayList<>();
+        for (TableView.SeatView o : opponents) {
+            distances.add(distanceAfterButton(o.seat(), view.buttonSeat(), seats));
+        }
+        int mine = distanceAfterButton(me.seat(), view.buttonSeat(), seats);
+        long actBefore = distances.stream().filter(x -> x < mine).count();
+        return (double) actBefore / opponents.size();
+    }
+
+    private static int distanceAfterButton(int seat, int button, int seats) {
+        // The seat left of the button acts first after the flop; the button acts last.
+        int d = Math.floorMod(seat - button - 1, Math.max(seats, 1));
+        return d;
+    }
+
+    private Move bet(Decision d, double hardFraction, double mediumFraction) {
+        double fraction = skill.variesSizes() ? hardFraction : mediumFraction;
+        fraction *= 1 + 0.3 * Math.max(0, d.lean());
+        long size = Math.max(1, Math.round(d.pot() * fraction));
+        return raiseTo(d.legal(), d.view().currentBet() + size);
+    }
+
+    private static Move raiseTo(LegalActions legal, long target) {
+        if (!legal.canRaise()) {
+            return legal.canCheck() ? check() : call();
+        }
+        long to = Math.max(legal.minRaiseTo(), Math.min(target, legal.maxRaiseTo()));
+        return new Move(ActionType.RAISE, to);
+    }
+
+    private static Move check() {
+        return new Move(ActionType.CHECK, 0);
+    }
+
+    private static Move call() {
+        return new Move(ActionType.CALL, 0);
+    }
+
+    private static Move fold() {
+        return new Move(ActionType.FOLD, 0);
+    }
+
+    /** The point {@code share} of the way from an even share of the pot to winning it all. */
+    private static double above(double fairShare, double share) {
+        return fairShare + share * (1 - fairShare);
+    }
+
+    private static double clamp(double v) {
+        return Math.max(0, Math.min(1, v));
+    }
+}
