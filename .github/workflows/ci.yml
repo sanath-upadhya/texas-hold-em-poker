@@ -328,6 +328,26 @@ jobs:
             || { echo "An email went to an address with no account"; exit 1; }
           echo "Password reset by email works"
 
+      # Deleting an account (password required): its token stops working at once and the
+      # username can sign up again.
+      - name: Delete account
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"login":"ci_user2","password":"ci-new-password-456"}' \
+            http://localhost:3000/api/auth/login | jq -r .accessToken)
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -d '{"password":"wrong-password"}' http://localhost:3000/api/users/me/delete)
+          [ "$STATUS" = 400 ] || { echo "Wrong password returned $STATUS, expected 400"; exit 1; }
+          curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -d '{"password":"ci-new-password-456"}' http://localhost:3000/api/users/me/delete
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/users/me)
+          [ "$STATUS" = 401 ] || { echo "Deleted account's token returned $STATUS, expected 401"; exit 1; }
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d '{"login":"ci_user2","password":"ci-new-password-456"}' http://localhost:3000/api/auth/login)
+          [ "$STATUS" = 401 ] || { echo "Deleted account could log in ($STATUS)"; exit 1; }
+          echo "Account deleted; its token and password no longer work"
+
       - name: Logs reach Loki and Grafana
         run: |
           GRAFANA_PASSWORD=$(docker compose exec -T grafana cat /run/secrets/grafana/admin-password) \

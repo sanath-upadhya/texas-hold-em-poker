@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
+import { takeSignOutNotice } from '../../core/auth/signOutNotice';
 import { validateLogin } from '../../core/validation';
 import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
@@ -12,6 +13,8 @@ import { AuthLayout } from './AuthLayout';
 export function LoginPage() {
   const { api, auth } = useServices();
   const navigate = useNavigate();
+  // Set by the profile page after deleting the account; shown once.
+  const [accountDeleted] = useState(() => takeSignOutNotice() === 'accountDeleted');
 
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -45,6 +48,9 @@ export function LoginPage() {
           <h2 className="text-[28px] font-bold tracking-tight">Sign in</h2>
           <p className="text-[15px] text-muted">Welcome back. Use your username or email.</p>
         </div>
+        {accountDeleted && !mutation.isPending && !formError && (
+          <Alert tone="success">Your account has been deleted.</Alert>
+        )}
         {formError && <Alert tone="error">{formError}</Alert>}
         <TextField
           label="Username or email"

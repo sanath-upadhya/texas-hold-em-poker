@@ -49,6 +49,10 @@ public class UserEntity {
     @Version
     private long version;
 
+    /** Set when the account was deleted (and anonymised); null for a live account. */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -84,6 +88,23 @@ public class UserEntity {
             throw new IllegalStateException("Insufficient chips: balance " + chipBalance + ", needed " + amount);
         }
         chipBalance -= amount;
+    }
+
+    /**
+     * Deletes the account but keeps the row (hands and chip history refer to it): replaces the
+     * username, email and password hash, drops the chips and records when.
+     */
+    public void anonymise(String placeholderUsername, String placeholderEmail, String unusableHash,
+                          Instant now) {
+        this.username = placeholderUsername;
+        this.email = placeholderEmail;
+        this.passwordHash = unusableHash;
+        this.chipBalance = 0;
+        this.deletedAt = now;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 
     public UUID getId() {

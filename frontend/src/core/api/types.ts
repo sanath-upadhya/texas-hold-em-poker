@@ -12,6 +12,7 @@ export type PasswordResetResponse = components['schemas']['PasswordResetResponse
 export type ResetPasswordRequest = components['schemas']['ResetPasswordRequest'];
 export type Avatar = components['schemas']['Avatar'];
 export type UpdateAvatarRequest = components['schemas']['UpdateAvatarRequest'];
+export type DeleteAccountRequest = components['schemas']['DeleteAccountRequest'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type TableSummaryResponse = components['schemas']['TableSummaryResponse'];
 export type StakeLevelResponse = components['schemas']['StakeLevelResponse'];

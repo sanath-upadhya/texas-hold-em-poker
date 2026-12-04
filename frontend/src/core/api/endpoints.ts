@@ -59,6 +59,12 @@ export function createEndpoints(api: ApiClient) {
     /** Needs the current password; a wrong one is a 400 field error on `currentPassword`. */
     changePassword: (body: ChangePasswordRequest) =>
       api<void>('/api/users/me/password', { method: 'PUT', json: body }),
+    /**
+     * Deletes the account (password required). 400 on `password` if wrong; 409 while seated at a
+     * table. The token stops working afterwards.
+     */
+    deleteAccount: (password: string) =>
+      api<void>('/api/users/me/delete', { method: 'POST', json: { password } }),
 
     tables: () => api<TableSummaryResponse[]>('/api/tables'),
     /** The clock speeds (Normal, Turbo…), the default first. */
