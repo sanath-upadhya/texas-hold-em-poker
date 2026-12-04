@@ -44,10 +44,14 @@ public class HandPlayerEntity {
     @Column(name = "final_status", nullable = false, length = 16)
     private HandOutcome finalStatus;
 
-    /** Set only if the player reached showdown. */
+    /** Set only if the player reached showdown (showed or mucked). */
     @Enumerated(EnumType.STRING)
     @Column(name = "hand_rank", length = 16)
     private HandRank handRank;
+
+    /** True if the other players saw the hole cards, at showdown or by showing after the hand. */
+    @Column(name = "cards_shown", nullable = false)
+    private boolean cardsShown;
 
     /** Chips won minus chips put in. */
     @Column(name = "net_result", nullable = false)
@@ -57,7 +61,8 @@ public class HandPlayerEntity {
     }
 
     public HandPlayerEntity(UserEntity user, int seatIndex, long startingStack, String holeCards,
-                            HandOutcome finalStatus, HandRank handRank, long netResult) {
+                            HandOutcome finalStatus, HandRank handRank, boolean cardsShown, long netResult) {
+        this.cardsShown = cardsShown;
         this.user = user;
         this.seatIndex = seatIndex;
         this.startingStack = startingStack;
@@ -101,6 +106,10 @@ public class HandPlayerEntity {
 
     public HandRank getHandRank() {
         return handRank;
+    }
+
+    public boolean isCardsShown() {
+        return cardsShown;
     }
 
     public long getNetResult() {

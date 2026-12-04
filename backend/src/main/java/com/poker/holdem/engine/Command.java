@@ -51,4 +51,15 @@ public sealed interface Command {
 
     /** The player's action clock ran out: they check if they can, otherwise fold. */
     record Timeout(String playerId) implements Command {}
+
+    /**
+     * Between hands: turns the player's cards from the hand that just ended face up. Only for a
+     * player still in that hand at its end whose cards stayed hidden (they won without a showdown,
+     * or mucked a losing hand), and only until the next hand starts.
+     */
+    record ShowCards(String playerId) implements Command {
+        public ShowCards {
+            Objects.requireNonNull(playerId, "playerId");
+        }
+    }
 }

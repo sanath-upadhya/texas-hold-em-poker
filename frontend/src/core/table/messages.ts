@@ -25,6 +25,10 @@ export type TableEvent =
     }
   | { type: 'StreetDealt'; street: string; cards: string[]; board: string[] }
   | { type: 'HandShown'; seat: number; cards: string[]; rank: string; bestFive: string[] }
+  /** A player at showdown threw away a hand that couldn't win; the cards stay hidden. */
+  | { type: 'HandMucked'; seat: number }
+  /** After the hand, a player showed the cards they had kept hidden (no rank without a flop). */
+  | { type: 'CardsShown'; handNumber: number; seat: number; cards: string[]; rank: string | null }
   | {
       type: 'PotAwarded';
       potIndex: number;

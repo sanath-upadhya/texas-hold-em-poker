@@ -274,6 +274,11 @@ public class TableService {
         return join(table(tableId).actor().submit(new Command.Act(userId.toString(), type, amount)));
     }
 
+    /** Between hands: shows the cards the player kept hidden in the hand that just ended. */
+    public List<TableEvent> showCards(long tableId, UUID userId) {
+        return join(table(tableId).actor().submit(new Command.ShowCards(userId.toString())));
+    }
+
     /** Every open table (on any server), smallest blinds first, with its seated players. */
     public List<TableSummary> listTables() {
         Map<Long, Integer> players = new java.util.HashMap<>();

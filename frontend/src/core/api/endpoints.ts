@@ -104,6 +104,9 @@ export function createEndpoints(api: ApiClient) {
     /** BET and RAISE take the total to raise to; the others ignore `amount`. */
     act: (tableId: number, body: ActionRequest) =>
       api<TableStateResponse>(`/api/tables/${tableId}/actions`, { method: 'POST', json: body }),
+    /** After a hand: turns face up the cards you kept hidden (won without a showdown, or mucked). */
+    showCards: (tableId: number) =>
+      api<TableStateResponse>(`/api/tables/${tableId}/show-cards`, { method: 'POST' }),
     /** A one-time ticket for opening the table WebSocket (valid for 30 s). */
     socketTicket: () => api<SocketTicketResponse>('/api/tables/socket-ticket', { method: 'POST' }),
   };

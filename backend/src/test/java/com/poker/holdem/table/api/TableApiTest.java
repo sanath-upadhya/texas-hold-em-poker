@@ -1,6 +1,7 @@
 package com.poker.holdem.table.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -253,6 +254,55 @@ class TableApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentBet").value(30))
                 .andExpect(jsonPath("$.toActSeat").value(1));
+    }
+
+    private void act(String token, String type) throws Exception {
+        mvc.perform(post("/api/tables/{id}/actions", tableId).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"" + type + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void loserMucksAtShowdownAndMayShowAfterTheHand() throws Exception {
+        sit(aliceToken, 0);
+        sit(bobToken, 1);
+        // Heads-up, alice has the button: bob is dealt first. Bob gets aces, alice 7-2.
+        List<Card> top = Card.fromCodes("Ah2cAd7d3sKsQs9h4s8c5sJd");
+        List<Card> cards = new ArrayList<>(top);
+        Deck deck = new Deck();
+        while (deck.remaining() > 0) {
+            Card c = deck.deal();
+            if (!top.contains(c)) {
+                cards.add(c);
+            }
+        }
+        TableTestAccess.actor(service, tableId).submit(new StartHand(cards)).join();
+        act(aliceToken, "CALL");
+        act(bobToken, "CHECK");
+        for (int street = 0; street < 3; street++) {
+            act(bobToken, "CHECK");
+            act(aliceToken, "CHECK");
+        }
+
+        mvc.perform(get("/api/tables/{id}", tableId).header("Authorization", "Bearer " + aliceToken))
+                .andExpect(jsonPath("$.street").value("WAITING"))
+                .andExpect(jsonPath("$.canShowCards").value(true));
+        mvc.perform(get("/api/tables/{id}", tableId).header("Authorization", "Bearer " + bobToken))
+                .andExpect(jsonPath("$.canShowCards").value(false));
+        String saved = "SELECT final_status || ' ' || hand_rank || ' ' || cards_shown FROM hand_players p "
+                + "JOIN hands h ON h.id = p.hand_id WHERE h.table_id = :t AND p.user_id = :u";
+        assertEquals("MUCKED HIGH_CARD false",
+                jdbc.sql(saved).param("t", tableId).param("u", alice).query(String.class).single());
+        assertEquals("SHOWDOWN ONE_PAIR true",
+                jdbc.sql(saved).param("t", tableId).param("u", bob).query(String.class).single());
+
+        mvc.perform(post("/api/tables/{id}/show-cards", tableId).header("Authorization", "Bearer " + bobToken))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/tables/{id}/show-cards", tableId).header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canShowCards").value(false));
+        assertEquals("MUCKED HIGH_CARD true",
+                jdbc.sql(saved).param("t", tableId).param("u", alice).query(String.class).single());
     }
 
     // ---------------------------------------------------------------------------------------

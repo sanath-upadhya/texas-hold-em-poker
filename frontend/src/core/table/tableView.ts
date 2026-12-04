@@ -5,8 +5,10 @@ import type { ServerMessage, TableEvent } from './messages';
 export interface HandResult {
   handNumber: number;
   board: string[];
-  /** Cards turned face up at showdown, by seat. */
-  shown: Record<number, { cards: string[]; rank: string }>;
+  /** Cards turned face up at showdown or shown after the hand, by seat. */
+  shown: Record<number, { cards: string[]; rank?: string }>;
+  /** Seats that mucked at showdown (their cards stay hidden unless they show them later). */
+  mucked: number[];
   /** Chips won, by seat. */
   winnings: Record<number, number>;
   /** The viewer's own hole cards in that hand, if they had any. */
@@ -46,7 +48,7 @@ const ACTION_LABEL: Record<string, string> = {
 const BLIND_LABEL: Record<string, string> = { ANTE: 'Ante', SMALL_BLIND: 'SB', BIG_BLIND: 'BB' };
 
 function newHand(handNumber: number): HandResult {
-  return { handNumber, board: [], shown: {}, winnings: {}, yourCards: [] };
+  return { handNumber, board: [], shown: {}, mucked: [], winnings: {}, yourCards: [] };
 }
 
 /** Applies one `state` message: the new state, plus what its events add (labels, results). */
@@ -88,6 +90,20 @@ export function applyState(
           current = {
             ...current,
             shown: { ...current.shown, [event.seat]: { cards: event.cards, rank: event.rank } },
+          };
+        break;
+      case 'HandMucked':
+        if (current) current = { ...current, mucked: [...current.mucked, event.seat] };
+        break;
+      case 'CardsShown':
+        if (result?.handNumber === event.handNumber)
+          result = {
+            ...result,
+            shown: {
+              ...result.shown,
+              [event.seat]: { cards: event.cards, rank: event.rank ?? undefined },
+            },
+            mucked: result.mucked.filter((s) => s !== event.seat),
           };
         break;
       case 'PotAwarded':

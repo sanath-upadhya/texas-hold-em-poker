@@ -108,6 +108,11 @@ function LiveTable({ tableId }: { tableId: number }) {
     onSuccess: () => setError(null),
     onError,
   });
+  const showCards = useMutation({
+    mutationFn: () => api.showCards(tableId),
+    onSuccess: () => setError(null),
+    onError,
+  });
 
   const mine = state?.seats.find((s) => s.seat === state.yourSeat);
   const dealtIn = !!mine && state?.street !== 'WAITING' && mine.status !== 'NOT_IN_HAND';
@@ -208,6 +213,22 @@ function LiveTable({ tableId }: { tableId: number }) {
         {seated && mySeat && (
           <section aria-label="Your hand" className="flex flex-col gap-3">
             <HeroCards state={state} view={view} />
+            {state.canShowCards && (
+              <div className="flex flex-col items-center gap-1">
+                <Button
+                  variant="secondary"
+                  loading={showCards.isPending}
+                  onClick={() => showCards.mutate()}
+                >
+                  Show my cards
+                </Button>
+                <span className="text-xs text-muted">
+                  {view.result?.mucked.includes(state.yourSeat)
+                    ? 'You mucked, so nobody saw your cards.'
+                    : 'Nobody saw your cards. Show them before the next hand?'}
+                </span>
+              </div>
+            )}
             {busted ? (
               <BustedPanel
                 status={topUp.status}
@@ -422,6 +443,7 @@ function Felt({
                   lastAction={view.lastActions[seat]}
                   shownCards={result?.shown[seat]?.cards}
                   won={result?.winnings[seat]}
+                  mucked={result?.mucked.includes(seat)}
                   handRunning={handRunning}
                 />
               ) : canPickSeat ? (

@@ -12,13 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.poker.holdem.engine.Command.Act;
+import com.poker.holdem.engine.Command.ShowCards;
 import com.poker.holdem.engine.Command.SitDown;
 import com.poker.holdem.engine.Command.SitOut;
 import com.poker.holdem.engine.Command.StandUp;
 import com.poker.holdem.engine.Command.StartHand;
 import com.poker.holdem.engine.Command.Timeout;
 import com.poker.holdem.engine.TableEvent.ActionTaken;
+import com.poker.holdem.engine.TableEvent.CardsShown;
 import com.poker.holdem.engine.TableEvent.HandEnded;
+import com.poker.holdem.engine.TableEvent.HandMucked;
 import com.poker.holdem.engine.TableEvent.HandShown;
 import com.poker.holdem.engine.TableEvent.HandStarted;
 import com.poker.holdem.engine.TableEvent.HoleCardsDealt;
@@ -275,6 +278,130 @@ class TableEngineTest {
         act(1, CALL);
 
         assertEquals(List.of(2, 0, 1), eventsOf(HandShown.class).stream().map(HandShown::seat).toList());
+    }
+
+    private List<Integer> shownSeats() {
+        return eventsOf(HandShown.class).stream().map(HandShown::seat).toList();
+    }
+
+    private List<Integer> muckedSeats() {
+        return eventsOf(HandMucked.class).stream().map(HandMucked::seat).toList();
+    }
+
+    /** Three players check every street to the river, where p2 bets 20 and both others call. */
+    private void playToShowdownWithRiverBetBySeat2() {
+        act(0, CALL);
+        act(1, CALL);
+        act(2, CHECK);
+        for (int street = 0; street < 2; street++) {
+            act(1, CHECK);
+            act(2, CHECK);
+            act(0, CHECK);
+        }
+        act(1, CHECK);
+        raiseTo(2, BET, 20);
+        act(0, CALL);
+        act(1, CALL);
+    }
+
+    @Test
+    void playersWhoCannotWinMuckAtShowdown() {
+        seat(BLINDS_5_10, 1000, 1000, 1000);
+        // Seats 1, 2, 0: p2 has trip aces, p0 trip kings, p1 nothing.
+        start(List.of("2c3d", "AhAd", "KhKd"), "AsKs7c8h4d");
+        playToShowdownWithRiverBetBySeat2();
+
+        assertEquals(List.of(2), shownSeats(), "the river bettor shows first");
+        assertEquals(List.of(0, 1), muckedSeats(), "beaten hands are mucked, in showdown order");
+        HandEnded ended = eventsOf(HandEnded.class).getFirst();
+        assertEquals(1060, ended.stacks().get(2));
+        for (HandMucked m : eventsOf(HandMucked.class)) {
+            assertEquals(OptionalInt.empty(), m.privateToSeat(), "everyone learns who mucked, not the cards");
+        }
+    }
+
+    @Test
+    void laterPlayerShowsWhenTheyBeatOrTieWhatWasShown() {
+        seat(BLINDS_5_10, 1000, 1000, 1000);
+        // Nobody bets: showdown starts left of the button with p1 (nothing), then p2 (aces) shows
+        // because it beats p1, then p0 (kings, beaten by the aces) mucks.
+        start(List.of("2c3d", "AhAd", "KhKd"), "AsKs7c8h4d");
+        act(0, CALL);
+        act(1, CALL);
+        act(2, CHECK);
+        for (int street = 0; street < 3; street++) {
+            act(1, CHECK);
+            act(2, CHECK);
+            act(0, CHECK);
+        }
+
+        assertEquals(List.of(1, 2), shownSeats());
+        assertEquals(List.of(0), muckedSeats());
+    }
+
+    @Test
+    void everyoneShowsWhenSomeoneIsAllIn() {
+        seat(BLINDS_5_10, 1000, 1000);
+        start(List.of("AhAd", "2c7d"), "AsKs8c9h4d"); // p1 (big blind) aces, p0 (button) junk
+        act(0, ALL_IN);
+        act(1, CALL);
+
+        assertEquals(2, shownSeats().size(), "both hands are turned up");
+        assertTrue(muckedSeats().isEmpty());
+        assertFalse(engine.canShowCards("p0"), "nothing left hidden to show");
+    }
+
+    @Test
+    void muckedHandCanBeShownAfterTheHandUntilTheNextStarts() {
+        seat(BLINDS_5_10, 1000, 1000, 1000);
+        start(List.of("2c3d", "AhAd", "KhKd"), "AsKs7c8h4d");
+        playToShowdownWithRiverBetBySeat2();
+
+        assertTrue(engine.canShowCards("p0"));
+        assertTrue(engine.canShowCards("p1"));
+        assertFalse(engine.canShowCards("p2"), "already shown");
+        assertTrue(engine.view("p0").canShowCards());
+        assertFalse(engine.view(null).canShowCards());
+
+        run(new ShowCards("p0"));
+        CardsShown shown = eventsOf(CardsShown.class).getFirst();
+        assertEquals(new CardsShown(1, 0, Card.fromCodes("KhKd"), shown.hand()), shown);
+        assertEquals(com.poker.holdem.model.HandRank.THREE_OF_A_KIND, shown.hand().rank());
+        assertThrows(IllegalActionException.class, () -> run(new ShowCards("p0")), "only once");
+        assertThrows(IllegalActionException.class, () -> run(new ShowCards("p2")), "nothing hidden");
+
+        start(List.of("2c3d", "AhAd", "KhKd"), "AsKs7c8h4d");
+        assertFalse(engine.canShowCards("p1"), "too late once the next hand starts");
+        assertThrows(IllegalActionException.class, () -> run(new ShowCards("p1")));
+    }
+
+    @Test
+    void winnerWithoutShowdownMayShowAndFoldedPlayersMayNot() {
+        seat(BLINDS_5_10, 1000, 1000);
+        start(List.of("2c3d", "AhKh"), "9c9dKsQs2h"); // p1 2c3d, p0 (button) AhKh
+        assertThrows(IllegalActionException.class, () -> run(new ShowCards("p0")), "not during a hand");
+        raiseTo(0, RAISE, 30);
+        act(1, FOLD);
+
+        assertFalse(engine.canShowCards("p1"), "folded");
+        assertThrows(IllegalActionException.class, () -> run(new ShowCards("p1")));
+        assertTrue(engine.canShowCards("p0"));
+        run(new ShowCards("p0"));
+        CardsShown shown = eventsOf(CardsShown.class).getFirst();
+        assertEquals(0, shown.seat());
+        assertEquals(Card.fromCodes("AhKh"), shown.cards());
+        assertEquals(null, shown.hand(), "no board was dealt, so no hand to name");
+    }
+
+    @Test
+    void anotherPlayerInTheSeatCannotShowTheLeaversCards() {
+        seat(BLINDS_5_10, 1000, 1000, 1000);
+        start(List.of("2c3d", "4h5s", "6c7d"), "AsKsQs8h9h");
+        act(0, FOLD);
+        act(1, FOLD); // p2 wins the blinds
+        run(new StandUp("p2"));
+        run(new SitDown("p9", "Player 9", 2, 1000));
+        assertFalse(engine.canShowCards("p9"));
     }
 
     @Test

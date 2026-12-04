@@ -23,10 +23,14 @@ public record HandRecord(
         List<PotRecord> pots,
         List<TableEngine.SeatSnapshot> seatsAfter) {
 
-    /** {@code handRank} is null unless the player showed down. */
+    /**
+     * {@code handRank} is null unless the player reached showdown (showed or mucked).
+     * {@code cardsShown} is true if the other players saw the hole cards at showdown; a player can
+     * still show them after the hand ({@link TablePersistence#cardsShown}).
+     */
     public record PlayerRecord(
             int seat, String playerId, String name, long startingStack, List<Card> holeCards,
-            HandOutcome outcome, HandRank handRank, long endingStack) {
+            HandOutcome outcome, HandRank handRank, boolean cardsShown, long endingStack) {
 
         public long netResult() {
             return endingStack - startingStack;

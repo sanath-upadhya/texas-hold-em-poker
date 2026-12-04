@@ -1,5 +1,6 @@
 package com.poker.holdem.table;
 
+import com.poker.holdem.engine.HandEvaluator;
 import com.poker.holdem.engine.TableEngine;
 import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.model.BettingRound;
@@ -28,6 +29,7 @@ final class HandRecorder {
     private final Map<Integer, List<Card>> holeCards = new HashMap<>();
     private final Set<Integer> folded = new HashSet<>();
     private final Map<Integer, HandRank> shown = new HashMap<>();
+    private final Map<Integer, HandRank> mucked = new HashMap<>();
     private final List<HandRecord.ActionRecord> actions = new ArrayList<>();
     private final List<HandRecord.PotRecord> pots = new ArrayList<>();
     private Map<Integer, Long> endStacks;
@@ -58,6 +60,11 @@ final class HandRecorder {
                 board = e.board();
             }
             case TableEvent.HandShown e -> shown.put(e.seat(), e.hand().rank());
+            case TableEvent.HandMucked e -> {
+                List<Card> seven = new ArrayList<>(holeCards.get(e.seat()));
+                seven.addAll(board);
+                mucked.put(e.seat(), HandEvaluator.evaluate(seven).rank());
+            }
             case TableEvent.PotAwarded e -> pots.add(new HandRecord.PotRecord(pots.size(), e.amount(), e.winnings()));
             case TableEvent.HandEnded e -> endStacks = e.stacks();
             default -> {
@@ -78,10 +85,13 @@ final class HandRecorder {
         for (int seat : dealtIn) {
             TableEngine.SeatSnapshot s = seatsAtStart.get(seat);
             HandOutcome outcome = shown.containsKey(seat) ? HandOutcome.SHOWDOWN
+                    : mucked.containsKey(seat) ? HandOutcome.MUCKED
                     : folded.contains(seat) ? HandOutcome.FOLDED
                     : HandOutcome.WON_UNCONTESTED;
+            HandRank rank = shown.containsKey(seat) ? shown.get(seat) : mucked.get(seat);
             players.add(new HandRecord.PlayerRecord(seat, s.playerId(), s.name(), s.stack(),
-                    holeCards.getOrDefault(seat, List.of()), outcome, shown.get(seat), endStacks.get(seat)));
+                    holeCards.getOrDefault(seat, List.of()), outcome, rank, shown.containsKey(seat),
+                    endStacks.get(seat)));
         }
         return new HandRecord(tableId, handNumber, buttonSeat, startedAt, endedAt, board, players,
                 List.copyOf(actions), List.copyOf(pots), after.seats());

@@ -264,6 +264,9 @@ public final class TableActor {
                 persistence.commandApplied(tableId, engine.handNumber(), 0, LoggedCommand.startHand(start, before));
             }
         } else if (!wasRunning) {
+            if (command instanceof Command.ShowCards show && !replaying) {
+                persistence.cardsShown(tableId, engine.handNumber(), engine.seatOf(show.playerId()));
+            }
             return;
         }
         events.forEach(recorder::on);
