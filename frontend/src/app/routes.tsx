@@ -4,6 +4,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
+import { AnalyticsPage } from '../features/analytics/AnalyticsPage';
 import { HandPage } from '../features/history/HandPage';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { LeaderboardPage } from '../features/leaderboard/LeaderboardPage';
@@ -16,7 +17,7 @@ import { JoinPage } from '../features/private/JoinPage';
 import { RulesPage } from '../features/rules/RulesPage';
 import { TablePage } from '../features/table/TablePage';
 import { AppLayout } from './AppLayout';
-import { GuestOnly, RequireAuth } from './guards';
+import { GuestOnly, RequireAuth, RequireStaff } from './guards';
 import { SiteLayout } from './SiteLayout';
 
 export const routes: RouteObject[] = [
@@ -51,6 +52,10 @@ export const routes: RouteObject[] = [
               { path: '/leaderboard', element: <LeaderboardPage /> },
               { path: '/rules', element: <RulesPage /> },
               { path: '/profile', element: <ProfilePage /> },
+              {
+                element: <RequireStaff />,
+                children: [{ path: '/analytics', element: <AnalyticsPage /> }],
+              },
             ],
           },
           // Its own compact header, to leave room for the table on phones.

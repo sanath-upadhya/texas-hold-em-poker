@@ -36,6 +36,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/users/{login}/role': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['changeRole'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/top-up': {
     parameters: {
       query?: never;
@@ -676,6 +692,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/analytics/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/staff': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['staff'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tables/{tableId}/seats/me': {
     parameters: {
       query?: never;
@@ -747,6 +795,19 @@ export interface components {
       avatar: components['schemas']['Avatar'];
       /** Format: date-time */
       createdAt: string;
+      /** @enum {string} */
+      role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+    };
+    ChangeRoleRequest: {
+      /** @enum {string} */
+      role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+    };
+    RoleChangeResponse: {
+      username: string;
+      /** @enum {string} */
+      role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+      /** @enum {string} */
+      previousRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
     };
     DeleteAccountRequest: {
       password: string;
@@ -1286,6 +1347,45 @@ export interface components {
       /** Format: int64 */
       netResult: number;
     };
+    AnalyticsDayResponse: {
+      /** Format: date */
+      date: string;
+      /** Format: int64 */
+      signUps: number;
+      /** Format: int64 */
+      activePlayers: number;
+      /** Format: int64 */
+      handsPlayed: number;
+    };
+    AnalyticsSummaryResponse: {
+      /** Format: int32 */
+      days: number;
+      timeZone: string;
+      /** Format: date */
+      from: string;
+      /** Format: date */
+      to: string;
+      /** Format: int64 */
+      registered: number;
+      /** Format: int64 */
+      signUps: number;
+      /** Format: int64 */
+      activePlayers: number;
+      /** Format: int64 */
+      handsPlayed: number;
+      /** Format: int64 */
+      playingNow: number;
+      /** Format: int64 */
+      tablesInPlay: number;
+      /** Format: date-time */
+      updatedAt: string;
+      daily: components['schemas']['AnalyticsDayResponse'][];
+    };
+    StaffMemberResponse: {
+      username: string;
+      /** @enum {string} */
+      role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+    };
   };
   responses: never;
   parameters: never;
@@ -1337,6 +1437,32 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  changeRole: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        login: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeRoleRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['RoleChangeResponse'];
         };
       };
     };
@@ -2326,6 +2452,49 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['HandStatsResponse'];
+        };
+      };
+    };
+  };
+  summary: {
+    parameters: {
+      query?: {
+        days?: number;
+        tz?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AnalyticsSummaryResponse'];
+        };
+      };
+    };
+  };
+  staff: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['StaffMemberResponse'][];
         };
       };
     };

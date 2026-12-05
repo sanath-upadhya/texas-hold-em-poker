@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Outlet } from 'react-router';
+import { isStaff } from '../core/analytics/analytics';
 import { useInvitations } from '../features/private/useInvitations';
 import { AppHeader } from './AppHeader';
 import { useAuth, useServices } from './services';
@@ -20,6 +21,7 @@ export function AppLayout() {
         avatar={user?.avatar}
         balance={user?.chipBalance}
         invites={invitations.data?.length ?? 0}
+        staff={isStaff(user?.role)}
         onLogout={() => auth.getState().signOut()}
       />
       <Outlet />

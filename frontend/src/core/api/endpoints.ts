@@ -1,6 +1,7 @@
 import type { ApiClient } from './client';
 import type {
   ActionRequest,
+  AnalyticsSummaryResponse,
   AuthResponse,
   Avatar,
   ChangePasswordRequest,
@@ -132,6 +133,11 @@ export function createEndpoints(api: ApiClient) {
     /** The top 50 by chips won in the period, plus your own line (null if you played no hands). */
     leaderboard: (period: LeaderboardPeriod) =>
       api<LeaderboardResponse>(`/api/leaderboard?period=${period.toLowerCase()}`),
+    /** Staff only (403 otherwise): sign-ups, active players and hands for the last `days` days. */
+    analyticsSummary: (days: number, timeZone: string) =>
+      api<AnalyticsSummaryResponse>(
+        `/api/analytics/summary?days=${days}&tz=${encodeURIComponent(timeZone)}`,
+      ),
     /** One of your hands, street by street. 404 if you didn't play in it. */
     hand: (id: number) => api<HandDetailResponse>(`/api/hands/${id}`),
     /** What a practice table can be set up with: bots, difficulties, blinds and clock speeds. */
