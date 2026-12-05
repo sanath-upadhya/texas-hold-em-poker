@@ -25,6 +25,7 @@ export function AppLayout() {
         invites={invitations.data?.length ?? 0}
         friendRequests={friends.data?.received.length ?? 0}
         staff={isStaff(user?.role)}
+        admin={user?.role === 'ADMIN'}
         onLogout={() => auth.getState().signOut()}
       />
       <Outlet />

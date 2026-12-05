@@ -15,22 +15,29 @@ const TABS = [
 
 /** Staff only, and on wider screens only: phones reach it from the profile's Staff tools. */
 const ANALYTICS_TAB = { to: '/analytics', label: 'Analytics' };
+/** Admins only, from `lg` up where seven tabs fit; smaller screens use the profile's Staff tools. */
+const ADMIN_TAB = { to: '/admin', label: 'Admin' };
 
 function Tabs({
   className = '',
   invites = 0,
   staff = false,
+  admin = false,
 }: {
   className?: string;
   invites?: number;
   staff?: boolean;
+  admin?: boolean;
 }) {
-  const tabs = staff ? [...TABS, ANALYTICS_TAB] : TABS;
+  const tabs = [...TABS, ...(staff ? [ANALYTICS_TAB] : []), ...(admin ? [ADMIN_TAB] : [])];
   return (
     <nav aria-label="Main" className={className}>
       <ul className="flex h-full">
         {tabs.map((tab) => (
-          <li key={tab.to} className="flex-auto sm:flex-none">
+          <li
+            key={tab.to}
+            className={`flex-auto sm:flex-none ${tab === ADMIN_TAB ? 'hidden lg:block' : ''}`}
+          >
             <NavLink
               to={tab.to}
               className={({ isActive }) =>
@@ -82,6 +89,7 @@ export function AppHeader({
   invites = 0,
   friendRequests = 0,
   staff = false,
+  admin = false,
   onLogout,
 }: {
   username?: string;
@@ -93,6 +101,8 @@ export function AppHeader({
   friendRequests?: number;
   /** Analytics staff or admin: adds the Analytics tab (not on phones, where five tabs fill the row). */
   staff?: boolean;
+  /** Admin: adds the Admin tab from `lg` up. */
+  admin?: boolean;
   onLogout: () => void;
 }) {
   return (
@@ -100,7 +110,7 @@ export function AppHeader({
       <div className="flex h-16 items-center justify-between gap-4 px-4 md:px-7">
         <div className="flex h-full items-center gap-6">
           <Logo className="text-[17px]" />
-          <Tabs className="hidden h-full sm:block" invites={invites} staff={staff} />
+          <Tabs className="hidden h-full sm:block" invites={invites} staff={staff} admin={admin} />
         </div>
         <div className="flex items-center gap-2 md:gap-3.5">
           {balance !== undefined && (

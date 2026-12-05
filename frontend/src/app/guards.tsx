@@ -45,3 +45,12 @@ export function RequireStaff() {
   if (!isStaff(me.data?.role)) return <Navigate to="/lobby" replace />;
   return <Outlet />;
 }
+
+/** Admin pages: everyone else is sent to the lobby (the server checks the role again). */
+export function RequireAdmin() {
+  const { api } = useServices();
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me });
+  if (me.isPending) return <p className="px-4 py-6 text-muted">Loading…</p>;
+  if (me.data?.role !== 'ADMIN') return <Navigate to="/lobby" replace />;
+  return <Outlet />;
+}

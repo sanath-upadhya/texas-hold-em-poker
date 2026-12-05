@@ -1,6 +1,10 @@
 import type { ApiClient } from './client';
 import type {
   ActionRequest,
+  AdminActionPageResponse,
+  AdminUserFilter,
+  AdminUserPageResponse,
+  AdminUserResponse,
   AnalyticsSummaryResponse,
   AuthResponse,
   Avatar,
@@ -18,6 +22,7 @@ import type {
   MuteSearchResultResponse,
   MutedPlayerResponse,
   PasswordResetResponse,
+  Role,
   PendingRegistrationResponse,
   PlayResponse,
   PracticeOptionsResponse,
@@ -147,6 +152,47 @@ export function createEndpoints(api: ApiClient) {
     analyticsSummary: (days: number, timeZone: string) =>
       api<AnalyticsSummaryResponse>(
         `/api/analytics/summary?days=${days}&tz=${encodeURIComponent(timeZone)}`,
+      ),
+    /** Admins only: live accounts whose username or email contains `q`, most recently seen first. */
+    adminUsers: (q: string, filter: AdminUserFilter, page: number) =>
+      api<AdminUserPageResponse>(
+        `/api/admin/users?q=${encodeURIComponent(q)}&filter=${filter}&page=${page}`,
+      ),
+    /** Admins only: one player's page. 404 if there's no live account with that username. */
+    adminUser: (username: string) =>
+      api<AdminUserResponse>(`/api/admin/users/${encodeURIComponent(username)}`),
+    /** Admins only: gives a player a role; the reason is optional. */
+    adminChangeRole: (username: string, role: Role, reason: string) =>
+      api<unknown>(`/api/admin/users/${encodeURIComponent(username)}/role`, {
+        method: 'PUT',
+        json: { role, reason: reason.trim() || undefined },
+      }),
+    /** Admins only: adds (positive) or removes (negative) chips from the balance. */
+    adminAdjustChips: (username: string, amount: number, reason: string) =>
+      api<AdminUserResponse>(`/api/admin/users/${encodeURIComponent(username)}/chips`, {
+        method: 'POST',
+        json: { amount, reason },
+      }),
+    adminLock: (username: string, reason: string) =>
+      api<AdminUserResponse>(`/api/admin/users/${encodeURIComponent(username)}/lock`, {
+        method: 'POST',
+        json: { reason },
+      }),
+    adminUnlock: (username: string, reason: string) =>
+      api<AdminUserResponse>(`/api/admin/users/${encodeURIComponent(username)}/unlock`, {
+        method: 'POST',
+        json: { reason: reason.trim() || undefined },
+      }),
+    /** Admins only: deletes the account for good. */
+    adminDelete: (username: string, reason: string, confirmUsername: string) =>
+      api<void>(`/api/admin/users/${encodeURIComponent(username)}/delete`, {
+        method: 'POST',
+        json: { reason, confirmUsername },
+      }),
+    /** Admins only: the activity log, newest first; pass `nextBefore` for older entries. */
+    adminActions: (before?: number) =>
+      api<AdminActionPageResponse>(
+        before === undefined ? '/api/admin/actions' : `/api/admin/actions?before=${before}`,
       ),
     /** One of your hands, street by street. 404 if you didn't play in it. */
     hand: (id: number) => api<HandDetailResponse>(`/api/hands/${id}`),

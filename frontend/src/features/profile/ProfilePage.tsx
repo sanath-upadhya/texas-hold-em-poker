@@ -41,14 +41,17 @@ export function ProfilePage() {
       {!user && me.isPending && <p className="text-muted">Loading…</p>}
       {/* Keyed so the picker starts from the saved avatar once the user arrives. */}
       {user && <ProfileContent key={user.id} user={user} />}
-      {user && isStaff(user.role) && <StaffTools />}
+      {user && isStaff(user.role) && <StaffTools admin={user.role === 'ADMIN'} />}
       {user && <DeleteAccountSection chipBalance={user.chipBalance} />}
     </main>
   );
 }
 
-/** For analytics staff and admins: the way to Analytics on phones, where it has no tab. */
-function StaffTools() {
+/**
+ * For analytics staff and admins: the way to Analytics on phones, where it has no tab, and to
+ * Admin below `lg`.
+ */
+function StaffTools({ admin }: { admin: boolean }) {
   return (
     <section
       aria-labelledby="staff-tools-heading"
@@ -60,14 +63,25 @@ function StaffTools() {
         </h2>
         <p className="text-[14px] text-muted">
           Sign-ups, active players and hands played across the site.
+          {admin && ' Admin: find players, change roles and chips, lock or delete accounts.'}
         </p>
       </div>
-      <Link
-        to="/analytics"
-        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover"
-      >
-        Open Analytics
-      </Link>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link
+          to="/analytics"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover"
+        >
+          Open Analytics
+        </Link>
+        {admin && (
+          <Link
+            to="/admin"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] border border-border bg-surface-2 px-5 text-[15px] font-semibold text-text hover:bg-[#2c3a4d]"
+          >
+            Open Admin
+          </Link>
+        )}
+      </div>
     </section>
   );
 }
