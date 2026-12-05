@@ -15,6 +15,8 @@ import type {
   LeaderboardPeriod,
   LeaderboardResponse,
   LoginRequest,
+  MuteSearchResultResponse,
+  MutedPlayerResponse,
   PasswordResetResponse,
   PendingRegistrationResponse,
   PlayResponse,
@@ -229,6 +231,23 @@ export function createEndpoints(api: ApiClient) {
       api<void>(`/api/friends/requests/${requestId}`, { method: 'DELETE' }),
     removeFriend: (username: string) =>
       api<void>(`/api/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
+    /** Shows or hides table chat (and speech bubbles) at every table. */
+    setShowTableChat: (showTableChat: boolean) =>
+      api<UserResponse>('/api/users/me/table-chat', { method: 'PUT', json: { showTableChat } }),
+    /** The players you muted in table chat, most recent first. */
+    chatMutes: () => api<MutedPlayerResponse[]>('/api/chat/mutes'),
+    /** Players whose username starts with `q` (2+ letters), with whether you muted them. */
+    searchChatPlayers: (q: string) =>
+      api<MuteSearchResultResponse[]>(`/api/chat/mutes/search?q=${encodeURIComponent(q)}`),
+    /** Mutes a player's chat for you, at every table; answers with the muted list. */
+    mutePlayer: (username: string) =>
+      api<MutedPlayerResponse[]>(`/api/chat/mutes/${encodeURIComponent(username)}`, {
+        method: 'PUT',
+      }),
+    unmutePlayer: (username: string) =>
+      api<MutedPlayerResponse[]>(`/api/chat/mutes/${encodeURIComponent(username)}`, {
+        method: 'DELETE',
+      }),
     /** A one-time ticket for opening the table WebSocket (valid for 30 s). */
     socketTicket: () => api<SocketTicketResponse>('/api/tables/socket-ticket', { method: 'POST' }),
   };

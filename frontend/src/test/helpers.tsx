@@ -56,10 +56,21 @@ export function json(status: number, body: unknown): Response {
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
+/**
+ * What `GET /api/chat/mutes` answers in every test (the table and the profile load it). Reset to
+ * nobody by each `mockFetch`; a test can set it after.
+ */
+export const chatMutes: { list: unknown[] } = { list: [] };
+
 /** Replaces fetch; each call is answered by `handler`. Returns the mock to inspect calls. */
 export function mockFetch(handler: Handler) {
+  chatMutes.list = [];
   const fn = vi.fn((input: RequestInfo | URL, init: RequestInit = {}) =>
-    Promise.resolve(handler(String(input), init)),
+    Promise.resolve(
+      String(input) === '/api/chat/mutes' && (init.method ?? 'GET') === 'GET'
+        ? json(200, chatMutes.list)
+        : handler(String(input), init),
+    ),
   );
   vi.stubGlobal('fetch', fn);
   return fn;

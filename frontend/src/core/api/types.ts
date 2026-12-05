@@ -100,3 +100,8 @@ export type FriendsResponse = Omit<components['schemas']['FriendsResponse'], 'fr
 export type FriendRequestResponse = components['schemas']['FriendRequestResponse'];
 export type FoundPlayerResponse = components['schemas']['FoundPlayerResponse'];
 export type FriendRelation = FoundPlayerResponse['relation'];
+export type TableChatSettingRequest = components['schemas']['TableChatSettingRequest'];
+/** A player you muted in table chat. */
+export type MutedPlayerResponse = components['schemas']['MutedPlayerResponse'];
+/** A player found by username, with whether you muted them. */
+export type MuteSearchResultResponse = components['schemas']['MuteSearchResultResponse'];

@@ -144,6 +144,12 @@ export function createTableConnection({
         if (listeners.size === 0) close();
       };
     },
+    /** Sends a message if the socket is open; false if it isn't (nothing is queued). */
+    send(message: ClientMessage): boolean {
+      if (socket?.readyState !== OPEN) return false;
+      socket.send(JSON.stringify(message));
+      return true;
+    },
     status: () => status,
     onStatus(listener: StatusListener): () => void {
       statusListeners.add(listener);
