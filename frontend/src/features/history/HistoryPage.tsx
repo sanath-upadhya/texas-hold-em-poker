@@ -53,7 +53,8 @@ function HandRow({ hand }: { hand: HandSummaryResponse }) {
         </p>
         {detail && <p className="truncate text-[14px] text-text-2 sm:hidden">{detail}</p>}
         <p className="truncate text-[13px] text-muted">
-          {time.format(new Date(hand.endedAt))} · {hand.tableName} · {formatChips(hand.smallBlind)}/
+          {time.format(new Date(hand.endedAt))} · {hand.tableName}
+          {hand.privateTable && ' (private)'} · {formatChips(hand.smallBlind)}/
           {formatChips(hand.bigBlind)}
           <span className="hidden sm:inline"> · pot {formatChips(hand.pot)}</span>
         </p>

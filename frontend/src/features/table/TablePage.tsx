@@ -1,6 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavigationType, useBlocker, useNavigate, useParams } from 'react-router';
+import {
+  Link,
+  NavigationType,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { ActionRequest, TableStateResponse } from '../../core/api/types';
@@ -18,6 +25,8 @@ import { BustedPanel } from '../topup/TopUp';
 import { useTopUp } from '../topup/useTopUp';
 import { BuyInForm } from './BuyInForm';
 import { LeaveTableDialog } from './LeaveTableDialog';
+import { InviteButton, InviteDialog } from '../private/InviteDialog';
+import { PrivateBadge } from '../private/parts';
 import { SeatPod } from './SeatPod';
 import { useLiveTable } from './useLiveTable';
 
@@ -53,6 +62,27 @@ function LiveTable({ tableId }: { tableId: number }) {
   });
   const { view, status, socketError } = useLiveTable(tableId);
   const state = view.state ?? initial.data ?? null;
+
+  // Private tables: the invite (and whether the host is closing it), kept fresh for members.
+  const isPrivate = state?.privateTable === true;
+  const privateInfo = useQuery({
+    queryKey: ['private-table', tableId],
+    queryFn: () => api.privateTable(tableId),
+    enabled: isPrivate,
+    refetchInterval: 5000,
+    retry: false,
+  });
+  const privateClosed =
+    isPrivate && privateInfo.error instanceof ApiError && privateInfo.error.status === 404;
+  useEffect(() => {
+    // Closed with chips on the table: they went back to the balance.
+    if (privateClosed) void queryClient.invalidateQueries({ queryKey: ['me'] });
+  }, [privateClosed, queryClient]);
+  // Just created: the invite opens straight away so the host can share it.
+  const location = useLocation();
+  const [inviteOpen, setInviteOpen] = useState(
+    () => (location.state as { invite?: boolean } | null)?.invite === true,
+  );
 
   const [pickedSeat, setPickedSeat] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -242,6 +272,22 @@ function LiveTable({ tableId }: { tableId: number }) {
     );
   }
 
+  if (privateClosed) {
+    return (
+      <TableFrame title={state.name} balance={user?.chipBalance} privateTable>
+        <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
+          <p className="text-muted">
+            This private table has closed. Any chips left on it went back to their players'
+            balances.
+          </p>
+          <Link to="/lobby" className="font-semibold text-accent hover:text-accent-hover">
+            Back to the lobby
+          </Link>
+        </div>
+      </TableFrame>
+    );
+  }
+
   const mySeat = state.seats.find((s) => s.seat === state.yourSeat);
   const handRunning = state.street !== 'WAITING';
   const inHand =
@@ -263,7 +309,12 @@ function LiveTable({ tableId }: { tableId: number }) {
       subtitle={subtitle}
       balance={user?.chipBalance}
       practice={practice}
+      privateTable={isPrivate}
+      onInvite={privateInfo.data ? () => setInviteOpen(true) : undefined}
     >
+      {inviteOpen && privateInfo.data && (
+        <InviteDialog table={privateInfo.data} onClose={() => setInviteOpen(false)} />
+      )}
       {blocker.state === 'blocked' && (
         <LeaveTableDialog
           dealtIn={dealtIn}
@@ -279,6 +330,15 @@ function LiveTable({ tableId }: { tableId: number }) {
             className="rounded-lg bg-surface px-3 py-2 text-center text-sm text-muted"
           >
             Connection lost. Reconnecting…
+          </p>
+        )}
+        {privateInfo.data?.closing && (
+          <p
+            role="status"
+            className="rounded-lg border border-border bg-surface px-3 py-2 text-center text-sm text-text-2"
+          >
+            The host is closing this table. It ends after this hand, and everyone's chips go back to
+            their balance.
           </p>
         )}
         {(error ?? socketError) && (
@@ -435,6 +495,8 @@ function TableFrame({
   subtitle,
   balance,
   practice = false,
+  privateTable = false,
+  onInvite,
   children,
 }: {
   title: string;
@@ -442,6 +504,10 @@ function TableFrame({
   balance?: number;
   /** A practice table: back goes to the Practice tab, and a badge stands in for the balance. */
   practice?: boolean;
+  /** A private table: a lock next to the name. */
+  privateTable?: boolean;
+  /** Opens the invite (private tables, once it has loaded). */
+  onInvite?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -464,7 +530,10 @@ function TableFrame({
           </svg>
         </Link>
         <div className="flex min-w-0 flex-1 flex-col items-center">
-          <h1 className="max-w-full truncate text-[15px] font-semibold">{title}</h1>
+          <div className="flex max-w-full items-center gap-2">
+            <h1 className="truncate text-[15px] font-semibold">{title}</h1>
+            {privateTable && <PrivateBadge />}
+          </div>
           {subtitle && <span className="max-w-full truncate text-xs text-muted">{subtitle}</span>}
         </div>
         {practice ? (
@@ -476,6 +545,7 @@ function TableFrame({
           </span>
         ) : (
           <div className="flex shrink-0 items-center gap-2">
+            {onInvite && <InviteButton onClick={onInvite} />}
             {/* A new tab, so looking back at a hand never leaves the seat. */}
             <a
               href="/history/latest"
