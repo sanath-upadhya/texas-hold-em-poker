@@ -3,6 +3,7 @@ package com.poker.holdem.user;
 import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.InvalidFieldException;
+import com.poker.holdem.friends.Friends;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.UserEntity;
@@ -30,14 +31,17 @@ public class UserService {
     private final UserRepository users;
     private final TableSeatRepository seats;
     private final PasswordResetRepository passwordResets;
+    private final Friends friends;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     public UserService(UserRepository users, TableSeatRepository seats,
-                       PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock) {
+                       PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock,
+                       Friends friends) {
         this.users = users;
         this.seats = seats;
         this.passwordResets = passwordResets;
+        this.friends = friends;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
     }
@@ -107,6 +111,7 @@ public class UserService {
                 passwordEncoder.encode(UUID.randomUUID().toString()), clock.instant());
         users.saveAndFlush(user);
         passwordResets.deleteByUserId(userId);
+        friends.forgetUser(userId);
         log.info("Account deleted: user={} id={} chipsForfeited={}", username, userId, chips);
     }
 

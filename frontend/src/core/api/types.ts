@@ -87,3 +87,8 @@ export type HandPlayerResponse = Omit<components['schemas']['HandPlayerResponse'
 export type HandDetailResponse = Omit<components['schemas']['HandDetailResponse'], 'players'> & {
   players: HandPlayerResponse[];
 };
+export type FriendsResponse = components['schemas']['FriendsResponse'];
+export type FriendResponse = components['schemas']['FriendResponse'];
+export type FriendRequestResponse = components['schemas']['FriendRequestResponse'];
+export type FoundPlayerResponse = components['schemas']['FoundPlayerResponse'];
+export type FriendRelation = FoundPlayerResponse['relation'];
