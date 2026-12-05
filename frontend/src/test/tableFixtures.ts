@@ -91,6 +91,7 @@ export function tableState(overrides: Partial<TableStateResponse> = {}): TableSt
     timeBankSeconds: 45,
     canShowCards: false,
     practice: false,
+    privateTable: false,
     ...overrides,
   };
 }
