@@ -42,6 +42,10 @@ public class ChipTransactionEntity {
     @JoinColumn(name = "table_id", updatable = false)
     private PokerTableEntity table;
 
+    /** Why, for admin adjustments: the reason the admin gave. */
+    @Column(updatable = false, length = 200)
+    private String note;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -56,6 +60,14 @@ public class ChipTransactionEntity {
         this.amount = amount;
         this.balanceAfter = balanceAfter;
         this.table = table;
+    }
+
+    /** An admin's adjustment, with their reason. */
+    public static ChipTransactionEntity adjustment(UserEntity user, long amount, String reason) {
+        ChipTransactionEntity t = new ChipTransactionEntity(user, ChipTransactionType.ADJUSTMENT, amount,
+                user.getChipBalance(), null);
+        t.note = reason;
+        return t;
     }
 
     public Long getId() {
@@ -80,6 +92,10 @@ public class ChipTransactionEntity {
 
     public PokerTableEntity getTable() {
         return table;
+    }
+
+    public String getNote() {
+        return note;
     }
 
     public Instant getCreatedAt() {
