@@ -134,6 +134,14 @@ public class PrivateTableController {
                 .toList();
     }
 
+    /** Host only: your friends, each with whether they're at the table or invited already. */
+    @GetMapping("/{tableId}/friends")
+    public List<InvitablePlayerResponse> friends(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
+        return invites.friends(tableId, userId(jwt)).stream()
+                .map(p -> new InvitablePlayerResponse(p.username(), p.avatar(), p.member(), p.invited()))
+                .toList();
+    }
+
     /** Host only: everyone invited by username, newest first, with how each invite stands. */
     @GetMapping("/{tableId}/invites")
     public List<SentInviteResponse> sentInvites(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {

@@ -107,6 +107,8 @@ class PrivateTableInviteApiTest {
             jdbc.sql("DELETE FROM chip_transactions WHERE table_id = :t").param("t", id).update();
             jdbc.sql("DELETE FROM poker_tables WHERE id = :t").param("t", id).update();
         }
+        jdbc.sql("DELETE FROM friendships WHERE requester_id IN (:u) OR addressee_id IN (:u)").param("u", people)
+                .update();
         jdbc.sql("DELETE FROM chip_transactions WHERE user_id IN (:u)").param("u", people).update();
         jdbc.sql("DELETE FROM users WHERE id IN (:u)").param("u", people).update();
     }
@@ -324,6 +326,38 @@ class PrivateTableInviteApiTest {
                 .andExpect(status().isConflict());
         // Not a member at all: the table doesn't exist for them.
         invite(carolToken, id, "dave" + suffix).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void hostSeesTheirFriendsWithHowEachStands() throws Exception {
+        JsonNode table = aliceOpensATable();
+        long id = table.path("id").asLong();
+        friends(alice, bob, "ACCEPTED");
+        friends(carol, alice, "ACCEPTED");
+        friends(alice, dave, "PENDING");
+        postAs(bobToken, "/api/private-tables/invites/{code}/join", table.path("inviteCode").asString())
+                .andExpect(status().isOk());
+        invite(aliceToken, id, "carol" + suffix).andExpect(status().isCreated());
+
+        getAs(aliceToken, "/api/private-tables/{id}/friends", id)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].username").value("bob" + suffix))
+                .andExpect(jsonPath("$[0].member").value(true))
+                .andExpect(jsonPath("$[0].invited").value(false))
+                .andExpect(jsonPath("$[1].username").value("carol" + suffix))
+                .andExpect(jsonPath("$[1].member").value(false))
+                .andExpect(jsonPath("$[1].invited").value(true));
+        // Only the host: a member gets 409, anyone else 404.
+        getAs(bobToken, "/api/private-tables/{id}/friends", id).andExpect(status().isConflict());
+        getAs(carolToken, "/api/private-tables/{id}/friends", id).andExpect(status().isNotFound());
+    }
+
+    private void friends(UUID from, UUID to, String status) {
+        jdbc.sql("""
+                INSERT INTO friendships (requester_id, addressee_id, status, created_at, accepted_at)
+                VALUES (:a, :b, :s, now(), CASE WHEN :s = 'ACCEPTED' THEN now() END)
+                """).param("a", from).param("b", to).param("s", status).update();
     }
 
     @Test
