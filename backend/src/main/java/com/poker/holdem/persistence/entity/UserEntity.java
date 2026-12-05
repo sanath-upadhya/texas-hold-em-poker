@@ -12,6 +12,7 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /**
@@ -23,6 +24,7 @@ import org.hibernate.annotations.UpdateTimestamp;
  * the first.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class UserEntity {
 
@@ -45,6 +47,15 @@ public class UserEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private Avatar avatar;
+
+    /**
+     * What the account may do beyond playing (new accounts get the column default, PLAYER). Set by
+     * an admin (AdminRoleService) or scripts/set-role.sh. With {@code @DynamicUpdate}, saving a
+     * user loaded before a role change writes only the columns it changed, so it can't undo it.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16, insertable = false)
+    private Role role = Role.PLAYER;
 
     @Version
     private long version;
@@ -105,6 +116,14 @@ public class UserEntity {
         this.passwordHash = unusableHash;
         this.chipBalance = 0;
         this.deletedAt = now;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public void setRole(Role role) {
+        this.role = role;
     }
 
     public Instant getLastTopUpAt() {

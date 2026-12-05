@@ -137,6 +137,49 @@ Backend settings, normally provided by `docker-compose.yml` or `scripts/backend-
 
 **Tables across backends.** Each table runs on one backend at a time (a lease in Postgres). Every backend takes up to its fair share of the tables (spread evenly over the running backends), and every 30 s a backend running more than 10% over the average hands its quietest tables to the others, at most 5 at a time, each once its current hand has ended. On `docker compose stop` a backend does the same for all of its tables, waiting up to `SHUTDOWN_WAIT` for running hands; a backend that dies loses its tables to the others after about 10 s, and the running hand carries on from its log.
 
+## Roles
+
+Every account has a role (`users.role`). Every role plays poker; each also has what the ones before it have.
+
+| Role | Can also |
+|---|---|
+| `PLAYER` | Nothing more (every new account) |
+| `ANALYTICS` | See the Analytics tab and `/api/analytics/**` |
+| `ADMIN` | Everything Analytics can, plus `/api/admin/**` (give roles) |
+
+The server reads the role from the database on every request, so a change applies on the person's next click without logging out. Others get `403` on those paths.
+
+Give a role in either of two ways: with `scripts/set-role.sh` (below), or as an admin through the API (`PUT /api/admin/users/{username or email}/role` with `{"role": "ANALYTICS"}`; `GET /api/admin/staff` lists everyone above Player; Swagger UI works). Admins can't change their own role through the API, so the last admin can't be removed by accident.
+
+### Giving roles from the command line: `scripts/set-role.sh`
+
+Until there is an admin console, this is how the first admin is made, and it works any time you have access to the machine running the stack.
+
+```bash
+./scripts/set-role.sh <username or email> admin|analytics|player
+```
+
+- **Where to run it:** from the repository root, on the machine where `docker compose up` is running. It runs one SQL `UPDATE` inside the `db` (Postgres) container through `docker compose exec`, so it needs Docker and the running stack, and nothing else (no password, no token).
+- **Who it finds:** a live account whose username or email matches, ignoring case. Deleted accounts are never changed.
+- **Roles:** `admin`, `analytics` or `player` (upper case works too). `player` takes a staff role away.
+- **When it applies:** the server allows it on the person's next request, with no need to log out. The Analytics tab appears once the app reloads their profile (switching back to the window, or a refresh).
+- **What it prints:** `<username>: <old role> -> <new role>`, and exits `0`. With no matching live account it prints `No live account with username or email '<value>'.` and exits `1`; a wrong role or missing argument prints the usage and exits `2`.
+- **Safe with odd input:** the name is passed to Postgres as a quoted variable, so it can't change the SQL.
+
+Examples:
+
+```bash
+./scripts/set-role.sh you@example.com admin      # make yourself the first admin (once per fresh database)
+./scripts/set-role.sh priya_k analytics          # give someone the Analytics tab
+./scripts/set-role.sh priya_k player             # take it away again
+```
+
+```text
+priya_k: PLAYER -> ANALYTICS
+```
+
+After `docker compose down -v` the database is new, so run it again to make yourself admin. Keep real accounts and email addresses out of the repository (commands, docs and tests): run the script with your own details on your machine only.
+
 ## API
 
 Browsable API docs: http://localhost:8080/swagger-ui.html (machine-readable: `/v3/api-docs`, from which the frontend generates its types).
@@ -198,7 +241,7 @@ body as step 1. At most one email per 60 seconds and 5 per hour to an address (`
 
 ### `GET /api/users/me`
 
-Requires `Authorization: Bearer <accessToken>`. Returns the logged-in user. `401` if the token is missing, invalid or expired (tokens last 4 hours).
+Requires `Authorization: Bearer <accessToken>`. Returns the logged-in user, including `role` (`PLAYER`, `ANALYTICS` or `ADMIN`; see Roles). `401` if the token is missing, invalid or expired (tokens last 4 hours).
 
 ### `PUT /api/users/me/avatar`
 

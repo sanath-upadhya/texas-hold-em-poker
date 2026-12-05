@@ -84,7 +84,7 @@ public class UserService {
     /**
      * Deletes the account after checking the password. The row stays (hands and chip history
      * refer to it) but is anonymised: placeholder username and email (so both can be used to sign
-     * up again), a password nobody knows, no chips. Its tokens stop working (ActiveAccountValidator).
+     * up again), a password nobody knows, no chips. Its tokens stop working (AccountAuthenticationConverter).
      *
      * <p>Errors: 400 on {@code password} if it's wrong; 409 on {@code seat} while the user has a
      * seat at a table (leaving first returns the stack and never folds anyone out of a hand).

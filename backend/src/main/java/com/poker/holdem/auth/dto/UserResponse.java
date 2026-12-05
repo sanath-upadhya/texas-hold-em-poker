@@ -1,16 +1,20 @@
 package com.poker.holdem.auth.dto;
 
 import com.poker.holdem.persistence.entity.Avatar;
+import com.poker.holdem.persistence.entity.Role;
 import com.poker.holdem.persistence.entity.UserEntity;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Public view of a user. Never includes the password hash. */
+/**
+ * Public view of a user. Never includes the password hash. {@code role} tells the app which staff
+ * pages to offer; the server checks it again on every request.
+ */
 public record UserResponse(UUID id, String username, String email, long chipBalance, Avatar avatar,
-                           Instant createdAt) {
+                           Instant createdAt, Role role) {
 
     public static UserResponse from(UserEntity user) {
         return new UserResponse(user.getId(), user.getUsername(), user.getEmail(), user.getChipBalance(),
-                user.getAvatar(), user.getCreatedAt());
+                user.getAvatar(), user.getCreatedAt(), user.getRole());
     }
 }
