@@ -168,7 +168,7 @@ function ProfileContent({ user }: { user: UserResponse }) {
         />
       )}
 
-      <FriendsSection />
+      <FriendsSection me={user} />
 
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <div>

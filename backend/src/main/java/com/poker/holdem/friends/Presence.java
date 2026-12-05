@@ -19,7 +19,8 @@ import org.springframework.stereotype.Service;
  * the player, which writes {@code users.last_seen_at} at most once per
  * {@code app.friends.last-seen-interval}; a player seen within {@code online-window} is online.
  * A player with a seat at an open table (sitting in, or seen recently) or a running practice table
- * is playing, which counts as online too. Private tables are never named.
+ * is playing, which counts as online too. Private tables are never named. A player who chose
+ * "Appear offline" is offline, last seen no later than when they turned it on.
  */
 @Service
 public class Presence {
@@ -78,7 +79,7 @@ public class Presence {
         }
         Instant since = clock.instant().minus(props.onlineWindow());
         jdbc.sql("""
-                SELECT u.id, u.last_seen_at, seat.id AS table_id, seat.name AS table_name, seat.private,
+                SELECT u.id, u.last_seen_at, u.appear_offline_since, seat.id AS table_id, seat.name AS table_name, seat.private,
                        EXISTS (SELECT 1 FROM practice_tables p JOIN server_nodes n ON n.node_id = p.owner_node
                                WHERE p.user_id = u.id
                                  AND n.last_seen > now() - :windowMs * interval '1 millisecond') AS practicing
@@ -96,6 +97,13 @@ public class Presence {
                 .query((rs, i) -> {
                     Timestamp seen = rs.getTimestamp("last_seen_at");
                     Instant lastSeen = seen == null ? null : seen.toInstant();
+                    Timestamp hidden = rs.getTimestamp("appear_offline_since");
+                    if (hidden != null) {
+                        // Last seen stops when they turned it on, like any friend who went offline.
+                        Instant from = hidden.toInstant().truncatedTo(ChronoUnit.SECONDS);
+                        Instant shown = lastSeen == null || !lastSeen.isAfter(from) ? lastSeen : from;
+                        return Map.entry(rs.getObject("id", UUID.class), new Status(false, shown, null));
+                    }
                     Playing playing = null;
                     long tableId = rs.getLong("table_id");
                     if (!rs.wasNull()) {

@@ -3,6 +3,7 @@ package com.poker.holdem.friends;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -141,6 +142,72 @@ class FriendPresenceApiTest extends ApiTestBase {
         jdbc.sql("UPDATE server_nodes SET last_seen = now() - interval '1 hour' WHERE node_id = 'presence-test'")
                 .update();
         friend().andExpect(jsonPath("$.friends[0].playing").isEmpty());
+    }
+
+    @Test
+    void appearOfflineHidesStatusAndStopsLastSeen() throws Exception {
+        long table = table("Main Street 1", null);
+        seat(table, "ACTIVE");
+        list(bob);
+        Instant turnedOn = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        appearOffline(true).andExpect(jsonPath("$.appearOffline").value(true));
+        friend()
+                .andExpect(jsonPath("$.friends[0].online").value(false))
+                .andExpect(jsonPath("$.friends[0].playing").isEmpty())
+                .andExpect(jsonPath("$.friends[0].lastSeenAt").value(turnedOn.toString()));
+
+        // Still using the app an hour later: friends still see the time it was turned on.
+        clock.advance(Duration.ofHours(1));
+        list(bob);
+        assertThat(lastSeen()).isEqualTo(clock.instant().truncatedTo(ChronoUnit.SECONDS));
+        friend().andExpect(jsonPath("$.friends[0].lastSeenAt").value(turnedOn.toString()));
+
+        // Bob still sees Alice.
+        list(alice);
+        list(bob).andExpect(jsonPath("$.friends[0].online").value(true));
+
+        appearOffline(false).andExpect(jsonPath("$.appearOffline").value(false));
+        friend()
+                .andExpect(jsonPath("$.friends[0].online").value(true))
+                .andExpect(jsonPath("$.friends[0].playing.kind").value("PUBLIC"));
+    }
+
+    @Test
+    void appearOfflineBeforeEverSeenHasNoLastSeen() throws Exception {
+        jdbc.sql("UPDATE users SET appear_offline_since = now() WHERE id = :u").param("u", bobId).update();
+        friend()
+                .andExpect(jsonPath("$.friends[0].online").value(false))
+                .andExpect(jsonPath("$.friends[0].lastSeenAt").isEmpty());
+    }
+
+    @Test
+    void turningItOnAgainKeepsTheFirstTime() throws Exception {
+        appearOffline(true);
+        Instant first = since();
+        clock.advance(Duration.ofMinutes(5));
+        appearOffline(true);
+        assertThat(since()).isEqualTo(first);
+    }
+
+    @Test
+    void appearOfflineNeedsAValue() throws Exception {
+        mvc.perform(put("/api/users/me/appear-offline").header("Authorization", "Bearer " + bob)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.appearOffline").exists());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + bob))
+                .andExpect(jsonPath("$.appearOffline").value(false));
+    }
+
+    private ResultActions appearOffline(boolean on) throws Exception {
+        return mvc.perform(put("/api/users/me/appear-offline").header("Authorization", "Bearer " + bob)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"appearOffline\":" + on + "}"))
+                .andExpect(status().isOk());
+    }
+
+    private Instant since() {
+        return jdbc.sql("SELECT appear_offline_since FROM users WHERE id = :u").param("u", bobId)
+                .query(Timestamp.class).single().toInstant();
     }
 
     private long table(String name, UUID host) {

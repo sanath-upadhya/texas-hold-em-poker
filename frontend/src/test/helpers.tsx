@@ -15,6 +15,7 @@ export const alice = {
   avatar: 'FOX' as const,
   createdAt: '2026-11-02T15:00:00Z',
   role: 'PLAYER' as 'PLAYER' | 'ANALYTICS' | 'ADMIN',
+  appearOffline: false,
 };
 
 export function authResponse(user = alice) {

@@ -36,6 +36,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/users/me/appear-offline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['appearOffline'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/users/{login}/role': {
     parameters: {
       query?: never;
@@ -925,6 +941,10 @@ export interface components {
       createdAt: string;
       /** @enum {string} */
       role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+      appearOffline: boolean;
+    };
+    AppearOfflineRequest: {
+      appearOffline: boolean;
     };
     ChangeRoleRequest: {
       /** @enum {string} */
@@ -1597,6 +1617,30 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['UpdateAvatarRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  appearOffline: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AppearOfflineRequest'];
       };
     };
     responses: {

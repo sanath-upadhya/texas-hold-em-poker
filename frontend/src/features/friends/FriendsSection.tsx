@@ -7,6 +7,7 @@ import type {
   FriendRequestResponse,
   FriendResponse,
   FriendsResponse,
+  UserResponse,
 } from '../../core/api/types';
 import { Alert } from '../../ui/Alert';
 import { Avatar } from '../../ui/Avatar';
@@ -14,16 +15,17 @@ import { Button } from '../../ui/Button';
 import { sentAgo } from '../private/format';
 import { PresenceAvatar, PresenceLine } from './FriendPresence';
 import { byPresence, isOnline } from './presence';
+import { AppearOffline } from './AppearOffline';
 import { useFriends } from './useFriends';
 
 const MIN_LETTERS = 2;
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';
 
 /**
- * On the profile: Add friend (search by username), friend requests for you (Accept / Decline),
+ * On the profile: your own status (Appear offline), Add friend (search by username), friend requests for you (Accept / Decline),
  * your friends (Remove, after asking), and the requests you sent (Cancel).
  */
-export function FriendsSection() {
+export function FriendsSection({ me }: { me: UserResponse }) {
   const { api, queryClient } = useServices();
   const friends = useFriends();
   const [adding, setAdding] = useState(false);
@@ -77,6 +79,8 @@ export function FriendsSection() {
           </Button>
         )}
       </div>
+
+      <AppearOffline me={me} />
 
       {adding && <AddFriend onDone={() => setAdding(false)} onChanged={update} />}
 
