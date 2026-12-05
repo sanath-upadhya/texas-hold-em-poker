@@ -110,6 +110,7 @@ class TableApiTest {
         jdbc.sql("DELETE FROM table_commands WHERE table_id = :t").param("t", tableId).update();
         jdbc.sql("DELETE FROM hands WHERE table_id = :t").param("t", tableId).update();
         jdbc.sql("DELETE FROM table_seats WHERE table_id = :t").param("t", tableId).update();
+        jdbc.sql("DELETE FROM table_chat_messages WHERE table_id = :t").param("t", tableId).update();
         jdbc.sql("DELETE FROM chip_transactions WHERE user_id IN (:u)").param("u", List.of(alice, bob)).update();
         jdbc.sql("DELETE FROM poker_tables WHERE id = :t").param("t", tableId).update();
         jdbc.sql("DELETE FROM users WHERE id IN (:u)").param("u", List.of(alice, bob)).update();
@@ -398,5 +399,37 @@ class TableApiTest {
         TableView view = service.view(tableId, null);
         assertThat(view.currentBet()).isEqualTo(10); // the repeated c1 was ignored
         assertThat(view.toActSeat()).isEqualTo(1);
+    }
+
+    @Test
+    void seatedPlayersChatAndWatchersRead() throws Exception {
+        sit(aliceToken, 0);
+        Socket a = connect(ticket(aliceToken));
+        Socket b = connect(ticket(bobToken)); // bob only watches
+        a.send("{\"type\":\"subscribe\",\"tableId\":" + tableId + "}");
+        JsonNode history = a.next("chatHistory");
+        assertThat(history.path("maxLength").asInt()).isPositive();
+        assertThat(history.path("messages").size()).isZero();
+
+        a.send("{\"type\":\"chat\",\"tableId\":" + tableId + ",\"commandId\":\"m1\",\"text\":\"evening all\"}");
+        JsonNode mine = a.next("chat");
+        assertThat(mine.path("tableId").asLong()).isEqualTo(tableId);
+        assertThat(mine.path("message").path("text").asString()).isEqualTo("evening all");
+        assertThat(mine.path("message").path("username").asString()).startsWith("alice");
+
+        b.send("{\"type\":\"subscribe\",\"tableId\":" + tableId + "}");
+        JsonNode bobHistory = b.next("chatHistory");
+        assertThat(bobHistory.path("messages").get(0).path("text").asString()).isEqualTo("evening all");
+
+        b.send("{\"type\":\"chat\",\"tableId\":" + tableId + ",\"commandId\":\"m2\",\"text\":\"hi\"}");
+        JsonNode refused = b.next("error");
+        assertThat(refused.path("commandId").asString()).isEqualTo("m2");
+        assertThat(refused.path("message").asString()).isEqualTo("Take a seat to chat");
+
+        a.send("{\"type\":\"chat\",\"tableId\":" + tableId + ",\"commandId\":\"m1\",\"text\":\"evening all\"}");
+        a.send("{\"type\":\"chat\",\"tableId\":" + tableId + ",\"commandId\":\"m3\",\"text\":\"good luck\"}");
+        assertThat(b.next("chat").path("message").path("text").asString()).isEqualTo("good luck"); // m1 sent once
+        assertThat(jdbc.sql("SELECT count(*) FROM table_chat_messages WHERE table_id = :t").param("t", tableId)
+                .query(Integer.class).single()).isEqualTo(2);
     }
 }

@@ -72,6 +72,10 @@ public class UserEntity {
     @Column(name = "appear_offline_since")
     private Instant appearOfflineSince;
 
+    /** False when the user turned table chat off (the app hides it). */
+    @Column(name = "show_table_chat", nullable = false)
+    private boolean showTableChat = true;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -151,6 +155,14 @@ public class UserEntity {
         } else if (this.appearOfflineSince == null) {
             this.appearOfflineSince = now;
         }
+    }
+
+    public boolean isShowTableChat() {
+        return showTableChat;
+    }
+
+    public void setShowTableChat(boolean showTableChat) {
+        this.showTableChat = showTableChat;
     }
 
     public Instant getDeletedAt() {
