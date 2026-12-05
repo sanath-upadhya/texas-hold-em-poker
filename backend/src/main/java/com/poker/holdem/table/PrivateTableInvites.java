@@ -2,6 +2,7 @@ package com.poker.holdem.table;
 
 import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.engine.IllegalActionException;
+import com.poker.holdem.friends.Presence;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.table.PrivateTables.PrivateTable;
 import java.sql.ResultSet;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -39,8 +41,8 @@ public class PrivateTableInvites {
 
     public enum Status { WAITING, JOINED, DECLINED, EXPIRED }
 
-    /** A player a search found, for the host. */
-    public record Player(String username, Avatar avatar, boolean member, boolean invited) {}
+    /** A player a search found, for the host; {@code online} only ever true for the host's friends. */
+    public record Player(String username, Avatar avatar, boolean member, boolean invited, boolean online) {}
 
     /** An invite as the host sees it. */
     public record Sent(long id, String username, Avatar avatar, Status status, Instant sentAt) {}
@@ -54,13 +56,16 @@ public class PrivateTableInvites {
     private final Clock clock;
     private final PrivateTables tables;
     private final PrivateTableProperties props;
+    private final Presence presence;
 
-    public PrivateTableInvites(JdbcClient jdbc, TransactionTemplate tx, Clock clock, PrivateTables tables) {
+    public PrivateTableInvites(JdbcClient jdbc, TransactionTemplate tx, Clock clock, PrivateTables tables,
+                               Presence presence) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.tables = tables;
         this.props = tables.properties();
+        this.presence = presence;
     }
 
     public PrivateTableProperties properties() {
@@ -95,7 +100,7 @@ public class PrivateTableInvites {
                 .param("t", tableId).param("like", like).param("q", q).param("host", hostId)
                 .param("since", Timestamp.from(lapsedBefore())).param("limit", MAX_RESULTS)
                 .query((rs, i) -> new Player(rs.getString("username"), avatar(rs, "avatar"),
-                        rs.getBoolean("member"), rs.getBoolean("invited")))
+                        rs.getBoolean("member"), rs.getBoolean("invited"), false))
                 .list();
     }
 
@@ -105,8 +110,9 @@ public class PrivateTableInvites {
      */
     public List<Player> friends(long tableId, UUID hostId) {
         hostTable(tableId, hostId);
-        return jdbc.sql("""
-                SELECT u.username, u.avatar,
+        record Row(UUID id, Player player) {}
+        List<Row> rows = jdbc.sql("""
+                SELECT u.id, u.username, u.avatar,
                        EXISTS (SELECT 1 FROM private_table_members m
                                WHERE m.table_id = :t AND m.user_id = u.id) AS member,
                        EXISTS (SELECT 1 FROM private_table_invites i
@@ -119,9 +125,15 @@ public class PrivateTableInvites {
                 ORDER BY lower(u.username)
                 """)
                 .param("t", tableId).param("host", hostId).param("since", Timestamp.from(lapsedBefore()))
-                .query((rs, i) -> new Player(rs.getString("username"), avatar(rs, "avatar"),
-                        rs.getBoolean("member"), rs.getBoolean("invited")))
+                .query((rs, i) -> new Row(rs.getObject("id", UUID.class), new Player(rs.getString("username"),
+                        avatar(rs, "avatar"), rs.getBoolean("member"), rs.getBoolean("invited"), false)))
                 .list();
+        Map<UUID, Presence.Status> status = presence.of(rows.stream().map(Row::id).toList());
+        return rows.stream().map(r -> {
+            Player p = r.player();
+            boolean online = status.getOrDefault(r.id(), Presence.Status.OFFLINE).online();
+            return new Player(p.username(), p.avatar(), p.member(), p.invited(), online);
+        }).toList();
     }
 
     /** Host only: everyone invited to the table, newest first. */

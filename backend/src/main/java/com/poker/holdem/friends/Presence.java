@@ -1,0 +1,114 @@
+package com.poker.holdem.friends;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+
+/**
+ * Whether players are online, for their friends. Every signed-in request {@link #touch touches}
+ * the player, which writes {@code users.last_seen_at} at most once per
+ * {@code app.friends.last-seen-interval}; a player seen within {@code online-window} is online.
+ * A player with a seat at an open table (sitting in, or seen recently) or a running practice table
+ * is playing, which counts as online too. Private tables are never named.
+ */
+@Service
+public class Presence {
+
+    private static final Logger log = LoggerFactory.getLogger(Presence.class);
+    /** Past this many remembered writes, the stale ones are dropped. */
+    private static final int MAX_REMEMBERED = 10_000;
+
+    public enum Kind { PUBLIC, PRIVATE, PRACTICE }
+
+    /** Where a player is playing; table id and name only for public tables. */
+    public record Playing(Kind kind, Long tableId, String tableName) {}
+
+    public record Status(boolean online, Instant lastSeenAt, Playing playing) {
+        public static final Status OFFLINE = new Status(false, null, null);
+    }
+
+    private final JdbcClient jdbc;
+    private final Clock clock;
+    private final FriendProperties props;
+    /** When this server last wrote each player's {@code last_seen_at}. */
+    private final Map<UUID, Instant> written = new ConcurrentHashMap<>();
+
+    public Presence(JdbcClient jdbc, Clock clock, FriendProperties props) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+        this.props = props;
+    }
+
+    /** The player is using the app now. Cheap: writes at most once per last-seen-interval. */
+    public void touch(UUID userId) {
+        Instant now = clock.instant();
+        Instant last = written.get(userId);
+        if (last != null && last.plus(props.lastSeenInterval()).isAfter(now)) {
+            return;
+        }
+        written.put(userId, now);
+        if (written.size() > MAX_REMEMBERED) {
+            Instant stale = now.minus(props.lastSeenInterval());
+            written.values().removeIf(at -> at.isBefore(stale));
+        }
+        try {
+            jdbc.sql("UPDATE users SET last_seen_at = :now WHERE id = :id")
+                    .param("now", Timestamp.from(now.truncatedTo(ChronoUnit.SECONDS))).param("id", userId).update();
+        } catch (RuntimeException e) {
+            written.remove(userId);
+            log.warn("Last seen not saved: user={} error={}", userId, e.toString());
+        }
+    }
+
+    /** Each of these players' status; players not found are offline. */
+    public Map<UUID, Status> of(Collection<UUID> userIds) {
+        Map<UUID, Status> result = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return result;
+        }
+        Instant since = clock.instant().minus(props.onlineWindow());
+        jdbc.sql("""
+                SELECT u.id, u.last_seen_at, seat.id AS table_id, seat.name AS table_name, seat.private,
+                       EXISTS (SELECT 1 FROM practice_tables p JOIN server_nodes n ON n.node_id = p.owner_node
+                               WHERE p.user_id = u.id
+                                 AND n.last_seen > now() - :windowMs * interval '1 millisecond') AS practicing
+                FROM users u
+                LEFT JOIN LATERAL (
+                    SELECT t.id, t.name, t.host_user_id IS NOT NULL AS private
+                    FROM table_seats s JOIN poker_tables t ON t.id = s.table_id
+                    WHERE s.user_id = u.id AND t.status = 'OPEN'
+                      AND (s.status = 'ACTIVE' OR u.last_seen_at > :since)
+                    ORDER BY s.joined_at DESC LIMIT 1) seat ON true
+                WHERE u.id IN (:ids)
+                """)
+                .param("ids", userIds).param("since", Timestamp.from(since))
+                .param("windowMs", props.onlineWindow().toMillis())
+                .query((rs, i) -> {
+                    Timestamp seen = rs.getTimestamp("last_seen_at");
+                    Instant lastSeen = seen == null ? null : seen.toInstant();
+                    Playing playing = null;
+                    long tableId = rs.getLong("table_id");
+                    if (!rs.wasNull()) {
+                        playing = rs.getBoolean("private")
+                                ? new Playing(Kind.PRIVATE, null, null)
+                                : new Playing(Kind.PUBLIC, tableId, rs.getString("table_name"));
+                    } else if (rs.getBoolean("practicing")) {
+                        playing = new Playing(Kind.PRACTICE, null, null);
+                    }
+                    boolean online = playing != null || (lastSeen != null && lastSeen.isAfter(since));
+                    return Map.entry(rs.getObject("id", UUID.class), new Status(online, lastSeen, playing));
+                })
+                .list().forEach(e -> result.put(e.getKey(), e.getValue()));
+        return result;
+    }
+}

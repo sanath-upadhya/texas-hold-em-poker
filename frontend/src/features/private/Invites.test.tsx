@@ -65,9 +65,9 @@ function hostTable({
       return json(
         200,
         [
-          { username: 'priya', avatar: 'HEART', member: true, invited: false },
-          { username: 'prakash', avatar: 'CLUB', member: false, invited: false },
-          { username: 'pranav', avatar: null, member: false, invited: true },
+          { username: 'priya', avatar: 'HEART', member: true, invited: false, online: false },
+          { username: 'prakash', avatar: 'CLUB', member: false, invited: false, online: false },
+          { username: 'pranav', avatar: null, member: false, invited: true, online: false },
         ].filter((p) => p.username.startsWith(q)),
       );
     }
@@ -212,10 +212,10 @@ describe('Invites by username', () => {
   it('lists your friends to invite, and searches them and other players in one box', async () => {
     const calls = hostTable({
       friends: [
-        { username: 'ace_ricardo', avatar: 'ACE', member: false, invited: false },
-        { username: 'lucky_lena', avatar: 'FOX', member: false, invited: true },
-        { username: 'marco', avatar: 'DIAMOND', member: true, invited: false },
-        { username: 'river_rat', avatar: 'SHARK', member: false, invited: false },
+        { username: 'ace_ricardo', avatar: 'ACE', member: false, invited: false, online: false },
+        { username: 'lucky_lena', avatar: 'FOX', member: false, invited: true, online: false },
+        { username: 'marco', avatar: 'DIAMOND', member: true, invited: false, online: false },
+        { username: 'river_rat', avatar: 'SHARK', member: false, invited: false, online: false },
       ],
     });
     const { user } = renderApp('/tables/7', validSession());

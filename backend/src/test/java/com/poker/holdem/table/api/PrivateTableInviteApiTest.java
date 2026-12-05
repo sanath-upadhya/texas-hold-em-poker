@@ -345,9 +345,11 @@ class PrivateTableInviteApiTest {
                 .andExpect(jsonPath("$[0].username").value("bob" + suffix))
                 .andExpect(jsonPath("$[0].member").value(true))
                 .andExpect(jsonPath("$[0].invited").value(false))
+                .andExpect(jsonPath("$[0].online").value(true)) // bob just used the app
                 .andExpect(jsonPath("$[1].username").value("carol" + suffix))
                 .andExpect(jsonPath("$[1].member").value(false))
-                .andExpect(jsonPath("$[1].invited").value(true));
+                .andExpect(jsonPath("$[1].invited").value(true))
+                .andExpect(jsonPath("$[1].online").value(false));
         // Only the host: a member gets 409, anyone else 404.
         getAs(bobToken, "/api/private-tables/{id}/friends", id).andExpect(status().isConflict());
         getAs(carolToken, "/api/private-tables/{id}/friends", id).andExpect(status().isNotFound());

@@ -125,6 +125,11 @@ app:
     max-waiting-requests: 50
     # How often the app checks for new friend requests (the lobby notice and the avatar dot).
     poll-interval: 30s
+    # Friends see a player as online while they were seen (any signed-in request) within
+    # online-window; users.last_seen_at is written at most once per last-seen-interval each.
+    # The app's friends check (poll-interval) keeps an open app online.
+    online-window: 2m
+    last-seen-interval: 1m
   practice:
     # Practice tables: one player against up to max-bots bots, everyone starting with
     # starting-big-blinds of free practice chips. A table closes after idle-close-after with

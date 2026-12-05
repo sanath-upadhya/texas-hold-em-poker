@@ -1113,6 +1113,10 @@ export interface components {
       avatar: components['schemas']['Avatar'];
       /** Format: date-time */
       since: string;
+      online: boolean;
+      /** Format: date-time */
+      lastSeenAt: string | null;
+      playing: components['schemas']['PlayingResponse'];
     };
     FriendsResponse: {
       /** Format: int64 */
@@ -1120,6 +1124,13 @@ export interface components {
       friends: components['schemas']['FriendResponse'][];
       received: components['schemas']['FriendRequestResponse'][];
       sent: components['schemas']['FriendRequestResponse'][];
+    };
+    PlayingResponse: {
+      /** @enum {string} */
+      kind: 'PUBLIC' | 'PRIVATE' | 'PRACTICE';
+      /** Format: int64 */
+      tableId: number | null;
+      tableName: string | null;
     };
     RegisterRequest: {
       username: string;
@@ -1246,6 +1257,7 @@ export interface components {
       avatar: components['schemas']['Avatar'];
       member: boolean;
       invited: boolean;
+      online: boolean;
     };
     PrivateTableBlindsResponse: {
       levelId: string;
