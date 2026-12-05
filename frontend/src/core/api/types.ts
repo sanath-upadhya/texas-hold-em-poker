@@ -36,6 +36,9 @@ export type PracticeBlindsResponse = components['schemas']['PracticeBlindsRespon
 export type HandListResponse = components['schemas']['HandListResponse'];
 export type HandSummaryResponse = components['schemas']['HandSummaryResponse'];
 export type HandStatsResponse = components['schemas']['HandStatsResponse'];
+export type LeaderboardResponse = components['schemas']['LeaderboardResponse'];
+export type LeaderboardEntryResponse = components['schemas']['LeaderboardEntryResponse'];
+export type LeaderboardPeriod = LeaderboardResponse['period'];
 export type HandActionResponse = components['schemas']['HandActionResponse'];
 export type HandPotResponse = components['schemas']['HandPotResponse'];
 /** A player in a past hand. `avatar` is null for a deleted account (the schema can't say so). */

@@ -6,6 +6,7 @@ import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { HandPage } from '../features/history/HandPage';
 import { HistoryPage } from '../features/history/HistoryPage';
+import { LeaderboardPage } from '../features/leaderboard/LeaderboardPage';
 import { LobbyPage } from '../features/lobby/LobbyPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { TermsPage } from '../features/legal/TermsPage';
@@ -42,6 +43,7 @@ export const routes: RouteObject[] = [
               { path: '/history', element: <HistoryPage /> },
               { path: '/history/latest', element: <HandPage /> },
               { path: '/history/hands/:handId', element: <HandPage /> },
+              { path: '/leaderboard', element: <LeaderboardPage /> },
               { path: '/rules', element: <RulesPage /> },
               { path: '/profile', element: <ProfilePage /> },
             ],

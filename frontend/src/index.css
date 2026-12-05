@@ -22,6 +22,9 @@
   --color-danger-strong: #b8322d;
   --color-danger-strong-hover: #a02a26;
   --color-success: #3fb37f;
+  /* Leaderboard podium: gold is the accent. */
+  --color-medal-silver: #c0c8d2;
+  --color-medal-bronze: #c98b4f;
 
   --color-felt-light: #1f7a45;
   --color-felt-dark: #14532d;

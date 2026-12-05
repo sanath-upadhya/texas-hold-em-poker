@@ -9,6 +9,7 @@ const TABS = [
   { to: '/lobby', label: 'Lobby' },
   { to: '/practice', label: 'Practice' },
   { to: '/history', label: 'History' },
+  { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/rules', label: 'Rules' },
 ];
 
@@ -17,11 +18,11 @@ function Tabs({ className = '' }: { className?: string }) {
     <nav aria-label="Main" className={className}>
       <ul className="flex h-full">
         {TABS.map((tab) => (
-          <li key={tab.to} className="flex-1 sm:flex-none">
+          <li key={tab.to} className="flex-auto sm:flex-none">
             <NavLink
               to={tab.to}
               className={({ isActive }) =>
-                `flex h-full min-h-11 items-center justify-center border-b-2 px-4 text-[15px] font-semibold transition-colors ${
+                `flex h-full min-h-11 items-center justify-center border-b-2 px-2 text-[15px] sm:px-4 font-semibold transition-colors ${
                   isActive
                     ? 'border-accent text-text'
                     : 'border-transparent text-muted hover:text-text'
@@ -89,7 +90,7 @@ export function AppHeader({
           <button
             type="button"
             onClick={onLogout}
-            className="h-11 rounded-lg border border-border px-3 text-sm text-text-2 hover:bg-surface"
+            className="h-11 whitespace-nowrap rounded-lg border border-border px-3 text-sm text-text-2 hover:bg-surface"
           >
             Log out
           </button>
