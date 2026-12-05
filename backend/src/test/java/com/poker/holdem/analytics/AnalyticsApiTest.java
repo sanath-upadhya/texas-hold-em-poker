@@ -120,6 +120,25 @@ class AnalyticsApiTest extends ApiTestBase {
     }
 
     @Test
+    void countsDeletedAccountsByPlayersAndAdmins() throws Exception {
+        long deletedBefore = jdbc.queryForObject("SELECT count(*) FROM users WHERE deleted_at IS NOT NULL", Long.class);
+        jdbc.update("UPDATE users SET deleted_at = ? WHERE id = ?", Timestamp.from(utc(today, 9, 0)), bob.getId());
+        jdbc.update("UPDATE users SET deleted_at = ? WHERE id = ?", Timestamp.from(utc(today.minusDays(2), 9, 0)),
+                carol.getId());
+        // An admin deleted carol; bob deleted his own account.
+        jdbc.update("INSERT INTO admin_actions (admin_id, target_id, action, reason) VALUES (NULL, ?, 'DELETE', 'x')",
+                carol.getId());
+
+        summary("?days=7")
+                .andExpect(jsonPath("$.deleted").value(deletedBefore + 2))
+                .andExpect(jsonPath("$.deletions").value(2))
+                .andExpect(jsonPath("$.deletionsByAdmin").value(1))
+                .andExpect(jsonPath("$.daily[6].deletions").value(1))
+                .andExpect(jsonPath("$.daily[4].deletions").value(1))
+                .andExpect(jsonPath("$.daily[5].deletions").value(0));
+    }
+
+    @Test
     void playingNowCountsSeatedPlayersLive() throws Exception {
         String before = summary("?days=7").andReturn().getResponse().getContentAsString();
         long players = ((Number) JsonPath.read(before, "$.playingNow")).longValue();

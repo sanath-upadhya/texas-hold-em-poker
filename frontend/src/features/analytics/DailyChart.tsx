@@ -3,7 +3,7 @@ import type { AnalyticsDayResponse } from '../../core/api/types';
 import { axisMax, dayLabel, labelEvery } from '../../core/analytics/analytics';
 import { formatChips } from '../../ui/format';
 
-type Measure = 'signUps' | 'activePlayers' | 'handsPlayed';
+type Measure = 'signUps' | 'activePlayers' | 'handsPlayed' | 'deletions';
 
 const HEIGHT = 200;
 const PAD = { left: 44, right: 8, top: 10, bottom: 24 };

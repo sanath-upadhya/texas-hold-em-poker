@@ -76,11 +76,16 @@ export function AnalyticsPage() {
 
       {s && (
         <>
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3 lg:grid-cols-5">
             <Tile
               label="Registered"
               value={s.registered}
-              note={`+${formatChips(s.signUps)} in ${s.days} days`}
+              note={`+${formatChips(s.signUps)} in ${s.days} days · ${formatChips(s.registered - s.deleted)} still active`}
+            />
+            <Tile
+              label="Deleted accounts"
+              value={s.deleted}
+              note={`${formatChips(s.deletions)} in ${s.days} days: ${formatChips(s.deletions - s.deletionsByAdmin)} by the player, ${formatChips(s.deletionsByAdmin)} by an admin`}
             />
             <Tile
               label="Active players"
@@ -95,13 +100,22 @@ export function AnalyticsPage() {
             />
           </div>
 
-          <DailyChart
-            title="Sign-ups per day"
-            note={`${formatChips(s.signUps)} new accounts`}
-            days={s.daily}
-            measure="signUps"
-            kind="bar"
-          />
+          <div className="grid gap-5 lg:grid-cols-2">
+            <DailyChart
+              title="Sign-ups per day"
+              note={`${formatChips(s.signUps)} new accounts`}
+              days={s.daily}
+              measure="signUps"
+              kind="bar"
+            />
+            <DailyChart
+              title="Deletions per day"
+              note={`${formatChips(s.deletions)} accounts deleted`}
+              days={s.daily}
+              measure="deletions"
+              kind="bar"
+            />
+          </div>
           <div className="grid gap-5 lg:grid-cols-2">
             <DailyChart
               title="Active players per day"

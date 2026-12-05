@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * Site-wide numbers for the Analytics tab: sign-ups, active players and hands played per day, cut
+ * Site-wide numbers for the Analytics tab: sign-ups, deletions, active players and hands played per day, cut
  * in the viewer's time zone. Bots aren't accounts and practice hands aren't saved, so neither
  * counts. Worked out at most once every 5 minutes per range and time zone on each server; who is
  * seated right now is always live.
@@ -49,6 +49,18 @@ public class AnalyticsService {
             FROM hands h JOIN hand_players hp ON hp.hand_id = h.id
             WHERE h.ended_at >= :start AND h.ended_at < :end
             """;
+    private static final String DELETIONS = """
+            SELECT (deleted_at AT TIME ZONE :tz)::date AS day, count(*) AS n
+            FROM users WHERE deleted_at >= :start AND deleted_at < :end
+            GROUP BY day
+            """;
+    /** Deletions an admin made: the account has a DELETE row in the activity log. */
+    private static final String DELETIONS_BY_ADMIN = """
+            SELECT count(*) FROM users u
+            WHERE u.deleted_at >= :start AND u.deleted_at < :end
+              AND EXISTS (SELECT 1 FROM admin_actions a WHERE a.target_id = u.id AND a.action = 'DELETE')
+            """;
+    private static final String DELETED = "SELECT count(*) FROM users WHERE deleted_at < :end";
     private static final String REGISTERED = "SELECT count(*) FROM users WHERE created_at < :end";
     private static final String SEATED = """
             SELECT count(DISTINCT s.user_id) AS players, count(DISTINCT s.table_id) AS tables
@@ -59,8 +71,9 @@ public class AnalyticsService {
     private record Key(int days, ZoneId zone) {
     }
 
-    private record Totals(Instant computedAt, LocalDate from, LocalDate to, long registered, long signUps,
-                          long activePlayers, long handsPlayed, List<AnalyticsDayResponse> daily) {
+    private record Totals(Instant computedAt, LocalDate from, LocalDate to, long registered, long deleted,
+                          long signUps, long deletions, long deletionsByAdmin, long activePlayers,
+                          long handsPlayed, List<AnalyticsDayResponse> daily) {
     }
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -77,7 +90,8 @@ public class AnalyticsService {
         Totals totals = totals(new Key(range.days(), zone), now);
         Map<String, Object> seated = jdbc.queryForMap(SEATED, Map.of());
         return new AnalyticsSummaryResponse(range.days(), zone.getId(), totals.from(), totals.to(),
-                totals.registered(), totals.signUps(), totals.activePlayers(), totals.handsPlayed(),
+                totals.registered(), totals.deleted(), totals.signUps(), totals.deletions(),
+                totals.deletionsByAdmin(), totals.activePlayers(), totals.handsPlayed(),
                 ((Number) seated.get("players")).longValue(), ((Number) seated.get("tables")).longValue(),
                 totals.computedAt(), totals.daily());
     }
@@ -104,14 +118,18 @@ public class AnalyticsService {
         Map<LocalDate, Long> signUps = perDay(SIGN_UPS, params);
         Map<LocalDate, Long> hands = perDay(HANDS, params);
         Map<LocalDate, Long> active = perDay(ACTIVE, params);
+        Map<LocalDate, Long> deletions = perDay(DELETIONS, params);
         List<AnalyticsDayResponse> daily = new ArrayList<>();
         for (LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
             daily.add(new AnalyticsDayResponse(d, signUps.getOrDefault(d, 0L), active.getOrDefault(d, 0L),
-                    hands.getOrDefault(d, 0L)));
+                    hands.getOrDefault(d, 0L), deletions.getOrDefault(d, 0L)));
         }
         Totals totals = new Totals(now, from, today,
                 count(REGISTERED, params),
+                count(DELETED, params),
                 signUps.values().stream().mapToLong(Long::longValue).sum(),
+                deletions.values().stream().mapToLong(Long::longValue).sum(),
+                count(DELETIONS_BY_ADMIN, params),
                 count(ACTIVE_IN_RANGE, params),
                 hands.values().stream().mapToLong(Long::longValue).sum(),
                 List.copyOf(daily));
