@@ -62,10 +62,10 @@ export function mockFetch(handler: Handler) {
   return fn;
 }
 
-/** Answers the lobby's table list with no tables, and everything else with `handler`. */
+/** Answers the lobby's table lists with no tables, and everything else with `handler`. */
 export function withLobby(handler: Handler): Handler {
   return (url, init) =>
-    url === '/api/tables/levels' || url === '/api/tables/speeds'
+    url === '/api/tables/levels' || url === '/api/tables/speeds' || url === '/api/private-tables'
       ? json(200, [])
       : handler(url, init);
 }
