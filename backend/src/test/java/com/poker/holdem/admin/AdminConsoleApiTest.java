@@ -58,7 +58,7 @@ class AdminConsoleApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.total").value(2))
                 .andExpect(jsonPath("$.users[*].username", org.hamcrest.Matchers.containsInAnyOrder("alice", "bob")));
         search(admin, "carol", "all").andExpect(jsonPath("$.total").value(0));
-        search(admin, "", "locked").andExpect(status().isBadRequest())
+        search(admin, "", "banned").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.filter").value("Unknown filter"));
     }
 
