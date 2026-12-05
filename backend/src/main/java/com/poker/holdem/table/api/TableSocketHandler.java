@@ -1,5 +1,7 @@
 package com.poker.holdem.table.api;
 
+import com.poker.holdem.chat.TableChat;
+import com.poker.holdem.chat.api.ChatMessageResponse;
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.model.ActionType;
 import com.poker.holdem.table.LeaseLostException;
@@ -35,12 +37,17 @@ import tools.jackson.databind.node.ObjectNode;
  *   <li>{@code {"type":"subscribe","tableId":1}} and {@code "unsubscribe"}: start or stop updates
  *   <li>{@code {"type":"act","tableId":1,"commandId":"uuid","action":"RAISE","amount":40}}
  *   <li>{@code {"type":"sitOut","tableId":1}}, {@code "sitIn"}, {@code {"type":"ping"}}
+ *   <li>{@code {"type":"chat","tableId":1,"commandId":"uuid","text":"nice hand"}}: table chat, for
+ *       players seated there ({@link TableChat})
  * </ul>
  * Server to client:
  * <ul>
  *   <li>{@code {"type":"state","tableId":1,"state":{...},"events":[...]}}: after subscribing and
  *       after every change. {@code state} is a {@link TableStateResponse} for this player and
  *       always complete, so a client that missed messages just uses the latest one.
+ *   <li>{@code {"type":"chatHistory","tableId":1,"maxLength":200,"messages":[...]}}: after subscribing
+ *       (not at practice tables), the latest chat oldest first ({@link ChatMessageResponse})
+ *   <li>{@code {"type":"chat","tableId":1,"message":{...}}}: a new chat message, to everyone watching
  *   <li>{@code {"type":"error","tableId":1,"commandId":"...","message":"..."}}, {@code {"type":"pong"}}
  * </ul>
  * A repeated {@code commandId} (a retry after a dropped connection) is applied only once.
@@ -59,6 +66,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
 
     private final TableGateway gateway;
     private final TableBus bus;
+    private final TableChat chat;
     private final JsonMapper json = JsonMapper.builder().build();
 
     /** Sessions watching each table, and the one bus subscription per table that feeds them. */
@@ -70,9 +78,10 @@ public class TableSocketHandler extends TextWebSocketHandler {
 
     private record Viewer(WebSocketSession session, UUID userId) {}
 
-    public TableSocketHandler(TableGateway gateway, TableBus bus) {
+    public TableSocketHandler(TableGateway gateway, TableBus bus, TableChat chat) {
         this.gateway = gateway;
         this.bus = bus;
+        this.chat = chat;
     }
 
     @Override
@@ -120,6 +129,14 @@ public class TableSocketHandler extends TextWebSocketHandler {
                 }
                 case "sitOut" -> gateway.sitOut(tableId, viewer.userId());
                 case "sitIn" -> gateway.sitIn(tableId, viewer.userId());
+                case "chat" -> {
+                    if (!commandId.isEmpty() && !remember(viewer.userId(), commandId)) {
+                        return; // already sent
+                    }
+                    ChatMessageResponse sent = ChatMessageResponse.of(
+                            chat.send(tableId, viewer.userId(), msg.path("text").asString("")));
+                    bus.publish(tableId, json.writeValueAsString(Map.of("chat", sent)));
+                }
                 default -> sendError(viewer, tableId, commandId, "Unknown message type: " + type);
             }
         } catch (IllegalActionException | NoSuchElementException | IllegalArgumentException | LeaseLostException
@@ -135,6 +152,14 @@ public class TableSocketHandler extends TextWebSocketHandler {
         try {
             TableStateResponse state = gateway.state(tableId, viewer.userId());
             send(viewer, stateMessage(tableId, state, List.of()));
+            if (TableChat.hasChat(tableId)) {
+                Map<String, Object> history = new LinkedHashMap<>();
+                history.put("type", "chatHistory");
+                history.put("tableId", tableId);
+                history.put("maxLength", chat.properties().maxLength());
+                history.put("messages", chat.recent(tableId).stream().map(ChatMessageResponse::of).toList());
+                send(viewer, history);
+            }
         } catch (RuntimeException e) {
             stopWatching(viewer, tableId);
             throw e;
@@ -162,6 +187,15 @@ public class TableSocketHandler extends TextWebSocketHandler {
             return;
         }
         JsonNode root = json.readTree(payload);
+        if (root.has("chat")) {
+            ObjectNode m = json.createObjectNode();
+            m.put("type", "chat");
+            m.put("tableId", tableId);
+            m.set("message", root.path("chat"));
+            String text = m.toString();
+            set.forEach(viewer -> sendRaw(viewer, text));
+            return;
+        }
         for (Viewer viewer : set) {
             JsonNode part = root.path("players").path(viewer.userId().toString());
             if (part.isMissingNode()) {

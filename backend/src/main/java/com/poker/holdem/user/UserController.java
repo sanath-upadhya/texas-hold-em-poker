@@ -2,6 +2,7 @@ package com.poker.holdem.user;
 
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.user.dto.AppearOfflineRequest;
+import com.poker.holdem.user.dto.TableChatSettingRequest;
 import com.poker.holdem.user.dto.ChangePasswordRequest;
 import com.poker.holdem.user.dto.DeleteAccountRequest;
 import com.poker.holdem.user.dto.UpdateAvatarRequest;
@@ -53,6 +54,13 @@ public class UserController {
     public UserResponse appearOffline(@AuthenticationPrincipal Jwt jwt,
                                       @Valid @RequestBody AppearOfflineRequest request) {
         return userService.setAppearOffline(userId(jwt), request.appearOffline());
+    }
+
+    /** Shows or hides table chat (and the speech bubbles over seats) at every table, for this user. */
+    @PutMapping("/me/table-chat")
+    public UserResponse tableChat(@AuthenticationPrincipal Jwt jwt,
+                                  @Valid @RequestBody TableChatSettingRequest request) {
+        return userService.setShowTableChat(userId(jwt), request.showTableChat());
     }
 
     /**

@@ -16,6 +16,7 @@ export const alice = {
   createdAt: '2026-11-02T15:00:00Z',
   role: 'PLAYER' as 'PLAYER' | 'ANALYTICS' | 'ADMIN',
   appearOffline: false,
+  showTableChat: true,
 };
 
 export function authResponse(user = alice) {

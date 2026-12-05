@@ -9,14 +9,15 @@ import java.util.UUID;
 /**
  * Public view of a user. Never includes the password hash. {@code role} tells the app which staff
  * pages to offer; the server checks it again on every request. {@code appearOffline}: friends see
- * the user as offline.
+ * the user as offline. {@code showTableChat}: false when the user turned table chat off.
  */
 public record UserResponse(UUID id, String username, String email, long chipBalance, Avatar avatar,
-                           Instant createdAt, Role role, boolean appearOffline) {
+                           Instant createdAt, Role role, boolean appearOffline,
+                           boolean showTableChat) {
 
     public static UserResponse from(UserEntity user) {
         return new UserResponse(user.getId(), user.getUsername(), user.getEmail(), user.getChipBalance(),
                 user.getAvatar(), user.getCreatedAt(), user.getRole(),
-                user.getAppearOfflineSince() != null);
+                user.getAppearOfflineSince() != null, user.isShowTableChat());
     }
 }

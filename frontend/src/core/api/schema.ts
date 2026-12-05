@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+  '/api/users/me/table-chat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['tableChat'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/password': {
     parameters: {
       query?: never;
@@ -47,6 +63,22 @@ export interface paths {
     put: operations['appearOffline'];
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/chat/mutes/{username}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['mute'];
+    post?: never;
+    delete: operations['unmute'];
     options?: never;
     head?: never;
     patch?: never;
@@ -804,6 +836,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/chat/mutes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['list_3'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/chat/mutes/search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['search_1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/analytics/summary': {
     parameters: {
       query?: never;
@@ -904,9 +968,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    ChangePasswordRequest: {
-      currentPassword: string;
-      newPassword: string;
+    TableChatSettingRequest: {
+      showTableChat: boolean;
     };
     /** @enum {string} */
     Avatar:
@@ -926,9 +989,6 @@ export interface components {
       | 'SHARK'
       | 'FROG'
       | 'PENGUIN';
-    UpdateAvatarRequest: {
-      avatar: components['schemas']['Avatar'];
-    };
     UserResponse: {
       /** Format: uuid */
       id: string;
@@ -942,9 +1002,23 @@ export interface components {
       /** @enum {string} */
       role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
       appearOffline: boolean;
+      showTableChat: boolean;
+    };
+    ChangePasswordRequest: {
+      currentPassword: string;
+      newPassword: string;
+    };
+    UpdateAvatarRequest: {
+      avatar: components['schemas']['Avatar'];
     };
     AppearOfflineRequest: {
       appearOffline: boolean;
+    };
+    MutedPlayerResponse: {
+      username: string;
+      avatar: components['schemas']['Avatar'];
+      /** Format: date-time */
+      mutedAt: string;
     };
     ChangeRoleRequest: {
       /** @enum {string} */
@@ -1537,6 +1611,11 @@ export interface components {
       /** @enum {string} */
       relation: 'NONE' | 'FRIEND' | 'REQUEST_SENT' | 'REQUEST_RECEIVED';
     };
+    MuteSearchResultResponse: {
+      username: string;
+      avatar: components['schemas']['Avatar'];
+      muted: boolean;
+    };
     AnalyticsDayResponse: {
       /** Format: date */
       date: string;
@@ -1585,6 +1664,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  tableChat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TableChatSettingRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
   changePassword: {
     parameters: {
       query?: never;
@@ -1651,6 +1754,50 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  mute: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['MutedPlayerResponse'][];
+        };
+      };
+    };
+  };
+  unmute: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['MutedPlayerResponse'][];
         };
       };
     };
@@ -2796,6 +2943,48 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['FoundPlayerResponse'][];
+        };
+      };
+    };
+  };
+  list_3: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['MutedPlayerResponse'][];
+        };
+      };
+    };
+  };
+  search_1: {
+    parameters: {
+      query: {
+        q: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['MuteSearchResultResponse'][];
         };
       };
     };

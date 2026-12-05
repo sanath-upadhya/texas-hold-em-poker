@@ -3,6 +3,7 @@ package com.poker.holdem.user;
 import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.InvalidFieldException;
+import com.poker.holdem.chat.ChatMutes;
 import com.poker.holdem.friends.Friends;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.persistence.entity.Avatar;
@@ -32,16 +33,18 @@ public class UserService {
     private final TableSeatRepository seats;
     private final PasswordResetRepository passwordResets;
     private final Friends friends;
+    private final ChatMutes chatMutes;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     public UserService(UserRepository users, TableSeatRepository seats,
                        PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock,
-                       Friends friends) {
+                       Friends friends, ChatMutes chatMutes) {
         this.users = users;
         this.seats = seats;
         this.passwordResets = passwordResets;
         this.friends = friends;
+        this.chatMutes = chatMutes;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
     }
@@ -72,6 +75,19 @@ public class UserService {
         users.saveAndFlush(user);
         if (was != appearOffline) {
             log.info("Appear offline changed: user={} appearOffline={}", user.getUsername(), appearOffline);
+        }
+        return UserResponse.from(user);
+    }
+
+    /** Shows or hides table chat for the user. */
+    @Transactional
+    public UserResponse setShowTableChat(UUID userId, boolean show) {
+        UserEntity user = find(userId);
+        boolean was = user.isShowTableChat();
+        user.setShowTableChat(show);
+        users.saveAndFlush(user);
+        if (was != show) {
+            log.info("Table chat setting changed: user={} showTableChat={}", user.getUsername(), show);
         }
         return UserResponse.from(user);
     }
@@ -125,6 +141,7 @@ public class UserService {
         users.saveAndFlush(user);
         passwordResets.deleteByUserId(userId);
         friends.forgetUser(userId);
+        chatMutes.forgetUser(userId);
         log.info("Account deleted: user={} id={} chipsForfeited={}", username, userId, chips);
     }
 
