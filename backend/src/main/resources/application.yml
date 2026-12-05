@@ -118,6 +118,9 @@ app:
     max-waiting-invites: 20
     # How often the app checks for new invites (the lobby cards and the Lobby tab badge).
     invite-poll-interval: 30s
+  admin:
+    # The admin console: most chips one adjustment can add to or remove from a balance.
+    max-chip-adjustment: 1000000
   friends:
     # Friend requests by username. A player has at most max-friends friends and
     # max-waiting-requests sent requests waiting for an answer; requests don't expire.

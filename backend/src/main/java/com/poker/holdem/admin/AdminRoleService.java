@@ -5,6 +5,7 @@ import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.persistence.entity.Role;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.UserRepository;
+import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -21,9 +22,13 @@ public class AdminRoleService {
     private static final Logger log = LoggerFactory.getLogger(AdminRoleService.class);
 
     private final UserRepository users;
+    private final AdminLog adminLog;
+    private final Clock clock;
 
-    public AdminRoleService(UserRepository users) {
+    public AdminRoleService(UserRepository users, AdminLog adminLog, Clock clock) {
         this.users = users;
+        this.adminLog = adminLog;
+        this.clock = clock;
     }
 
     /** Every live account above Player: admins first, then by username. */
@@ -39,10 +44,11 @@ public class AdminRoleService {
     /**
      * Gives the account named by {@code login} (username or email, any case) a role. Admins can't
      * change their own role, so the site never loses its last admin by accident. 404 for no such
-     * live account.
+     * live account. A change goes in the activity log with the reason, if one was given; giving
+     * the role they already have changes nothing and isn't logged.
      */
     @Transactional
-    public RoleChangeResponse changeRole(UUID adminId, String login, String roleName) {
+    public RoleChangeResponse changeRole(UUID adminId, String login, String roleName, String reason) {
         Role role = parse(roleName);
         UserEntity user = users.findByUsernameIgnoreCase(login)
                 .or(() -> users.findByEmailIgnoreCase(login))
@@ -52,8 +58,13 @@ public class AdminRoleService {
             throw new ConflictException("role", "You can't change your own role");
         }
         Role previous = user.getRole();
+        if (previous == role) {
+            return new RoleChangeResponse(user.getUsername(), role, previous);
+        }
         user.setRole(role);
         users.saveAndFlush(user);
+        String why = reason == null || reason.isBlank() ? null : reason.strip();
+        adminLog.roleChanged(adminId, user.getId(), previous, role, why, clock.instant());
         String admin = users.findById(adminId).map(UserEntity::getUsername).orElse("?");
         log.info("Role changed: user={} from={} to={} by={}", user.getUsername(), previous, role, admin);
         return new RoleChangeResponse(user.getUsername(), role, previous);
