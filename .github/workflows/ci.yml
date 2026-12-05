@@ -60,6 +60,18 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
+      # Maven itself (what ./mvnw downloads), cached so most runs don't download it at all.
+      - name: Cache the Maven distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
+      # Downloading Maven sometimes fails on the runner's network (a one-off, not the code):
+      # try once more after a short wait, so tests only run once Maven is in place.
+      - name: Download Maven (retried once)
+        run: ./mvnw --batch-mode --version || { echo "Maven download failed; retrying in 20 s"; sleep 20; ./mvnw --batch-mode --version; }
+
       - name: Compile and run tests
         run: ./mvnw --batch-mode verify
 
