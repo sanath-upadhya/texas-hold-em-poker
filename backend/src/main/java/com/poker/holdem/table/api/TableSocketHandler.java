@@ -4,6 +4,7 @@ import com.poker.holdem.chat.TableChat;
 import com.poker.holdem.chat.api.ChatMessageResponse;
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.model.ActionType;
+import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.table.LeaseLostException;
 import com.poker.holdem.table.TableUnavailableException;
 import com.poker.holdem.table.bus.TableBus;
@@ -67,6 +68,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
     private final TableGateway gateway;
     private final TableBus bus;
     private final TableChat chat;
+    private final UserRepository users;
     private final JsonMapper json = JsonMapper.builder().build();
 
     /** Sessions watching each table, and the one bus subscription per table that feeds them. */
@@ -78,10 +80,11 @@ public class TableSocketHandler extends TextWebSocketHandler {
 
     private record Viewer(WebSocketSession session, UUID userId) {}
 
-    public TableSocketHandler(TableGateway gateway, TableBus bus, TableChat chat) {
+    public TableSocketHandler(TableGateway gateway, TableBus bus, TableChat chat, UserRepository users) {
         this.gateway = gateway;
         this.bus = bus;
         this.chat = chat;
+        this.users = users;
     }
 
     @Override
@@ -113,6 +116,16 @@ public class TableSocketHandler extends TextWebSocketHandler {
             return;
         }
         String type = msg.path("type").asString("");
+        if (!type.equals("ping") && users.findLiveRole(viewer.userId()).isEmpty()) {
+            // Locked or deleted since the socket opened: nothing more from this account.
+            log.info("Table socket closed: user={} reason=account-locked-or-deleted", viewer.userId());
+            try {
+                session.close(CloseStatus.POLICY_VIOLATION.withReason("Account locked or deleted"));
+            } catch (java.io.IOException e) {
+                log.debug("Socket close failed: {}", e.toString());
+            }
+            return;
+        }
         long tableId = msg.path("tableId").asLong(-1);
         String commandId = msg.path("commandId").asString("");
         try {

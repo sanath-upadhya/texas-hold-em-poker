@@ -64,6 +64,10 @@ public class UserEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** When an admin locked the account; null if it isn't locked. */
+    @Column(name = "locked_at")
+    private Instant lockedAt;
+
     /** When the user last claimed a free chip top-up; null if never. */
     @Column(name = "last_top_up_at")
     private Instant lastTopUpAt;
@@ -163,6 +167,15 @@ public class UserEntity {
 
     public void setShowTableChat(boolean showTableChat) {
         this.showTableChat = showTableChat;
+    }
+
+    public Instant getLockedAt() {
+        return lockedAt;
+    }
+
+    /** Locks the account (an admin did); null unlocks it. */
+    public void setLockedAt(Instant lockedAt) {
+        this.lockedAt = lockedAt;
     }
 
     public Instant getDeletedAt() {

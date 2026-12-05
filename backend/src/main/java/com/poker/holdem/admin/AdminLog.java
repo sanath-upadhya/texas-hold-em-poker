@@ -11,8 +11,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * The admin activity log ({@code admin_actions}): every role change and chip adjustment, who made
- * it and why. Rows are only ever added (the table refuses updates and deletes).
+ * The admin activity log ({@code admin_actions}): every role change, chip adjustment, lock, unlock
+ * and delete, who made it and why. Rows are only ever added (the table refuses updates and deletes).
  */
 @Component
 public class AdminLog {
@@ -40,6 +40,10 @@ public class AdminLog {
 
     void chipsAdjusted(UUID adminId, UUID targetId, long amount, String reason, Instant at) {
         insert(adminId, targetId, AdminActionType.CHIP_ADJUSTMENT, null, null, amount, reason, at);
+    }
+
+    void record(UUID adminId, UUID targetId, AdminActionType action, String reason, Instant at) {
+        insert(adminId, targetId, action, null, null, null, reason, at);
     }
 
     /** The newest {@code size} actions with an id below {@code before}. */

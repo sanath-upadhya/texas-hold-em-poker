@@ -198,6 +198,99 @@ class AdminConsoleApiTest extends ApiTestBase {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void lockedPlayersCantSignInOrUseTheirTokenUntilUnlocked() throws Exception {
+        String admin = admin();
+        String bob = token(register("bob", "bob@example.com"));
+
+        send(admin, "/api/admin/users/bob/lock", "{\"reason\": \"Chip dumping\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("LOCKED"))
+                .andExpect(jsonPath("$.lockedAt").isNotEmpty())
+                .andExpect(jsonPath("$.actions[0].action").value("LOCK"))
+                .andExpect(jsonPath("$.actions[0].reason").value("Chip dumping"));
+        entityManager.clear();
+
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + bob))
+                .andExpect(status().isUnauthorized());
+        login("bob", "correct-horse").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.title").value("Account locked"));
+        // A wrong password still gets the usual answer, so the lock isn't given away.
+        login("bob", "wrong-password").andExpect(status().isUnauthorized());
+        search(admin, "", "locked").andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.users[0].status").value("LOCKED"));
+        send(admin, "/api/admin/users/bob/lock", "{\"reason\": \"again\"}").andExpect(status().isConflict());
+
+        send(admin, "/api/admin/users/bob/unlock", "{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.lockedAt").value(nullValue()))
+                .andExpect(jsonPath("$.actions[0].action").value("UNLOCK"));
+        entityManager.clear();
+        login("bob", "correct-horse").andExpect(status().isOk());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + bob)).andExpect(status().isOk());
+        send(admin, "/api/admin/users/bob/unlock", "{}").andExpect(status().isConflict());
+    }
+
+    @Test
+    void lockNeedsAReasonAndNeverYourOwnAccount() throws Exception {
+        String admin = admin();
+        register("bob", "bob@example.com");
+
+        send(admin, "/api/admin/users/bob/lock", "{\"reason\": \" \"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.reason").exists());
+        send(admin, "/api/admin/users/alice/lock", "{\"reason\": \"x\"}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("You can't lock your own account"));
+        send(admin, "/api/admin/users/alice/delete", "{\"reason\": \"x\", \"confirmUsername\": \"alice\"}")
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void adminsCanLockOtherAdmins() throws Exception {
+        String admin = admin();
+        String bob = token(register("bob", "bob@example.com"));
+        changeRole(admin, "bob", "ADMIN", null).andExpect(status().isOk());
+
+        send(admin, "/api/admin/users/bob/lock", "{\"reason\": \"Account taken over\"}").andExpect(status().isOk());
+        entityManager.clear();
+        search(bob, "", "all").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deletesAnAccountOnceTheUsernameIsTypedAgain() throws Exception {
+        String admin = admin();
+        String bob = token(register("bob", "bob@example.com"));
+
+        send(admin, "/api/admin/users/bob/delete", "{\"reason\": \"Asked by email\", \"confirmUsername\": \"bobby\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.confirmUsername").value("Type bob to confirm"));
+        send(admin, "/api/admin/users/bob/delete", "{\"reason\": \"Asked by email\", \"confirmUsername\": \"BOB\"}")
+                .andExpect(status().isNoContent());
+        entityManager.clear();
+
+        page(admin, "bob").andExpect(status().isNotFound());
+        login("bob", "correct-horse").andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + bob))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/actions").header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.actions[0].action").value("DELETE"))
+                .andExpect(jsonPath("$.actions[0].target").value("Deleted player"))
+                .andExpect(jsonPath("$.actions[0].reason").value("Asked by email"));
+        // The username is free again.
+        register("bob", "bob@example.com");
+    }
+
+    private ResultActions send(String token, String path, String body) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions login(String login, String password) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"login\": \"%s\", \"password\": \"%s\"}".formatted(login, password)));
+    }
+
     /** alice, made admin the way scripts/set-role.sh does it. */
     private String admin() throws Exception {
         String token = token(register("alice", "alice@example.com"));

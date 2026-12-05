@@ -115,6 +115,38 @@ class TableServiceTest {
     }
 
     @Test
+    void lockedPlayerIsFoldedThenStoodUpWithTheirStack() {
+        service.sitDown(tableId, alice, 0, 500);
+        service.sitDown(tableId, bob, 1, 500);
+        startHand(); // alice has the button and the small blind, and acts first heads-up
+        jdbc.sql("UPDATE users SET locked_at = now() WHERE id = :u").param("u", alice).update();
+
+        // Her turn: she's sat out and folded for, and the hand ends; the next round stands her up.
+        assertEquals(false, service.removeAfterHand(tableId, alice).join());
+        assertEquals(1, count("SELECT count(*) FROM hands WHERE table_id = :t"));
+        service.removeBarredPlayers();
+        service.actor(tableId).call(ctx -> null).join();
+
+        assertEquals(0, count("SELECT count(*) FROM table_seats WHERE table_id = :t AND user_id = '" + alice + "'"));
+        assertEquals(9_995, balance(alice));
+        assertEquals(1, count("SELECT count(*) FROM table_seats WHERE table_id = :t"));
+        assertEquals(true, service.removeAfterHand(tableId, alice).join());
+    }
+
+    @Test
+    void deletedAccountsStackIsForfeited() {
+        service.sitDown(tableId, alice, 0, 500);
+        service.sitDown(tableId, bob, 1, 500);
+        jdbc.sql("UPDATE users SET deleted_at = now(), chip_balance = 0 WHERE id = :u").param("u", bob).update();
+
+        assertEquals(true, service.removeAfterHand(tableId, bob).join());
+
+        assertEquals(1, count("SELECT count(*) FROM table_seats WHERE table_id = :t"));
+        assertEquals(0, balance(bob));
+        assertEquals(0, count("SELECT count(*) FROM chip_transactions WHERE table_id = :t AND type = 'CASH_OUT'"));
+    }
+
+    @Test
     void buyInPlayAHandAndCashOut() {
         service.sitDown(tableId, alice, 0, 500);
         service.sitDown(tableId, bob, 1, 500);

@@ -24,9 +24,14 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     /** Live accounts whose role isn't {@code role} (the staff, when {@code role} is PLAYER). */
     List<UserEntity> findByRoleNotAndDeletedAtIsNull(Role role);
 
-    /** The role of a live account; empty if it was deleted or never existed. */
-    @Query("select u.role from UserEntity u where u.id = :id and u.deletedAt is null")
+    /** The role of a live, unlocked account; empty if it was deleted or locked or never existed. */
+    @Query("select u.role from UserEntity u where u.id = :id and u.deletedAt is null and u.lockedAt is null")
     Optional<Role> findLiveRole(@Param("id") UUID id);
+
+    /** Live, unlocked admins other than {@code id}. */
+    @Query("select count(u) from UserEntity u where u.role = com.poker.holdem.persistence.entity.Role.ADMIN"
+            + " and u.deletedAt is null and u.lockedAt is null and u.id <> :id")
+    long countOtherActiveAdmins(@Param("id") UUID id);
 
     /** Loads the user and locks the row until the transaction ends (one balance change at a time). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

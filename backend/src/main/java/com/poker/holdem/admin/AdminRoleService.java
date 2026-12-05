@@ -61,6 +61,9 @@ public class AdminRoleService {
         if (previous == role) {
             return new RoleChangeResponse(user.getUsername(), role, previous);
         }
+        if (previous == Role.ADMIN && user.getLockedAt() == null && users.countOtherActiveAdmins(user.getId()) == 0) {
+            throw new ConflictException("role", "You can't demote the last active admin");
+        }
         user.setRole(role);
         users.saveAndFlush(user);
         String why = reason == null || reason.isBlank() ? null : reason.strip();
