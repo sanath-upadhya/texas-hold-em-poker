@@ -3,6 +3,8 @@ import type { components } from './schema';
 // Friendly names for the generated API types (regenerate with `npm run gen:api`).
 export type AuthResponse = components['schemas']['AuthResponse'];
 export type UserResponse = components['schemas']['UserResponse'];
+/** PLAYER, ANALYTICS or ADMIN; each has what the ones before it have. */
+export type Role = UserResponse['role'];
 export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type PendingRegistrationResponse = components['schemas']['PendingRegistrationResponse'];
@@ -74,6 +76,8 @@ export type HandStatsResponse = components['schemas']['HandStatsResponse'];
 export type LeaderboardResponse = components['schemas']['LeaderboardResponse'];
 export type LeaderboardEntryResponse = components['schemas']['LeaderboardEntryResponse'];
 export type LeaderboardPeriod = LeaderboardResponse['period'];
+export type AnalyticsSummaryResponse = components['schemas']['AnalyticsSummaryResponse'];
+export type AnalyticsDayResponse = components['schemas']['AnalyticsDayResponse'];
 export type HandActionResponse = components['schemas']['HandActionResponse'];
 export type HandPotResponse = components['schemas']['HandPotResponse'];
 /** A player in a past hand. `avatar` is null for a deleted account (the schema can't say so). */

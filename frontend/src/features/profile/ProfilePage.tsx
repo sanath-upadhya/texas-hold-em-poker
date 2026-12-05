@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
+import { isStaff, roleLabel } from '../../core/analytics/analytics';
 import { ApiError } from '../../core/api/errors';
 import type { Avatar as AvatarKey, UserResponse } from '../../core/api/types';
 import { setSignOutNotice } from '../../core/auth/signOutNotice';
@@ -38,8 +39,34 @@ export function ProfilePage() {
       {!user && me.isPending && <p className="text-muted">Loading…</p>}
       {/* Keyed so the picker starts from the saved avatar once the user arrives. */}
       {user && <ProfileContent key={user.id} user={user} />}
+      {user && isStaff(user.role) && <StaffTools />}
       {user && <DeleteAccountSection chipBalance={user.chipBalance} />}
     </main>
+  );
+}
+
+/** For analytics staff and admins: the way to Analytics on phones, where it has no tab. */
+function StaffTools() {
+  return (
+    <section
+      aria-labelledby="staff-tools-heading"
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between md:p-6"
+    >
+      <div>
+        <h2 id="staff-tools-heading" className="text-lg font-semibold">
+          Staff tools
+        </h2>
+        <p className="text-[14px] text-muted">
+          Sign-ups, active players and hands played across the site.
+        </p>
+      </div>
+      <Link
+        to="/analytics"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover"
+      >
+        Open Analytics
+      </Link>
+    </section>
   );
 }
 
@@ -100,6 +127,16 @@ function ProfileContent({ user }: { user: UserResponse }) {
                 {formatChips(user.chipBalance)}
               </dd>
             </div>
+            {isStaff(user.role) && (
+              <div>
+                <dt className="text-[13px] uppercase tracking-[.08em] text-muted">Role</dt>
+                <dd className="flex justify-center sm:justify-start">
+                  <span className="rounded-md border border-accent/60 px-2 py-0.5 text-[13px] font-semibold text-accent">
+                    {roleLabel(user.role)}
+                  </span>
+                </dd>
+              </div>
+            )}
           </dl>
           {!changingPassword && (
             <div className="flex flex-col items-center gap-2 sm:items-start">

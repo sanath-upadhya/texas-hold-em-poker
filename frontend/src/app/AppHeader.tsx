@@ -13,11 +13,23 @@ const TABS = [
   { to: '/rules', label: 'Rules' },
 ];
 
-function Tabs({ className = '', invites = 0 }: { className?: string; invites?: number }) {
+/** Staff only, and on wider screens only: phones reach it from the profile's Staff tools. */
+const ANALYTICS_TAB = { to: '/analytics', label: 'Analytics' };
+
+function Tabs({
+  className = '',
+  invites = 0,
+  staff = false,
+}: {
+  className?: string;
+  invites?: number;
+  staff?: boolean;
+}) {
+  const tabs = staff ? [...TABS, ANALYTICS_TAB] : TABS;
   return (
     <nav aria-label="Main" className={className}>
       <ul className="flex h-full">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <li key={tab.to} className="flex-auto sm:flex-none">
             <NavLink
               to={tab.to}
@@ -68,6 +80,7 @@ export function AppHeader({
   avatar,
   balance,
   invites = 0,
+  staff = false,
   onLogout,
 }: {
   username?: string;
@@ -75,6 +88,8 @@ export function AppHeader({
   balance?: number;
   /** Private-table invites waiting for an answer (a badge on the Lobby tab). */
   invites?: number;
+  /** Analytics staff or admin: adds the Analytics tab (not on phones, where five tabs fill the row). */
+  staff?: boolean;
   onLogout: () => void;
 }) {
   return (
@@ -82,7 +97,7 @@ export function AppHeader({
       <div className="flex h-16 items-center justify-between gap-4 px-4 md:px-7">
         <div className="flex h-full items-center gap-6">
           <Logo className="text-[17px]" />
-          <Tabs className="hidden h-full sm:block" invites={invites} />
+          <Tabs className="hidden h-full sm:block" invites={invites} staff={staff} />
         </div>
         <div className="flex items-center gap-2 md:gap-3.5">
           {balance !== undefined && (
