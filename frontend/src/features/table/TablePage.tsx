@@ -29,6 +29,9 @@ import { InviteButton, InviteDialog } from '../private/InviteDialog';
 import { PrivateBadge } from '../private/parts';
 import { SeatPod } from './SeatPod';
 import { useLiveTable } from './useLiveTable';
+import { bubbles, isMuted, unreadCount, type ChatState } from '../../core/table/chat';
+import { ChatPanel, ChatSheet, ChatStrip, SeatBubble } from '../chat/TableChat';
+import { useChatMutes } from '../chat/useChatMutes';
 
 const STREET_LABEL: Record<string, string> = {
   WAITING: 'Waiting for the next hand',
@@ -60,7 +63,7 @@ function LiveTable({ tableId }: { tableId: number }) {
     enabled: Number.isInteger(tableId),
     staleTime: 0,
   });
-  const { view, status, socketError } = useLiveTable(tableId);
+  const { view, status, socketError, chat, sendChat, chatError } = useLiveTable(tableId);
   const state = view.state ?? initial.data ?? null;
 
   // Private tables: the invite (and whether the host is closing it), kept fresh for members.
@@ -148,6 +151,15 @@ function LiveTable({ tableId }: { tableId: number }) {
 
   // Practice tables: free practice chips against bots, ended rather than left.
   const practice = state?.practice === true;
+  // Table chat: not at practice tables, and not for players who turned it off.
+  const chatOn = !!state && !practice && tableId > 0 && user?.showTableChat !== false;
+  const mutes = useChatMutes(chatOn);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSeenAt, setChatSeenAt] = useState(() => Date.now());
+  const closeChat = useCallback(() => {
+    setChatOpen(false);
+    setChatSeenAt(Date.now());
+  }, []);
   const practiceOptions = useQuery({
     queryKey: ['practice-options'],
     queryFn: api.practiceOptions,
@@ -303,6 +315,22 @@ function LiveTable({ tableId }: { tableId: number }) {
     STREET_LABEL[state.street] ?? state.street
   }`;
 
+  const chatProps = {
+    lines: chat.lines,
+    me: user?.username,
+    canChat: seated,
+    maxLength: chat.maxLength,
+    players: state.seats
+      .filter((s) => s.seat !== state.yourSeat)
+      .map((s) => ({ name: s.name, avatar: s.avatar })),
+    mutes,
+    onSend: sendChat,
+    error: chatError,
+  };
+  const lastLine = chat.lines.findLast(
+    (l) => l.kind === 'message' && !isMuted(mutes.names, l.username),
+  ) as Extract<ChatState['lines'][number], { kind: 'message' }> | undefined;
+
   return (
     <TableFrame
       title={state.name}
@@ -323,154 +351,187 @@ function LiveTable({ tableId }: { tableId: number }) {
           onLeave={leaveFromDialog}
         />
       )}
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-3 pb-6 pt-3 md:px-6">
-        {status === 'reconnecting' && (
-          <p
-            role="status"
-            className="rounded-lg bg-surface px-3 py-2 text-center text-sm text-muted"
-          >
-            Connection lost. Reconnecting…
-          </p>
-        )}
-        {privateInfo.data?.closing && (
-          <p
-            role="status"
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-center text-sm text-text-2"
-          >
-            The host is closing this table. It ends after this hand, and everyone's chips go back to
-            their balance.
-          </p>
-        )}
-        {(error ?? socketError) && (
-          <Alert tone="error" onDismiss={() => setError(null)}>
-            {error ?? socketError}
-          </Alert>
-        )}
+      {chatOn && chatOpen && <ChatSheet {...chatProps} onClose={closeChat} />}
+      <div
+        className={`mx-auto flex w-full max-w-5xl gap-4 px-3 pb-6 pt-3 md:px-6 ${chatOn ? 'lg:max-w-7xl' : ''}`}
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          {status === 'reconnecting' && (
+            <p
+              role="status"
+              className="rounded-lg bg-surface px-3 py-2 text-center text-sm text-muted"
+            >
+              Connection lost. Reconnecting…
+            </p>
+          )}
+          {privateInfo.data?.closing && (
+            <p
+              role="status"
+              className="rounded-lg border border-border bg-surface px-3 py-2 text-center text-sm text-text-2"
+            >
+              The host is closing this table. It ends after this hand, and everyone's chips go back
+              to their balance.
+            </p>
+          )}
+          {(error ?? socketError) && (
+            <Alert tone="error" onDismiss={() => setError(null)}>
+              {error ?? socketError}
+            </Alert>
+          )}
 
-        <Felt
-          state={state}
-          view={view}
-          canPickSeat={!seated}
-          onPickSeat={(seat) => {
-            setError(null);
-            setPickedSeat(seat);
-          }}
-        />
-
-        {pickedSeat !== null && !seated && (
-          <BuyInForm
-            seat={pickedSeat}
-            minBuyIn={minBuyIn}
-            maxBuyIn={summary?.maxBuyIn ?? state.bigBlind * 100}
-            balance={user?.chipBalance ?? 0}
-            busy={sitDown.isPending}
-            onConfirm={(buyIn) => sitDown.mutate({ seat: pickedSeat, buyIn })}
-            onCancel={() => setPickedSeat(null)}
+          <Felt
+            state={state}
+            view={view}
+            chat={chatOn ? chat : null}
+            muted={mutes.names}
+            canPickSeat={!seated}
+            onPickSeat={(seat) => {
+              setError(null);
+              setPickedSeat(seat);
+            }}
           />
-        )}
 
-        {!seated && pickedSeat === null && (
-          <p className="text-center text-sm text-muted">
-            {state.seats.length < state.maxSeats
-              ? 'Pick an empty seat to join the game.'
-              : 'The table is full. You can watch.'}
-          </p>
-        )}
-
-        {seated && mySeat && (
-          <section aria-label="Your hand" className="flex flex-col gap-3">
-            <HeroCards state={state} view={view} />
-            {state.canShowCards && (
-              <div className="flex flex-col items-center gap-1">
-                <Button
-                  variant="secondary"
-                  loading={showCards.isPending}
-                  onClick={() => showCards.mutate()}
+          {chatOn ? (
+            <ChatStrip
+              last={lastLine ? { name: lastLine.username, text: lastLine.text } : null}
+              unread={chatOpen ? 0 : unreadCount(chat, chatSeenAt, mutes.names, user?.username)}
+              onOpen={() => setChatOpen(true)}
+            />
+          ) : (
+            !practice &&
+            user?.showTableChat === false && (
+              <p className="text-center text-[13px] text-muted">
+                Table chat is off.{' '}
+                <Link
+                  to="/profile#table-chat"
+                  className="font-semibold text-accent hover:text-accent-hover"
                 >
-                  Show my cards
-                </Button>
-                <span className="text-xs text-muted">
-                  {view.result?.mucked.includes(state.yourSeat)
-                    ? 'You mucked, so nobody saw your cards.'
-                    : 'Nobody saw your cards. Show them before the next hand?'}
-                </span>
-              </div>
-            )}
-            {busted && practice ? (
-              <PracticeBustedPanel
-                amount={
-                  practiceOptions.data
-                    ? state.bigBlind * practiceOptions.data.startingBigBlinds
-                    : undefined
-                }
-                busy={practiceRebuy.isPending}
-                ending={endPractice.isPending}
-                onRebuy={() => practiceRebuy.mutate()}
-                onEnd={() => endPractice.mutate()}
-              />
-            ) : busted ? (
-              <BustedPanel
-                status={topUp.status}
-                canRebuy={(user?.chipBalance ?? 0) >= minBuyIn}
-                busy={rebuy.isPending}
-                onRebuy={(topUpFirst) => rebuy.mutate({ seat: mySeat.seat, topUpFirst })}
-                onLeave={() => standUp.mutate()}
-                leaving={standUp.isPending}
-              />
-            ) : state.legalActions.yourTurn ? (
-              <>
-                <TurnClock view={view} />
-                <ActionPanel
-                  key={`${state.handNumber}-${state.street}-${state.currentBet}`}
-                  state={state}
-                  busy={act.isPending}
-                  onAct={(a) => act.mutate(a)}
-                />
-              </>
-            ) : (
-              <p className="text-center text-sm text-muted">
-                {waitingText(state, inHand, mySeat.sittingOut)}
+                  Turn it on
+                </Link>
               </p>
-            )}
-            <div className={`flex justify-center gap-2 ${busted ? 'hidden' : ''}`}>
-              <Button
-                variant="ghost"
-                loading={sitOutIn.isPending}
-                onClick={() => sitOutIn.mutate(!mySeat.sittingOut)}
-              >
-                {mySeat.sittingOut ? "I'm back" : 'Sit out next hand'}
-              </Button>
-              {practice ? (
-                <Button
-                  variant="ghost"
-                  loading={endPractice.isPending}
-                  onClick={() => endPractice.mutate()}
-                >
-                  End practice
-                </Button>
-              ) : dealtIn ? (
-                <Button
-                  variant="ghost"
-                  aria-pressed={leaving}
-                  loading={standUp.isPending}
-                  onClick={() => {
-                    setLeaving((l) => !l);
-                    setBackWhenLeft(false);
-                  }}
-                >
-                  {leaving ? 'Leaving after this hand' : 'Leave after this hand'}
-                </Button>
-              ) : (
-                <Button
-                  variant="ghost"
-                  loading={standUp.isPending}
-                  onClick={() => standUp.mutate()}
-                >
-                  Leave seat
-                </Button>
+            )
+          )}
+
+          {pickedSeat !== null && !seated && (
+            <BuyInForm
+              seat={pickedSeat}
+              minBuyIn={minBuyIn}
+              maxBuyIn={summary?.maxBuyIn ?? state.bigBlind * 100}
+              balance={user?.chipBalance ?? 0}
+              busy={sitDown.isPending}
+              onConfirm={(buyIn) => sitDown.mutate({ seat: pickedSeat, buyIn })}
+              onCancel={() => setPickedSeat(null)}
+            />
+          )}
+
+          {!seated && pickedSeat === null && (
+            <p className="text-center text-sm text-muted">
+              {state.seats.length < state.maxSeats
+                ? 'Pick an empty seat to join the game.'
+                : 'The table is full. You can watch.'}
+            </p>
+          )}
+
+          {seated && mySeat && (
+            <section aria-label="Your hand" className="flex flex-col gap-3">
+              <HeroCards state={state} view={view} />
+              {state.canShowCards && (
+                <div className="flex flex-col items-center gap-1">
+                  <Button
+                    variant="secondary"
+                    loading={showCards.isPending}
+                    onClick={() => showCards.mutate()}
+                  >
+                    Show my cards
+                  </Button>
+                  <span className="text-xs text-muted">
+                    {view.result?.mucked.includes(state.yourSeat)
+                      ? 'You mucked, so nobody saw your cards.'
+                      : 'Nobody saw your cards. Show them before the next hand?'}
+                  </span>
+                </div>
               )}
-            </div>
-          </section>
+              {busted && practice ? (
+                <PracticeBustedPanel
+                  amount={
+                    practiceOptions.data
+                      ? state.bigBlind * practiceOptions.data.startingBigBlinds
+                      : undefined
+                  }
+                  busy={practiceRebuy.isPending}
+                  ending={endPractice.isPending}
+                  onRebuy={() => practiceRebuy.mutate()}
+                  onEnd={() => endPractice.mutate()}
+                />
+              ) : busted ? (
+                <BustedPanel
+                  status={topUp.status}
+                  canRebuy={(user?.chipBalance ?? 0) >= minBuyIn}
+                  busy={rebuy.isPending}
+                  onRebuy={(topUpFirst) => rebuy.mutate({ seat: mySeat.seat, topUpFirst })}
+                  onLeave={() => standUp.mutate()}
+                  leaving={standUp.isPending}
+                />
+              ) : state.legalActions.yourTurn ? (
+                <>
+                  <TurnClock view={view} />
+                  <ActionPanel
+                    key={`${state.handNumber}-${state.street}-${state.currentBet}`}
+                    state={state}
+                    busy={act.isPending}
+                    onAct={(a) => act.mutate(a)}
+                  />
+                </>
+              ) : (
+                <p className="text-center text-sm text-muted">
+                  {waitingText(state, inHand, mySeat.sittingOut)}
+                </p>
+              )}
+              <div className={`flex justify-center gap-2 ${busted ? 'hidden' : ''}`}>
+                <Button
+                  variant="ghost"
+                  loading={sitOutIn.isPending}
+                  onClick={() => sitOutIn.mutate(!mySeat.sittingOut)}
+                >
+                  {mySeat.sittingOut ? "I'm back" : 'Sit out next hand'}
+                </Button>
+                {practice ? (
+                  <Button
+                    variant="ghost"
+                    loading={endPractice.isPending}
+                    onClick={() => endPractice.mutate()}
+                  >
+                    End practice
+                  </Button>
+                ) : dealtIn ? (
+                  <Button
+                    variant="ghost"
+                    aria-pressed={leaving}
+                    loading={standUp.isPending}
+                    onClick={() => {
+                      setLeaving((l) => !l);
+                      setBackWhenLeft(false);
+                    }}
+                  >
+                    {leaving ? 'Leaving after this hand' : 'Leave after this hand'}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    loading={standUp.isPending}
+                    onClick={() => standUp.mutate()}
+                  >
+                    Leave seat
+                  </Button>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+        {chatOn && (
+          <aside className="sticky top-3 hidden h-[calc(100dvh-5.5rem)] w-[320px] shrink-0 self-start lg:block">
+            <ChatPanel {...chatProps} />
+          </aside>
         )}
       </div>
     </TableFrame>
@@ -592,11 +653,16 @@ function TableFrame({
 function Felt({
   state,
   view,
+  chat,
+  muted,
   canPickSeat,
   onPickSeat,
 }: {
   state: TableStateResponse;
   view: TableView;
+  /** Null when chat is off here: no speech bubbles. */
+  chat: ChatState | null;
+  muted: Set<string>;
   canPickSeat: boolean;
   onPickSeat: (seat: number) => void;
 }) {
@@ -606,6 +672,8 @@ function Felt({
   const board = handRunning ? state.board : (result?.board ?? []);
   const bySeat = new Map(state.seats.map((s) => [s.seat, s]));
   const positions = seatPositions(state.maxSeats, Math.max(0, state.yourSeat));
+
+  const said = chat ? bubbles(chat, muted, now) : new Map<string, string>();
 
   const clock = clockLeft(view, now);
   const clockSeat = view.state?.actionClock.seat ?? -1;
@@ -666,6 +734,9 @@ function Felt({
               className="absolute -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${x}%`, top: `${y}%` }}
             >
+              {player && said.has(player.name) && (
+                <SeatBubble x={x} text={said.get(player.name)!} />
+              )}
               {player ? (
                 <SeatPod
                   seat={player}

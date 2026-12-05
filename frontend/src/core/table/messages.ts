@@ -1,4 +1,4 @@
-import type { TableStateResponse } from '../api/types';
+import type { Avatar, TableStateResponse } from '../api/types';
 
 /**
  * What the table WebSocket (`/ws`) sends. `state` is always complete, so a client that missed
@@ -7,7 +7,21 @@ import type { TableStateResponse } from '../api/types';
 export type ServerMessage =
   | { type: 'state'; tableId: number; state: TableStateResponse; events: TableEvent[] }
   | { type: 'error'; tableId?: number; commandId?: string; message: string }
-  | { type: 'pong' };
+  | { type: 'pong' }
+  /** After subscribing (not at practice tables): the latest chat, oldest first. */
+  | { type: 'chatHistory'; tableId: number; maxLength: number; messages: ChatMessage[] }
+  /** Someone at the table chatted. */
+  | { type: 'chat'; tableId: number; message: ChatMessage };
+
+/** One line of table chat. `avatar` is null for a deleted account ("Deleted player"). */
+export interface ChatMessage {
+  id: number;
+  tableId: number;
+  username: string;
+  avatar: Avatar | null;
+  text: string;
+  sentAt: string;
+}
 
 export type ActionName = 'FOLD' | 'CHECK' | 'CALL' | 'BET' | 'RAISE' | 'ALL_IN';
 
@@ -42,4 +56,5 @@ export type TableEvent =
 export type ClientMessage =
   | { type: 'subscribe'; tableId: number }
   | { type: 'unsubscribe'; tableId: number }
+  | { type: 'chat'; tableId: number; commandId: string; text: string }
   | { type: 'ping' };
