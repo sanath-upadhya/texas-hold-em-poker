@@ -161,6 +161,29 @@ app:
     retention: 90d
     flush-interval: 5s
     max-queued: 10000
+    # Each difficulty's brain until an admin picks one: RULES (shipped numbers), TUNED (newest
+    # nightly version; the shipped numbers until the first one) or MODEL (not built yet: plays Tuned).
+    brains:
+      EASY: RULES
+      MEDIUM: TUNED
+      HARD: TUNED
+    tuning:
+      # Nightly at cron (UTC) one server reads the last window of hands and tunes each difficulty:
+      # candidates settings near today's (each number moves at most max-step of its value, never
+      # out of its safe range), test-deals each against a "typical person" built from real hands,
+      # the best checked again on confirm-deals fresh deals and for Hard > Medium > Easy
+      # (order-deals). Skipped below min-hands hands against people. threads: test match threads.
+      enabled: true
+      cron: "0 0 4 * * *"
+      window: 7d
+      min-hands: 500
+      candidates: 16
+      test-deals: 5000
+      confirm-deals: 10000
+      order-deals: 1500
+      max-step: 0.1
+      min-gain: 1.0
+      threads: 2
   bus:
     # Valkey connecting the servers, e.g. redis://valkey:6379. Empty: a single server, no Valkey.
     valkey-url: ${VALKEY_URL:}
