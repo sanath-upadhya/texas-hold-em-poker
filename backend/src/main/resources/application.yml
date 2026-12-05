@@ -112,6 +112,12 @@ app:
     empty-close-after: 30m
     min-seats: 2
     max-seats: 9
+    # Invites by username: the host invites a player, who sees it in the lobby. An unanswered
+    # invite lapses after invite-expiry; a table has at most max-waiting-invites unanswered.
+    invite-expiry: 24h
+    max-waiting-invites: 20
+    # How often the app checks for new invites (the lobby cards and the Lobby tab badge).
+    invite-poll-interval: 30s
   practice:
     # Practice tables: one player against up to max-bots bots, everyone starting with
     # starting-big-blinds of free practice chips. A table closes after idle-close-after with
