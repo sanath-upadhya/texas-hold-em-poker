@@ -80,6 +80,7 @@ export function AppHeader({
   avatar,
   balance,
   invites = 0,
+  friendRequests = 0,
   staff = false,
   onLogout,
 }: {
@@ -88,6 +89,8 @@ export function AppHeader({
   balance?: number;
   /** Private-table invites waiting for an answer (a badge on the Lobby tab). */
   invites?: number;
+  /** Friend requests waiting for an answer (a dot on your avatar). */
+  friendRequests?: number;
   /** Analytics staff or admin: adds the Analytics tab (not on phones, where five tabs fill the row). */
   staff?: boolean;
   onLogout: () => void;
@@ -115,14 +118,26 @@ export function AppHeader({
           {username && (
             <NavLink
               to="/profile"
-              aria-label="Your profile"
+              aria-label={
+                friendRequests > 0
+                  ? `Your profile, ${friendRequests === 1 ? '1 friend request' : `${friendRequests} friend requests`}`
+                  : 'Your profile'
+              }
               className={({ isActive }) =>
                 `flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-1.5 transition-colors hover:bg-surface md:pr-3 ${
                   isActive ? 'bg-surface' : ''
                 }`
               }
             >
-              <Avatar avatar={avatar} username={username} />
+              <span className="relative shrink-0">
+                <Avatar avatar={avatar} username={username} />
+                {friendRequests > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-accent ring-2 ring-bg"
+                  />
+                )}
+              </span>
               <span className="hidden text-[15px] font-medium md:inline">{username}</span>
             </NavLink>
           )}

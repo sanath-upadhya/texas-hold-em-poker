@@ -18,6 +18,7 @@ import { Button } from '../../ui/Button';
 import { ChipIcon } from '../../ui/ChipIcon';
 import { formatChips, formatDate } from '../../ui/format';
 import { TextField } from '../../ui/TextField';
+import { FriendsSection } from '../friends/FriendsSection';
 
 /** After a successful save, the page goes back to the lobby after this long. */
 export const REDIRECT_AFTER_SAVE_MS = 3000;
@@ -166,6 +167,8 @@ function ProfileContent({ user }: { user: UserResponse }) {
           }}
         />
       )}
+
+      <FriendsSection />
 
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <div>
