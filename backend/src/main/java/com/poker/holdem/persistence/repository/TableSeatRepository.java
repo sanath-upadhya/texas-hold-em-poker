@@ -20,6 +20,11 @@ public interface TableSeatRepository extends JpaRepository<TableSeatEntity, Long
     @Query("select coalesce(sum(s.stack), 0) from TableSeatEntity s where s.user.id = :userId")
     long sumStackByUserId(@Param("userId") UUID userId);
 
+    /** Seats at these tables held by locked or deleted accounts, as {@code [tableId, userId]} rows. */
+    @Query("select s.table.id, s.user.id from TableSeatEntity s where s.table.id in :tableIds"
+            + " and (s.user.lockedAt is not null or s.user.deletedAt is not null)")
+    List<Object[]> findBarredAt(@Param("tableIds") java.util.Collection<Long> tableIds);
+
     /** Seated players per table, as {@code [tableId, count]} rows. */
     @Query("select s.table.id, count(s) from TableSeatEntity s group by s.table.id")
     List<Object[]> countByTable();

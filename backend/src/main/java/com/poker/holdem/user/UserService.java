@@ -133,6 +133,16 @@ public class UserService {
             log.info("Account deletion refused: user={} reason=seated", user.getUsername());
             throw new ConflictException("seat", "Leave your table first, then delete your account.");
         }
+        erase(user);
+    }
+
+    /**
+     * Anonymises the account and forgets its friends, mutes and password resets (account deletion,
+     * by the player or an admin). A stack still at a table is forfeited when it's stood up.
+     */
+    @Transactional
+    public void erase(UserEntity user) {
+        UUID userId = user.getId();
         String username = user.getUsername();
         long chips = user.getChipBalance();
         String tag = userId.toString().replace("-", "");

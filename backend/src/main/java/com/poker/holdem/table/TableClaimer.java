@@ -79,6 +79,7 @@ public class TableClaimer {
             }
             stopClosedTables();
             finishClosingTables();
+            tables.removeBarredPlayers();
             leases.heartbeat(tables.runningTables().size(), props.maxTables());
             if (props.autoClaim()) {
                 claimTables();

@@ -13,8 +13,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 /**
  * Turns a valid token into the signed-in account, with one primary-key lookup per request:
  * <ul>
- *   <li>Tokens of deleted (or missing) accounts get a 401 straight away instead of working until
- *       they expire.</li>
+ *   <li>Tokens of deleted, locked (by an admin) or missing accounts get a 401 straight away
+ *       instead of working until they expire.</li>
  *   <li>The account's role comes from the database, not the token, so a role change (from
  *       {@code scripts/set-role.sh}) applies on the next request without logging out.</li>
  * </ul>
@@ -31,7 +31,7 @@ class AccountAuthenticationConverter implements Converter<Jwt, AbstractAuthentic
     public AbstractAuthenticationToken convert(Jwt jwt) {
         Role role = parse(jwt.getSubject())
                 .flatMap(users::findLiveRole)
-                .orElseThrow(() -> new InvalidBearerTokenException("This account has been deleted"));
+                .orElseThrow(() -> new InvalidBearerTokenException("This account was deleted or locked"));
         return new JwtAuthenticationToken(jwt, role.authorities());
     }
 

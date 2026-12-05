@@ -11,7 +11,9 @@ import java.time.Instant;
  * @param chips balance plus chips at tables
  * @param lastSeenAt when they last used the app (ignores "Appear offline"); null if never
  * @param playing has a seat at an open table
+ * @param status locked by an admin or not
  */
 public record AdminUserSummaryResponse(String username, String email, Avatar avatar, Role role, long chips,
-                                       long handsPlayed, Instant lastSeenAt, boolean playing) {
+                                       long handsPlayed, Instant lastSeenAt, boolean playing,
+                                       AccountStatus status) {
 }

@@ -113,17 +113,25 @@ public class AuthService {
             log.info("Login failed: user={} reason=wrong-password", user.get().getUsername());
             throw new InvalidCredentialsException();
         }
+        if (user.get().getLockedAt() != null) {
+            log.info("Login refused: user={} reason=locked", user.get().getUsername());
+            throw new AccountLockedException();
+        }
         log.info("Login: user={}", user.get().getUsername());
         return authResponse(user.get());
     }
 
     /**
      * Sets a new (already hashed) password after a verified reset and logs the user in. Throws 401
-     * if the account no longer exists.
+     * if the account no longer exists, 403 (password unchanged) if an admin locked it.
      */
     @Transactional
     public AuthResponse resetPassword(java.util.UUID userId, String passwordHash) {
         UserEntity user = users.findById(userId).orElseThrow(InvalidCredentialsException::new);
+        if (user.getLockedAt() != null) {
+            log.info("Password reset refused: user={} reason=locked", user.getUsername());
+            throw new AccountLockedException();
+        }
         user.setPasswordHash(passwordHash);
         users.saveAndFlush(user);
         log.info("Password reset: user={}", user.getUsername());

@@ -93,6 +93,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
+    @ExceptionHandler(com.poker.holdem.auth.AccountLockedException.class)
+    ProblemDetail accountLocked(com.poker.holdem.auth.AccountLockedException ex) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        body.setTitle("Account locked");
+        return body;
+    }
+
     @ExceptionHandler(InvalidCodeException.class)
     ProblemDetail invalidCode(InvalidCodeException ex) {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());

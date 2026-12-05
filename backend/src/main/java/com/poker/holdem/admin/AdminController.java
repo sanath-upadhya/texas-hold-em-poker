@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Admin-only API (SecurityConfig: {@code /api/admin/**} needs the Admin role). */
@@ -32,7 +34,7 @@ public class AdminController {
     /**
      * Live accounts whose username or email contains {@code q} (any case; everyone when blank),
      * most recently seen first, {@value AdminUsers#PAGE_SIZE} a page from page 0. {@code filter}
-     * {@code staff} keeps accounts above Player. Emails are masked.
+     * {@code staff} keeps accounts above Player, {@code locked} locked ones. Emails are masked.
      */
     @GetMapping("/users")
     public AdminUserPageResponse users(@RequestParam(defaultValue = "") String q,
@@ -57,6 +59,28 @@ public class AdminController {
     public AdminUserResponse adjustChips(@AuthenticationPrincipal Jwt jwt, @PathVariable String username,
                                          @Valid @RequestBody AdjustChipsRequest request) {
         return adminUsers.adjustChips(adminId(jwt), username, request.amount(), request.reason());
+    }
+
+    /** Locks the account (see {@link AdminUsers#lock}). Returns the updated player page. */
+    @PostMapping("/users/{username}/lock")
+    public AdminUserResponse lock(@AuthenticationPrincipal Jwt jwt, @PathVariable String username,
+                                  @Valid @RequestBody AdminReasonRequest request) {
+        return adminUsers.lock(adminId(jwt), username, request.reason());
+    }
+
+    /** Unlocks the account. Returns the updated player page. 409 if it isn't locked. */
+    @PostMapping("/users/{username}/unlock")
+    public AdminUserResponse unlock(@AuthenticationPrincipal Jwt jwt, @PathVariable String username,
+                                    @Valid @RequestBody UnlockRequest request) {
+        return adminUsers.unlock(adminId(jwt), username, request.reason());
+    }
+
+    /** Deletes the account for good (see {@link AdminUsers#delete}). 204. */
+    @PostMapping("/users/{username}/delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable String username,
+                       @Valid @RequestBody AdminDeleteRequest request) {
+        adminUsers.delete(adminId(jwt), username, request.reason(), request.confirmUsername());
     }
 
     /** The activity log, newest first: {@code size} (1 to 100) actions older than {@code before}. */

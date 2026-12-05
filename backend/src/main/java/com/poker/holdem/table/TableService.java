@@ -221,32 +221,87 @@ public class TableService {
     public List<TableEvent> standUp(long tableId, UUID userId) {
         LiveTable table = table(tableId);
         return join(table.actor().call(ctx -> {
-            TableEngine engine = ctx.engine();
             String playerId = userId.toString();
-            int seat = engine.seatOf(playerId);
-            if (seat < 0) {
+            if (ctx.engine().seatOf(playerId) < 0) {
                 throw new IllegalActionException("Not seated at this table");
             }
-            if (engine.isInHand(playerId)) {
+            if (ctx.engine().isInHand(playerId)) {
                 throw new IllegalActionException("Can't leave until this hand ends; sit out instead");
             }
-            long stack = engine.view(null).seats().stream().filter(s -> s.seat() == seat)
-                    .findFirst().orElseThrow().stack();
-            String username = tx.execute(status -> {
-                leases.fence(tableId);
-                seats.findByTableIdAndUserId(tableId, userId).ifPresent(seats::delete);
-                UserEntity user = users.findById(userId).orElseThrow();
-                if (stack > 0) {
-                    user.credit(stack);
-                    transactions.save(new ChipTransactionEntity(user, ChipTransactionType.CASH_OUT, stack,
-                            user.getChipBalance(), tables.getReferenceById(tableId)));
-                }
-                return user.getUsername();
-            });
-            List<TableEvent> events = ctx.apply(new Command.StandUp(playerId));
-            gameLog.playerLeft(tableId, seat, username, stack);
-            return events;
+            return leave(ctx, tableId, userId);
         }));
+    }
+
+    /**
+     * Takes a locked or deleted account off a table running here: sits them out and folds for them
+     * when it's their turn, then once their hand is over stands them up. A locked player's stack
+     * goes back to their balance; a deleted account's chips are gone, as when deleted by hand.
+     * Completes with true once they no longer sit here (call again until then).
+     */
+    public CompletableFuture<Boolean> removeAfterHand(long tableId, UUID userId) {
+        LiveTable table = live.get(tableId);
+        if (table == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return table.actor().call(ctx -> {
+            TableEngine engine = ctx.engine();
+            String playerId = userId.toString();
+            if (engine.seatOf(playerId) < 0) {
+                return true;
+            }
+            if (!engine.isInHand(playerId)) {
+                leave(ctx, tableId, userId);
+                log.info("Player removed from table: table={} user={}", tableId, userId);
+                return true;
+            }
+            if (!engine.view(null).seats().stream().filter(s -> playerId.equals(s.playerId()))
+                    .findFirst().map(TableView.SeatView::sittingOut).orElse(true)) {
+                ctx.apply(new Command.SitOut(playerId));
+            }
+            if (engine.playerToAct().filter(playerId::equals).isPresent()) {
+                ctx.apply(new Command.Act(playerId, ActionType.FOLD, 0));
+            }
+            return false;
+        });
+    }
+
+    /** Starts taking every locked or deleted account off the tables running here (see {@link #removeAfterHand}). */
+    public void removeBarredPlayers() {
+        java.util.Set<Long> running = runningTables();
+        if (running.isEmpty()) {
+            return;
+        }
+        for (Object[] row : seats.findBarredAt(running)) {
+            long tableId = (Long) row[0];
+            UUID userId = (UUID) row[1];
+            removeAfterHand(tableId, userId).whenComplete((gone, error) -> {
+                if (error != null) {
+                    log.warn("Player not removed: table={} user={} error={}", tableId, userId, error.toString());
+                }
+            });
+        }
+    }
+
+    /** On the actor's thread, outside a hand: the seat goes, its stack back to the balance (live accounts). */
+    private List<TableEvent> leave(TableActor.Context ctx, long tableId, UUID userId) {
+        String playerId = userId.toString();
+        int seat = ctx.engine().seatOf(playerId);
+        long stack = ctx.engine().view(null).seats().stream().filter(s -> s.seat() == seat)
+                .findFirst().orElseThrow().stack();
+        String username = tx.execute(status -> {
+            leases.fence(tableId);
+            seats.findByTableIdAndUserId(tableId, userId).ifPresent(seats::delete);
+            UserEntity user = users.findById(userId).orElseThrow();
+            if (stack > 0 && user.getDeletedAt() == null) {
+                user.credit(stack);
+                transactions.save(new ChipTransactionEntity(user, ChipTransactionType.CASH_OUT, stack,
+                        user.getChipBalance(), tables.getReferenceById(tableId)));
+            }
+            return user.getUsername();
+        });
+        List<TableEvent> events = ctx.apply(new Command.StandUp(playerId));
+        gameLog.playerLeft(tableId, seat, username, stack);
+        return events;
     }
 
     public List<TableEvent> sitOut(long tableId, UUID userId) {
