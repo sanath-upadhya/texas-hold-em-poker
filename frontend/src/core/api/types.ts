@@ -105,3 +105,48 @@ export type TableChatSettingRequest = components['schemas']['TableChatSettingReq
 export type MutedPlayerResponse = components['schemas']['MutedPlayerResponse'];
 /** A player found by username, with whether you muted them. */
 export type MuteSearchResultResponse = components['schemas']['MuteSearchResultResponse'];
+/** A change an admin made. Fields the action doesn't use are null; `admin` is null for scripts/set-role.sh. */
+export type AdminActionResponse = Omit<
+  components['schemas']['AdminActionResponse'],
+  'admin' | 'fromRole' | 'toRole' | 'amount' | 'reason'
+> & {
+  admin: string | null;
+  fromRole: Role | null;
+  toRole: Role | null;
+  amount: number | null;
+  reason: string | null;
+};
+export type AdminActionType = AdminActionResponse['action'];
+export type AdminActionPageResponse = Omit<
+  components['schemas']['AdminActionPageResponse'],
+  'actions' | 'nextBefore'
+> & { actions: AdminActionResponse[]; nextBefore: number | null };
+/** One player in the admin search; `lastSeenAt` is null if never seen. */
+export type AdminUserSummaryResponse = Omit<
+  components['schemas']['AdminUserSummaryResponse'],
+  'lastSeenAt' | 'avatar'
+> & { lastSeenAt: string | null; avatar: Avatar | null };
+export type AdminUserPageResponse = Omit<
+  components['schemas']['AdminUserPageResponse'],
+  'users'
+> & {
+  users: AdminUserSummaryResponse[];
+};
+export type AccountStatus = AdminUserSummaryResponse['status'];
+export type AdminSeatResponse = components['schemas']['AdminSeatResponse'];
+export type AdminChipChangeResponse = Omit<
+  components['schemas']['AdminChipChangeResponse'],
+  'tableName' | 'note'
+> & { tableName: string | null; note: string | null };
+/** A player's page in the admin console. */
+export type AdminUserResponse = Omit<
+  components['schemas']['AdminUserResponse'],
+  'lockedAt' | 'lastSeenAt' | 'avatar' | 'chipHistory' | 'actions'
+> & {
+  lockedAt: string | null;
+  lastSeenAt: string | null;
+  avatar: Avatar | null;
+  chipHistory: AdminChipChangeResponse[];
+  actions: AdminActionResponse[];
+};
+export type AdminUserFilter = 'all' | 'staff' | 'locked';

@@ -548,6 +548,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/users/{username}/unlock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['unlock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/users/{username}/lock': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['lock'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/users/{username}/delete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['delete'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/users/{username}/chips': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['adjustChips'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me': {
     parameters: {
       query?: never;
@@ -884,6 +948,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/users': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['users'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/users/{username}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['user'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/staff': {
     parameters: {
       query?: never;
@@ -892,6 +988,22 @@ export interface paths {
       cookie?: never;
     };
     get: operations['staff'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/actions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['actions'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1023,6 +1135,7 @@ export interface components {
     ChangeRoleRequest: {
       /** @enum {string} */
       role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+      reason?: string;
     };
     RoleChangeResponse: {
       username: string;
@@ -1283,6 +1396,87 @@ export interface components {
     LoginRequest: {
       login: string;
       password: string;
+    };
+    UnlockRequest: {
+      reason?: string;
+    };
+    AdminActionResponse: {
+      /** Format: int64 */
+      id: number;
+      /** Format: date-time */
+      createdAt: string;
+      admin: string;
+      target: string;
+      /** @enum {string} */
+      action: 'ROLE_CHANGE' | 'CHIP_ADJUSTMENT' | 'LOCK' | 'UNLOCK' | 'DELETE';
+      /** @enum {string} */
+      fromRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+      /** @enum {string} */
+      toRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+      /** Format: int64 */
+      amount: number;
+      reason: string;
+    };
+    AdminChipChangeResponse: {
+      /** Format: int64 */
+      id: number;
+      /** @enum {string} */
+      type: 'DEPOSIT' | 'BUY_IN' | 'CASH_OUT' | 'BONUS' | 'ADJUSTMENT' | 'TOP_UP';
+      /** Format: int64 */
+      amount: number;
+      /** Format: int64 */
+      balanceAfter: number;
+      tableName: string;
+      note: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    AdminSeatResponse: {
+      /** Format: int64 */
+      tableId: number;
+      tableName: string;
+      privateTable: boolean;
+      /** Format: int64 */
+      stack: number;
+    };
+    AdminUserResponse: {
+      username: string;
+      email: string;
+      avatar: components['schemas']['Avatar'];
+      /** @enum {string} */
+      role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+      /** @enum {string} */
+      status: 'ACTIVE' | 'LOCKED';
+      /** Format: date-time */
+      lockedAt: string;
+      self: boolean;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      lastSeenAt: string;
+      /** Format: int64 */
+      balance: number;
+      /** Format: int64 */
+      atTables: number;
+      seats: components['schemas']['AdminSeatResponse'][];
+      /** Format: int64 */
+      handsPlayed: number;
+      /** Format: int64 */
+      netWon: number;
+      chipHistory: components['schemas']['AdminChipChangeResponse'][];
+      actions: components['schemas']['AdminActionResponse'][];
+    };
+    AdminReasonRequest: {
+      reason: string;
+    };
+    AdminDeleteRequest: {
+      reason: string;
+      confirmUsername: string;
+    };
+    AdjustChipsRequest: {
+      /** Format: int64 */
+      amount: number;
+      reason: string;
     };
     TopUpStatusResponse: {
       available: boolean;
@@ -1650,10 +1844,40 @@ export interface components {
       updatedAt: string;
       daily: components['schemas']['AnalyticsDayResponse'][];
     };
+    AdminUserPageResponse: {
+      users: components['schemas']['AdminUserSummaryResponse'][];
+      /** Format: int32 */
+      page: number;
+      /** Format: int32 */
+      pageSize: number;
+      /** Format: int64 */
+      total: number;
+    };
+    AdminUserSummaryResponse: {
+      username: string;
+      email: string;
+      avatar: components['schemas']['Avatar'];
+      /** @enum {string} */
+      role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+      /** Format: int64 */
+      chips: number;
+      /** Format: int64 */
+      handsPlayed: number;
+      /** Format: date-time */
+      lastSeenAt: string;
+      playing: boolean;
+      /** @enum {string} */
+      status: 'ACTIVE' | 'LOCKED';
+    };
     StaffMemberResponse: {
       username: string;
       /** @enum {string} */
       role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
+    };
+    AdminActionPageResponse: {
+      actions: components['schemas']['AdminActionResponse'][];
+      /** Format: int64 */
+      nextBefore: number;
     };
   };
   responses: never;
@@ -2566,6 +2790,108 @@ export interface operations {
       };
     };
   };
+  unlock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UnlockRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminUserResponse'];
+        };
+      };
+    };
+  };
+  lock: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminReasonRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminUserResponse'];
+        };
+      };
+    };
+  };
+  delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminDeleteRequest'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  adjustChips: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdjustChipsRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminUserResponse'];
+        };
+      };
+    };
+  };
   me: {
     parameters: {
       query?: never;
@@ -3012,6 +3338,52 @@ export interface operations {
       };
     };
   };
+  users: {
+    parameters: {
+      query?: {
+        q?: string;
+        filter?: string;
+        page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminUserPageResponse'];
+        };
+      };
+    };
+  };
+  user: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminUserResponse'];
+        };
+      };
+    };
+  };
   staff: {
     parameters: {
       query?: never;
@@ -3028,6 +3400,29 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['StaffMemberResponse'][];
+        };
+      };
+    };
+  };
+  actions: {
+    parameters: {
+      query?: {
+        before?: number;
+        size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminActionPageResponse'];
         };
       };
     };
