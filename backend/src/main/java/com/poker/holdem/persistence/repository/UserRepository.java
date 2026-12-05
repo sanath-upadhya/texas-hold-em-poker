@@ -1,6 +1,8 @@
 package com.poker.holdem.persistence.repository;
 
+import com.poker.holdem.persistence.entity.Role;
 import com.poker.holdem.persistence.entity.UserEntity;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import jakarta.persistence.LockModeType;
@@ -19,8 +21,12 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
     boolean existsByEmailIgnoreCase(String email);
 
-    /** True for a live account; false if it was deleted or never existed. */
-    boolean existsByIdAndDeletedAtIsNull(UUID id);
+    /** Live accounts whose role isn't {@code role} (the staff, when {@code role} is PLAYER). */
+    List<UserEntity> findByRoleNotAndDeletedAtIsNull(Role role);
+
+    /** The role of a live account; empty if it was deleted or never existed. */
+    @Query("select u.role from UserEntity u where u.id = :id and u.deletedAt is null")
+    Optional<Role> findLiveRole(@Param("id") UUID id);
 
     /** Loads the user and locks the row until the transaction ends (one balance change at a time). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -16,7 +16,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -31,7 +30,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Stateless API security: every request outside {@code /api/auth/**} must carry a valid
- * {@code Authorization: Bearer <jwt>} header. No server-side sessions are created.
+ * {@code Authorization: Bearer <jwt>} header. No server-side sessions are created. Staff paths
+ * also need a role ({@code /api/analytics/**}: Analytics or Admin, {@code /api/admin/**}: Admin).
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({AuthProperties.class, CorsProperties.class})
@@ -41,7 +41,7 @@ public class SecurityConfig {
     public static final String TOKEN_ISSUER = "holdem";
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
+    SecurityFilterChain apiSecurity(HttpSecurity http, UserRepository users) throws Exception {
         http
                 // CSRF attacks rely on cookies being sent automatically; bearer tokens aren't.
                 .csrf(csrf -> csrf.disable())
@@ -59,8 +59,13 @@ public class SecurityConfig {
                         // The table WebSocket checks its own one-time ticket during the handshake.
                         .requestMatchers(HttpMethod.GET, "/ws").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Staff pages: the role is read from the database on every request
+                        // (AccountAuthenticationConverter). Others get 403.
+                        .requestMatchers("/api/analytics/**").hasRole("ANALYTICS")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
+                        .jwtAuthenticationConverter(new AccountAuthenticationConverter(users))))
                 // One log line per request; inside the chain so it sees the user and 401/403s.
                 .addFilterAfter(new RequestLoggingFilter(), SecurityContextHolderFilter.class);
         return http.build();
@@ -78,12 +83,11 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(AuthProperties props, UserRepository users) {
+    JwtDecoder jwtDecoder(AuthProperties props) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(signingKey(props))
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(TOKEN_ISSUER), new ActiveAccountValidator(users)));
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(TOKEN_ISSUER));
         return decoder;
     }
 

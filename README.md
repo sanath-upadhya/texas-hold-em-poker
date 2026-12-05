@@ -137,6 +137,25 @@ Backend settings, normally provided by `docker-compose.yml` or `scripts/backend-
 
 **Tables across backends.** Each table runs on one backend at a time (a lease in Postgres). Every backend takes up to its fair share of the tables (spread evenly over the running backends), and every 30 s a backend running more than 10% over the average hands its quietest tables to the others, at most 5 at a time, each once its current hand has ended. On `docker compose stop` a backend does the same for all of its tables, waiting up to `SHUTDOWN_WAIT` for running hands; a backend that dies loses its tables to the others after about 10 s, and the running hand carries on from its log.
 
+## Roles
+
+Every account has a role (`users.role`). Every role plays poker; each also has what the ones before it have.
+
+| Role | Can also |
+|---|---|
+| `PLAYER` | Nothing more (every new account) |
+| `ANALYTICS` | See the Analytics tab and `/api/analytics/**` |
+| `ADMIN` | Everything Analytics can, plus `/api/admin/**` (give roles) |
+
+The server reads the role from the database on every request, so a change applies on the person's next click without logging out. Others get `403` on those paths.
+
+Give a role in either of two ways:
+
+- **From the command line** (also how the first admin is made), on the machine running the stack: `./scripts/set-role.sh <username or email> admin|analytics|player`. It prints the old and new role.
+- **As an admin, through the API** (Swagger UI works): `PUT /api/admin/users/{username or email}/role` with `{"role": "ANALYTICS"}`. `GET /api/admin/staff` lists everyone above Player. Admins can't change their own role, so the last admin can't be removed by accident.
+
+After `docker compose down -v` the database is new, so make yourself admin again with the script.
+
 ## API
 
 Browsable API docs: http://localhost:8080/swagger-ui.html (machine-readable: `/v3/api-docs`, from which the frontend generates its types).
@@ -198,7 +217,7 @@ body as step 1. At most one email per 60 seconds and 5 per hour to an address (`
 
 ### `GET /api/users/me`
 
-Requires `Authorization: Bearer <accessToken>`. Returns the logged-in user. `401` if the token is missing, invalid or expired (tokens last 4 hours).
+Requires `Authorization: Bearer <accessToken>`. Returns the logged-in user, including `role` (`PLAYER`, `ANALYTICS` or `ADMIN`; see Roles). `401` if the token is missing, invalid or expired (tokens last 4 hours).
 
 ### `PUT /api/users/me/avatar`
 
