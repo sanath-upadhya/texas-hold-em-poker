@@ -11,6 +11,7 @@ import type {
 import { formatChips } from '../../ui/format';
 import { takePendingInvite } from '../../core/privateTables/invite';
 import { LobbyFriendRequests } from '../friends/LobbyFriendRequests';
+import { LobbyFriendsOnline } from '../friends/LobbyFriendsOnline';
 import { LobbyInvites } from '../private/LobbyInvites';
 import { PrivateTablesSection } from '../private/PrivateTablesSection';
 import { TopUpCard } from '../topup/TopUp';
@@ -72,6 +73,8 @@ export function LobbyPage() {
         <LobbyFriendRequests />
 
         <TopUpCard {...topUp} />
+
+        <LobbyFriendsOnline />
 
         <PrivateTablesSection />
 
