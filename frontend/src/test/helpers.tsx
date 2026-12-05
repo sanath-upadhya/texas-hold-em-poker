@@ -67,7 +67,9 @@ export function withLobby(handler: Handler): Handler {
   return (url, init) =>
     url === '/api/tables/levels' || url === '/api/tables/speeds' || url === '/api/private-tables'
       ? json(200, [])
-      : handler(url, init);
+      : url === '/api/private-tables/invitations'
+        ? json(200, { pollSeconds: 30, invites: [] })
+        : handler(url, init);
 }
 
 /**
