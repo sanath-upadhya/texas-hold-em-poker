@@ -15,6 +15,7 @@ import { Alert } from '../../ui/Alert';
 import { Avatar } from '../../ui/Avatar';
 import { formatChips } from '../../ui/format';
 import { PlayingCard } from '../../ui/PlayingCard';
+import { PrivateBadge } from '../private/parts';
 import { resultColor } from './resultColor';
 
 const when = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -242,9 +243,12 @@ function HandView({ hand }: { hand: HandDetailResponse }) {
     <>
       <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface-2 p-4 md:flex-row md:items-center md:p-5">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="text-xl font-bold md:text-2xl">
-            {hand.tableName} · Hand #{formatChips(hand.handNumber)}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold md:text-2xl">
+              {hand.tableName} · Hand #{formatChips(hand.handNumber)}
+            </h1>
+            {hand.privateTable && <PrivateBadge />}
+          </div>
           <p className="text-[14px] text-muted">
             Blinds {formatChips(hand.smallBlind)}/{formatChips(hand.bigBlind)}
             {ante}
