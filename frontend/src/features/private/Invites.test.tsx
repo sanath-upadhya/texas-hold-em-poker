@@ -1,6 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReceivedInviteResponse, SentInviteResponse } from '../../core/api/types';
+import type {
+  InvitablePlayerResponse,
+  ReceivedInviteResponse,
+  SentInviteResponse,
+} from '../../core/api/types';
 import { FakeSocket } from '../../test/fakeSocket';
 import { alice, json, mockFetch, renderApp, validSession } from '../../test/helpers';
 import { privateTable, receivedInvite, sentInvite } from '../../test/privateTableFixtures';
@@ -42,7 +46,8 @@ function lobby(invites: ReceivedInviteResponse[]) {
 function hostTable({
   host = true,
   sent = [] as SentInviteResponse[],
-}: { host?: boolean; sent?: SentInviteResponse[] } = {}) {
+  friends = [] as InvitablePlayerResponse[],
+}: { host?: boolean; sent?: SentInviteResponse[]; friends?: InvitablePlayerResponse[] } = {}) {
   const calls: Call[] = [];
   let list = [...sent];
   mockFetch((url, init) => {
@@ -66,6 +71,7 @@ function hostTable({
         ].filter((p) => p.username.startsWith(q)),
       );
     }
+    if (url === '/api/private-tables/7/friends') return json(200, friends);
     if (url === '/api/private-tables/7/invites' && method === 'GET') return json(200, list);
     if (url === '/api/private-tables/7/invites' && method === 'POST') {
       const made = sentInvite({ id: 50, username: body.username, avatar: 'CLUB' });
@@ -158,7 +164,10 @@ describe('Invites by username', () => {
     expect(invited).toHaveTextContent('marcoWaiting');
     expect(invited).toHaveTextContent('lenaDeclined');
 
-    await user.type(within(dialog).getByRole('searchbox', { name: 'Invite by username' }), 'pr');
+    await user.type(
+      within(dialog).getByRole('searchbox', { name: 'Invite friends or players' }),
+      'pr',
+    );
     const found = await within(dialog).findByRole('list', { name: 'Players found' });
     expect(found).toHaveTextContent('priyaAt this table');
     expect(found).toHaveTextContent('pranavInvited');
@@ -188,7 +197,7 @@ describe('Invites by username', () => {
     const { user } = renderApp('/tables/7', validSession());
     await user.click(await screen.findByRole('button', { name: 'Invite friends' }));
     const dialog = screen.getByRole('dialog', { name: 'Invite friends' });
-    const box = within(dialog).getByRole('searchbox', { name: 'Invite by username' });
+    const box = within(dialog).getByRole('searchbox', { name: 'Invite friends or players' });
 
     await user.type(box, 'z');
     await new Promise((r) => setTimeout(r, 400));
@@ -198,6 +207,46 @@ describe('Invites by username', () => {
     expect(
       await within(dialog).findByText('No player’s name starts with “zq”.'),
     ).toBeInTheDocument();
+  });
+
+  it('lists your friends to invite, and searches them and other players in one box', async () => {
+    const calls = hostTable({
+      friends: [
+        { username: 'ace_ricardo', avatar: 'ACE', member: false, invited: false },
+        { username: 'lucky_lena', avatar: 'FOX', member: false, invited: true },
+        { username: 'marco', avatar: 'DIAMOND', member: true, invited: false },
+        { username: 'river_rat', avatar: 'SHARK', member: false, invited: false },
+      ],
+    });
+    const { user } = renderApp('/tables/7', validSession());
+    await user.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    const dialog = screen.getByRole('dialog', { name: 'Invite friends' });
+
+    const friends = await within(dialog).findByRole('list', { name: 'Friends' });
+    expect(within(dialog).getByText('Your friends · 4')).toBeInTheDocument();
+    expect(friends).toHaveTextContent('marcoAt this table');
+    expect(friends).toHaveTextContent('lucky_lenaInvited');
+    await user.click(within(friends).getByRole('button', { name: 'Invite river_rat' }));
+    expect(calls).toContainEqual({
+      url: '/api/private-tables/7/invites',
+      method: 'POST',
+      body: { username: 'river_rat' },
+    });
+
+    // Friends match anywhere in the name at once; other players by prefix from two letters.
+    const box = within(dialog).getByRole('searchbox', { name: 'Invite friends or players' });
+    await user.type(box, 'r');
+    expect(friends).not.toHaveTextContent('lucky_lena');
+    expect(friends).toHaveTextContent('ace_ricardo');
+    expect(
+      within(dialog).getByText('Type at least 2 letters to search all players.'),
+    ).toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, 'pr');
+    expect(await within(dialog).findByText('None of your friends match “pr”.')).toBeInTheDocument();
+    const found = await within(dialog).findByRole('list', { name: 'Players found' });
+    expect(found).toHaveTextContent('prakash');
   });
 
   it('shows the search only to the host', async () => {

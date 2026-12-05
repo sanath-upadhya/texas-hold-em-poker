@@ -99,6 +99,31 @@ public class PrivateTableInvites {
                 .list();
     }
 
+    /**
+     * Host only: the host's friends (A to Z), each with whether they're at the table already or
+     * invited and waiting, so the invite dialog can offer one-tap invites.
+     */
+    public List<Player> friends(long tableId, UUID hostId) {
+        hostTable(tableId, hostId);
+        return jdbc.sql("""
+                SELECT u.username, u.avatar,
+                       EXISTS (SELECT 1 FROM private_table_members m
+                               WHERE m.table_id = :t AND m.user_id = u.id) AS member,
+                       EXISTS (SELECT 1 FROM private_table_invites i
+                               WHERE i.table_id = :t AND i.user_id = u.id AND i.declined_at IS NULL
+                                 AND i.sent_at > :since) AS invited
+                FROM friendships f
+                JOIN users u ON u.id = CASE WHEN f.requester_id = :host THEN f.addressee_id ELSE f.requester_id END
+                WHERE (f.requester_id = :host OR f.addressee_id = :host) AND f.status = 'ACCEPTED'
+                  AND u.deleted_at IS NULL
+                ORDER BY lower(u.username)
+                """)
+                .param("t", tableId).param("host", hostId).param("since", Timestamp.from(lapsedBefore()))
+                .query((rs, i) -> new Player(rs.getString("username"), avatar(rs, "avatar"),
+                        rs.getBoolean("member"), rs.getBoolean("invited")))
+                .list();
+    }
+
     /** Host only: everyone invited to the table, newest first. */
     public List<Sent> sent(long tableId, UUID hostId) {
         hostTable(tableId, hostId);

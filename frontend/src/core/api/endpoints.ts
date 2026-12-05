@@ -181,6 +181,9 @@ export function createEndpoints(api: ApiClient) {
       api<InvitablePlayerResponse[]>(
         `/api/private-tables/${tableId}/players?q=${encodeURIComponent(q)}`,
       ),
+    /** Host only: your friends, each with whether they're at the table or invited already. */
+    tableFriends: (tableId: number) =>
+      api<InvitablePlayerResponse[]>(`/api/private-tables/${tableId}/friends`),
     /** Host only: everyone invited by username, newest first. */
     sentInvites: (tableId: number) =>
       api<SentInviteResponse[]>(`/api/private-tables/${tableId}/invites`),
