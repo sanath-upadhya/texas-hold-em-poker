@@ -40,6 +40,7 @@ describe('LobbyPage', () => {
     const full = { ...pennyLane, id: 2, name: 'Penny Lane 2', players: 6 };
     mockFetch((url) => {
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel([pennyLane, full])]);
       return json(200, alice);
     });
@@ -58,6 +59,7 @@ describe('LobbyPage', () => {
   it('plays: the server picks a table at those stakes', async () => {
     const fetch = mockFetch((url) => {
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel()]);
       if (url === '/api/tables/levels/micro/play?speed=normal') return json(200, { tableId: 7 });
       return json(200, alice);
@@ -76,6 +78,7 @@ describe('LobbyPage', () => {
   it('says when every table at those stakes is full', async () => {
     mockFetch((url) => {
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel()]);
       if (url.startsWith('/api/tables/levels/micro/play'))
         return json(409, {
@@ -97,6 +100,7 @@ describe('LobbyPage', () => {
   it('says when no tables are open', async () => {
     mockFetch((url) => {
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel([])]);
       return json(200, alice);
     });
@@ -114,6 +118,7 @@ describe('LobbyPage', () => {
     };
     const fetch = mockFetch((url) => {
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel([pennyLane, turbo])]);
       if (url === '/api/tables/levels/micro/play?speed=turbo') return json(200, { tableId: 3 });
       return json(200, alice);

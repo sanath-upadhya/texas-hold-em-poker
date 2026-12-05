@@ -4,6 +4,7 @@ import type {
   AuthResponse,
   Avatar,
   ChangePasswordRequest,
+  CreatePrivateTableRequest,
   HandDetailResponse,
   HandListResponse,
   HandStatsResponse,
@@ -16,6 +17,9 @@ import type {
   PracticeOptionsResponse,
   PracticeRequest,
   PracticeTableResponse,
+  PrivateTableInviteResponse,
+  PrivateTableOptionsResponse,
+  PrivateTableResponse,
   RegisterRequest,
   ResetPasswordRequest,
   SitDownRequest,
@@ -138,6 +142,29 @@ export function createEndpoints(api: ApiClient) {
     endPractice: () => api<void>('/api/practice', { method: 'DELETE' }),
     /** Between hands, refills your practice stack for free. 409 if it's already full. */
     practiceRebuy: () => api<TableStateResponse>('/api/practice/rebuy', { method: 'POST' }),
+    /** What a private table can be set up with: blinds, clock speeds and the seat range. */
+    privateTableOptions: () => api<PrivateTableOptionsResponse>('/api/private-tables/options'),
+    /** The open private tables you host or joined, the one you host first. */
+    privateTables: () => api<PrivateTableResponse[]>('/api/private-tables'),
+    /** Opens a private table you host. 409 if you already have one open. */
+    createPrivateTable: (body: CreatePrivateTableRequest) =>
+      api<PrivateTableResponse>('/api/private-tables', { method: 'POST', json: body }),
+    /** One of your private tables; 404 if you aren't a member or it has closed. */
+    privateTable: (tableId: number) => api<PrivateTableResponse>(`/api/private-tables/${tableId}`),
+    /** Host only: a new invite code; the old link stops working. */
+    newInviteCode: (tableId: number) =>
+      api<PrivateTableResponse>(`/api/private-tables/${tableId}/invite-code`, { method: 'POST' }),
+    /** Host only: closes the table now if empty, else after the running hand. */
+    closePrivateTable: (tableId: number) =>
+      api<void>(`/api/private-tables/${tableId}/close`, { method: 'POST' }),
+    /** What an invite link shows; 404 if the code no longer works. */
+    invite: (code: string) =>
+      api<PrivateTableInviteResponse>(`/api/private-tables/invites/${encodeURIComponent(code)}`),
+    /** Joins the table behind an invite code (joining twice is fine). */
+    joinInvite: (code: string) =>
+      api<PrivateTableResponse>(`/api/private-tables/invites/${encodeURIComponent(code)}/join`, {
+        method: 'POST',
+      }),
     /** A one-time ticket for opening the table WebSocket (valid for 30 s). */
     socketTicket: () => api<SocketTicketResponse>('/api/tables/socket-ticket', { method: 'POST' }),
   };

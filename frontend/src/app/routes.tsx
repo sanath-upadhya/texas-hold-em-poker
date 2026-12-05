@@ -11,6 +11,8 @@ import { LobbyPage } from '../features/lobby/LobbyPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { TermsPage } from '../features/legal/TermsPage';
 import { PracticePage } from '../features/practice/PracticePage';
+import { CreatePrivateTablePage } from '../features/private/CreatePrivateTablePage';
+import { JoinPage } from '../features/private/JoinPage';
 import { RulesPage } from '../features/rules/RulesPage';
 import { TablePage } from '../features/table/TablePage';
 import { AppLayout } from './AppLayout';
@@ -40,6 +42,9 @@ export const routes: RouteObject[] = [
             children: [
               { path: '/lobby', element: <LobbyPage /> },
               { path: '/practice', element: <PracticePage /> },
+              { path: '/private/new', element: <CreatePrivateTablePage /> },
+              // Invite links; signed-out visitors come back here after signing in (RequireAuth).
+              { path: '/join/:code', element: <JoinPage /> },
               { path: '/history', element: <HistoryPage /> },
               { path: '/history/latest', element: <HandPage /> },
               { path: '/history/hands/:handId', element: <HandPage /> },

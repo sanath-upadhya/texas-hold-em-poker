@@ -29,6 +29,7 @@ describe('Chip top-up', () => {
     let claimed = false;
     const fetch = mockFetch((url, init) => {
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel()]);
       if (url === '/api/users/me/top-up' && init.method === 'POST') {
         claimed = true;
@@ -69,6 +70,7 @@ describe('Chip top-up', () => {
     mockFetch((url, init) => {
       calls.push(`${init.method ?? 'GET'} ${url}`);
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel()]);
       if (url === '/api/users/me/top-up' && init.method === 'POST')
         return json(200, { ...alice, chipBalance: 10_000 });
@@ -90,6 +92,7 @@ describe('Chip top-up', () => {
   it('shows no top-up card with plenty of chips', async () => {
     mockFetch((url) => {
       if (url === '/api/tables/speeds') return json(200, speeds);
+      if (url === '/api/private-tables') return json(200, []);
       if (url === '/api/tables/levels') return json(200, [microLevel()]);
       if (url === '/api/users/me/top-up')
         return json(200, topUpStatus({ available: false, amount: 0, totalChips: 50_000 }));

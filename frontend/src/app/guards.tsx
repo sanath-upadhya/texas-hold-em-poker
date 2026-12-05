@@ -1,14 +1,21 @@
 import { useState } from 'react';
-import { Navigate, Outlet } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
+import { savePendingInvite } from '../core/privateTables/invite';
 import { useAuth } from './services';
 
 /**
  * Pages that need a login. Signed-out visitors go to /login. Signing in always lands in the lobby
- * (not the page they were on), so logging out and back in starts fresh.
+ * (not the page they were on), so logging out and back in starts fresh. The one exception is an
+ * invite link: its code is remembered, and the lobby sends the player on to it.
  */
 export function RequireAuth() {
   const token = useAuth((s) => s.token);
-  if (!token) return <Navigate to="/login" replace />;
+  const { pathname } = useLocation();
+  if (!token) {
+    const invite = /^\/join\/([^/]+)/.exec(pathname);
+    if (invite) savePendingInvite(decodeURIComponent(invite[1]));
+    return <Navigate to="/login" replace />;
+  }
   return <Outlet />;
 }
 

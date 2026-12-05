@@ -9,6 +9,8 @@ import type {
   TableSummaryResponse,
 } from '../../core/api/types';
 import { formatChips } from '../../ui/format';
+import { takePendingInvite } from '../../core/privateTables/invite';
+import { PrivateTablesSection } from '../private/PrivateTablesSection';
 import { TopUpCard } from '../topup/TopUp';
 import { useTopUp, type TopUp } from '../topup/useTopUp';
 
@@ -30,6 +32,12 @@ export function LobbyPage() {
     () => navigate(location.pathname, { replace: true, state: null }),
     [navigate, location.pathname],
   );
+  // Signed in after opening an invite link: on to the invite.
+  useEffect(() => {
+    const invite = takePendingInvite();
+    if (invite) void navigate(`/join/${encodeURIComponent(invite)}`, { replace: true });
+  }, [navigate]);
+
   useEffect(() => {
     if (!showWelcome) return;
     const timer = setTimeout(dismissWelcome, 6000);
@@ -52,12 +60,14 @@ export function LobbyPage() {
         <div className="flex flex-col gap-1.5">
           <h1 className="text-3xl font-bold tracking-tight">Lobby</h1>
           <p className="text-[15px] text-muted">
-            Press Play to be dealt in at your stakes, or join a table yourself. Your buy-in comes
-            from your chip balance.
+            Press Play to be dealt in at your stakes, join a table yourself, or open a private table
+            for friends. Your buy-in comes from your chip balance.
           </p>
         </div>
 
         <TopUpCard {...topUp} />
+
+        <PrivateTablesSection />
 
         <TableList balance={user?.chipBalance ?? 0} topUp={topUp} />
       </main>
