@@ -1,0 +1,137 @@
+package com.poker.holdem.analytics;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+
+/**
+ * Site-wide numbers for the Analytics tab: sign-ups, active players and hands played per day, cut
+ * in the viewer's time zone. Bots aren't accounts and practice hands aren't saved, so neither
+ * counts. Worked out at most once every 5 minutes per range and time zone on each server; who is
+ * seated right now is always live.
+ */
+@Service
+public class AnalyticsService {
+
+    static final Duration CACHE_FOR = Duration.ofMinutes(5);
+    /** Staff only, but the time zone comes from the request: don't let the cache grow without end. */
+    private static final int MAX_CACHED = 64;
+
+    private static final String SIGN_UPS = """
+            SELECT (created_at AT TIME ZONE :tz)::date AS day, count(*) AS n
+            FROM users WHERE created_at >= :start AND created_at < :end
+            GROUP BY day
+            """;
+    private static final String HANDS = """
+            SELECT (ended_at AT TIME ZONE :tz)::date AS day, count(*) AS n
+            FROM hands WHERE ended_at >= :start AND ended_at < :end
+            GROUP BY day
+            """;
+    private static final String ACTIVE = """
+            SELECT (h.ended_at AT TIME ZONE :tz)::date AS day, count(DISTINCT hp.user_id) AS n
+            FROM hands h JOIN hand_players hp ON hp.hand_id = h.id
+            WHERE h.ended_at >= :start AND h.ended_at < :end
+            GROUP BY day
+            """;
+    private static final String ACTIVE_IN_RANGE = """
+            SELECT count(DISTINCT hp.user_id)
+            FROM hands h JOIN hand_players hp ON hp.hand_id = h.id
+            WHERE h.ended_at >= :start AND h.ended_at < :end
+            """;
+    private static final String REGISTERED = "SELECT count(*) FROM users WHERE created_at < :end";
+    private static final String SEATED = """
+            SELECT count(DISTINCT s.user_id) AS players, count(DISTINCT s.table_id) AS tables
+            FROM table_seats s JOIN poker_tables t ON t.id = s.table_id
+            WHERE t.status = 'OPEN'
+            """;
+
+    private record Key(int days, ZoneId zone) {
+    }
+
+    private record Totals(Instant computedAt, LocalDate from, LocalDate to, long registered, long signUps,
+                          long activePlayers, long handsPlayed, List<AnalyticsDayResponse> daily) {
+    }
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final Clock clock;
+    private final Map<Key, Totals> cache = new ConcurrentHashMap<>();
+
+    public AnalyticsService(NamedParameterJdbcTemplate jdbc, Clock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    public AnalyticsSummaryResponse summary(AnalyticsRange range, ZoneId zone) {
+        Instant now = clock.instant();
+        Totals totals = totals(new Key(range.days(), zone), now);
+        Map<String, Object> seated = jdbc.queryForMap(SEATED, Map.of());
+        return new AnalyticsSummaryResponse(range.days(), zone.getId(), totals.from(), totals.to(),
+                totals.registered(), totals.signUps(), totals.activePlayers(), totals.handsPlayed(),
+                ((Number) seated.get("players")).longValue(), ((Number) seated.get("tables")).longValue(),
+                totals.computedAt(), totals.daily());
+    }
+
+    /** Forgets the cached numbers (for tests). */
+    void clearCache() {
+        cache.clear();
+    }
+
+    private Totals totals(Key key, Instant now) {
+        LocalDate today = LocalDate.ofInstant(now, key.zone());
+        Totals cached = cache.get(key);
+        // A new day means new days on the charts, even if the cached numbers are fresh.
+        if (cached != null && cached.computedAt().plus(CACHE_FOR).isAfter(now)
+                && !cached.computedAt().isAfter(now) && cached.to().equals(today)) {
+            return cached;
+        }
+        LocalDate from = today.minusDays(key.days() - 1L);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("tz", key.zone().getId())
+                .addValue("start", Timestamp.from(from.atStartOfDay(key.zone()).toInstant()))
+                .addValue("end", Timestamp.from(today.plusDays(1).atStartOfDay(key.zone()).toInstant()));
+
+        Map<LocalDate, Long> signUps = perDay(SIGN_UPS, params);
+        Map<LocalDate, Long> hands = perDay(HANDS, params);
+        Map<LocalDate, Long> active = perDay(ACTIVE, params);
+        List<AnalyticsDayResponse> daily = new ArrayList<>();
+        for (LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
+            daily.add(new AnalyticsDayResponse(d, signUps.getOrDefault(d, 0L), active.getOrDefault(d, 0L),
+                    hands.getOrDefault(d, 0L)));
+        }
+        Totals totals = new Totals(now, from, today,
+                count(REGISTERED, params),
+                signUps.values().stream().mapToLong(Long::longValue).sum(),
+                count(ACTIVE_IN_RANGE, params),
+                hands.values().stream().mapToLong(Long::longValue).sum(),
+                List.copyOf(daily));
+        if (cache.size() >= MAX_CACHED) {
+            cache.clear();
+        }
+        cache.put(key, totals);
+        return totals;
+    }
+
+    private Map<LocalDate, Long> perDay(String sql, MapSqlParameterSource params) {
+        Map<LocalDate, Long> byDay = new HashMap<>();
+        jdbc.query(sql, params, rs -> {
+            byDay.put(rs.getObject("day", LocalDate.class), rs.getLong("n"));
+        });
+        return byDay;
+    }
+
+    private long count(String sql, MapSqlParameterSource params) {
+        Long n = jdbc.queryForObject(sql, params, Long.class);
+        return n == null ? 0 : n;
+    }
+}
