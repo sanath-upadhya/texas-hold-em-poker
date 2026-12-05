@@ -190,5 +190,90 @@ describe('Friends', () => {
 
     expect(await screen.findByRole('link', { name: 'Your profile' })).toBeInTheDocument();
     expect(screen.queryByText(/want(s)? to be your friend/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Friends online/ })).not.toBeInTheDocument();
+  });
+
+  describe('online status', () => {
+    const presenceFriends = (): FriendResponse[] => [
+      { ...friend('marco', 'DIAMOND'), lastSeenAt: ago(180) },
+      { ...friend('aiko', 'CAT'), lastSeenAt: ago(60 * 24 * 6) },
+      { ...friend('lena.v', 'OWL'), online: true, lastSeenAt: ago(1) },
+      { ...friend('newbie', 'FROG') },
+      {
+        ...friend('priya_k', 'HEART'),
+        online: true,
+        lastSeenAt: ago(0),
+        playing: { kind: 'PUBLIC', tableId: 12, tableName: 'Main Street 1' },
+      },
+      {
+        ...friend('tomasz', 'BEAR'),
+        online: true,
+        lastSeenAt: ago(0),
+        playing: { kind: 'PRIVATE', tableId: null, tableName: null },
+      },
+      {
+        ...friend('kofi', 'FOX'),
+        online: true,
+        lastSeenAt: ago(0),
+        playing: { kind: 'PRACTICE', tableId: null, tableName: null },
+      },
+    ];
+
+    it('lists friends on the profile online first, with where they play or when last seen', async () => {
+      server({ friends: presenceFriends() });
+      renderApp('/profile', validSession());
+
+      const list = await screen.findByRole('list', { name: 'Your friends' });
+      const rows = within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent);
+      expect(rows).toEqual([
+        expect.stringContaining('kofiPracticing'),
+        expect.stringContaining('priya_kPlaying at Main Street 1'),
+        expect.stringContaining('tomaszAt a private table'),
+        expect.stringContaining('lena.vOnline'),
+        expect.stringContaining('marcoLast seen 3 h ago'),
+        expect.stringContaining('aikoLast seen 6 days ago'),
+        expect.stringContaining('newbieOffline'),
+      ]);
+      expect(screen.getByRole('heading', { name: /Your friends/, level: 3 })).toHaveTextContent(
+        'Your friends · 4 online',
+      );
+      // Join is in the lobby, not on the profile.
+      expect(within(list).queryByRole('link', { name: /Join/ })).not.toBeInTheDocument();
+    });
+
+    it('shows friends online in the lobby, with Join for a public table', async () => {
+      server({ friends: presenceFriends() });
+      const { user, router } = renderApp('/lobby', validSession());
+
+      const card = await screen.findByRole('region', { name: 'Friends online · 4' });
+      const online = within(card).getByRole('list', { name: 'Friends online' });
+      expect(within(online).getAllByRole('listitem')).toHaveLength(4);
+      expect(online).not.toHaveTextContent('marco');
+      expect(online).toHaveTextContent('tomaszAt a private table');
+      // Only a public table can be joined.
+      expect(within(card).getAllByRole('link', { name: /^Join/ })).toHaveLength(1);
+
+      await user.click(within(card).getByRole('link', { name: 'Join priya_k at Main Street 1' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/tables/12'));
+    });
+
+    it('lists only the first four online friends in the lobby', async () => {
+      const many = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map((name) => ({
+        ...friend(name),
+        online: true,
+        lastSeenAt: ago(0),
+      }));
+      server({ friends: many });
+      renderApp('/lobby', validSession());
+
+      const card = await screen.findByRole('region', { name: 'Friends online · 6' });
+      expect(within(card).getAllByRole('listitem')).toHaveLength(4);
+      expect(within(card).getByRole('link', { name: 'and 2 more online' })).toHaveAttribute(
+        'href',
+        '/profile#friends',
+      );
+    });
   });
 });

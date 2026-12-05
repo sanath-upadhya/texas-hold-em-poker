@@ -12,11 +12,12 @@ import { Alert } from '../../ui/Alert';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { sentAgo } from '../private/format';
+import { PresenceAvatar, PresenceLine } from './FriendPresence';
+import { byPresence, isOnline } from './presence';
 import { useFriends } from './useFriends';
 
 const MIN_LETTERS = 2;
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';
-const monthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
 
 /**
  * On the profile: Add friend (search by username), friend requests for you (Accept / Decline),
@@ -54,7 +55,8 @@ export function FriendsSection() {
   const error = accept.error ?? decline.error ?? cancel.error ?? remove.error;
 
   const data = friends.data;
-  const list = data?.friends ?? [];
+  const list = [...(data?.friends ?? [])].sort(byPresence);
+  const onlineCount = list.filter(isOnline).length;
   const received = data?.received ?? [];
   const sent = data?.sent ?? [];
 
@@ -101,7 +103,10 @@ export function FriendsSection() {
 
       {list.length > 0 ? (
         <div className="flex flex-col gap-2">
-          <h3 className={heading}>Your friends</h3>
+          <h3 className={heading}>
+            Your friends
+            {onlineCount > 0 && <span className="text-success"> · {onlineCount} online</span>}
+          </h3>
           <ul
             aria-label="Your friends"
             className="flex flex-col rounded-xl border border-border bg-bg"
@@ -325,12 +330,15 @@ function ReceivedRow({
 function FriendRow({ friend, onRemove }: { friend: FriendResponse; onRemove: () => void }) {
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
-      <Avatar avatar={friend.avatar} username={friend.username} />
+      <PresenceAvatar
+        avatar={friend.avatar}
+        username={friend.username}
+        online={isOnline(friend)}
+        ring="ring-bg"
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[15px] font-medium">{friend.username}</span>
-        <span className="text-[13px] text-muted">
-          Friends since {monthYear.format(new Date(friend.since))}
-        </span>
+        <PresenceLine presence={friend} />
       </div>
       <Button variant="ghost" aria-label={`Remove ${friend.username}`} onClick={onRemove}>
         Remove

@@ -215,7 +215,7 @@ describe('Invites by username', () => {
         { username: 'ace_ricardo', avatar: 'ACE', member: false, invited: false, online: false },
         { username: 'lucky_lena', avatar: 'FOX', member: false, invited: true, online: false },
         { username: 'marco', avatar: 'DIAMOND', member: true, invited: false, online: false },
-        { username: 'river_rat', avatar: 'SHARK', member: false, invited: false, online: false },
+        { username: 'river_rat', avatar: 'SHARK', member: false, invited: false, online: true },
       ],
     });
     const { user } = renderApp('/tables/7', validSession());
@@ -224,6 +224,11 @@ describe('Invites by username', () => {
 
     const friends = await within(dialog).findByRole('list', { name: 'Friends' });
     expect(within(dialog).getByText('Your friends · 4')).toBeInTheDocument();
+    // Online friends come first and say so.
+    const rows = within(friends).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('river_ratOnline');
+    expect(rows[1]).toHaveTextContent('ace_ricardo');
+    expect(rows[1]).not.toHaveTextContent('Online');
     expect(friends).toHaveTextContent('marcoAt this table');
     expect(friends).toHaveTextContent('lucky_lenaInvited');
     await user.click(within(friends).getByRole('button', { name: 'Invite river_rat' }));

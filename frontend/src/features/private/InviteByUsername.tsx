@@ -8,6 +8,7 @@ import type {
 } from '../../core/api/types';
 import { Alert } from '../../ui/Alert';
 import { Avatar } from '../../ui/Avatar';
+import { PresenceAvatar } from '../friends/FriendPresence';
 import { Button } from '../../ui/Button';
 
 const MIN_LETTERS = 2;
@@ -65,7 +66,10 @@ export function InviteByUsername({ tableId }: { tableId: number }) {
   });
   const error = invite.error ?? cancel.error;
 
-  const allFriends = Array.isArray(friends.data) ? friends.data : [];
+  // Online friends first (the server lists them A to Z).
+  const allFriends = (Array.isArray(friends.data) ? friends.data : []).toSorted(
+    (a, b) => Number(b.online) - Number(a.online),
+  );
   const friendNames = new Set(allFriends.map((f) => f.username.toLowerCase()));
   const shownFriends = typed
     ? allFriends.filter((f) => f.username.toLowerCase().includes(typed))
@@ -203,11 +207,19 @@ function PlayerRow({
   const end = at < 0 ? 0 : at + term.length;
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
-      <Avatar avatar={player.avatar} username={player.username} />
-      <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
-        {at > 0 && player.username.slice(0, at)}
-        <strong className="text-accent">{at < 0 ? '' : player.username.slice(at, end)}</strong>
-        {player.username.slice(at < 0 ? 0 : end)}
+      <PresenceAvatar
+        avatar={player.avatar}
+        username={player.username}
+        online={player.online}
+        ring="ring-bg"
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[15px] font-medium">
+          {at > 0 && player.username.slice(0, at)}
+          <strong className="text-accent">{at < 0 ? '' : player.username.slice(at, end)}</strong>
+          {player.username.slice(at < 0 ? 0 : end)}
+        </span>
+        {player.online && <span className="text-[13px] text-success">Online</span>}
       </span>
       {player.member ? (
         <span className="text-[13px] text-muted">At this table</span>
