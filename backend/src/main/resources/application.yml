@@ -118,6 +118,13 @@ app:
     max-waiting-invites: 20
     # How often the app checks for new invites (the lobby cards and the Lobby tab badge).
     invite-poll-interval: 30s
+  friends:
+    # Friend requests by username. A player has at most max-friends friends and
+    # max-waiting-requests sent requests waiting for an answer; requests don't expire.
+    max-friends: 200
+    max-waiting-requests: 50
+    # How often the app checks for new friend requests (the lobby notice and the avatar dot).
+    poll-interval: 30s
   practice:
     # Practice tables: one player against up to max-bots bots, everyone starting with
     # starting-big-blinds of free practice chips. A table closes after idle-close-after with
