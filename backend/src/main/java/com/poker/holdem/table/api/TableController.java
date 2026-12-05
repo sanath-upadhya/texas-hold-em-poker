@@ -32,10 +32,13 @@ public class TableController {
     private final SocketTickets tickets;
     private final PublicTables publicTables;
     private final PlayDealer dealer;
+    private final com.poker.holdem.table.PrivateTables privateTables;
 
     public TableController(TableService tables, TableGateway gateway, TableResponses responses,
-                           SocketTickets tickets, PublicTables publicTables, PlayDealer dealer) {
+                           SocketTickets tickets, PublicTables publicTables, PlayDealer dealer,
+                           com.poker.holdem.table.PrivateTables privateTables) {
         this.dealer = dealer;
+        this.privateTables = privateTables;
         this.tables = tables;
         this.gateway = gateway;
         this.responses = responses;
@@ -43,9 +46,13 @@ public class TableController {
         this.publicTables = publicTables;
     }
 
+    /** Every open public table, and the private tables the caller is a member of. */
     @GetMapping
-    public List<TableSummaryResponse> list() {
-        return tables.listTables().stream().map(responses::summary).toList();
+    public List<TableSummaryResponse> list(@AuthenticationPrincipal Jwt jwt) {
+        java.util.Set<Long> mine = privateTables.memberTableIds(userId(jwt));
+        return tables.listTables().stream()
+                .filter(t -> !t.info().isPrivateTable() || mine.contains(t.info().getId()))
+                .map(responses::summary).toList();
     }
 
     /** The clock speeds players can pick, the default first. */

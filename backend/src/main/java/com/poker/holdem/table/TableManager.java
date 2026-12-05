@@ -46,6 +46,7 @@ public class TableManager {
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final PublicTableProperties props;
+    private final PrivateTableProperties privateProps;
     private final String nodeId;
     private final long roleTtlMillis;
     private final ScheduledExecutorService scheduler =
@@ -53,9 +54,16 @@ public class TableManager {
     private volatile boolean leading;
 
     public TableManager(JdbcClient jdbc, TransactionTemplate tx, PublicTableProperties props, ClusterProperties cluster) {
+        this(jdbc, tx, props, PrivateTableProperties.defaults(), cluster);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TableManager(JdbcClient jdbc, TransactionTemplate tx, PublicTableProperties props,
+                        PrivateTableProperties privateProps, ClusterProperties cluster) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.props = props;
+        this.privateProps = privateProps;
         this.nodeId = cluster.nodeId();
         // Long enough that the holder renews it a few times before it could run out.
         this.roleTtlMillis = Math.max(cluster.leaseTtl().toMillis(), props.interval().multipliedBy(3).toMillis());
@@ -96,9 +104,10 @@ public class TableManager {
                 .param("node", nodeId).param("ttl", roleTtlMillis).param("r", ROLE).update() == 1;
     }
 
-    /** One pass over every level. */
+    /** One pass over every level, then the private tables. */
     void manage() {
         markEmptyTables();
+        closeIdlePrivateTables();
         for (Level level : props.levels()) {
             for (Speed speed : props.speeds()) {
                 manage(level, speed);
@@ -144,13 +153,28 @@ public class TableManager {
         }
     }
 
-    /** Records when each managed table became empty (and forgets it once someone sits). */
+    /** Closes private tables nobody has sat at for {@code app.private-tables.empty-close-after}. */
+    void closeIdlePrivateTables() {
+        List<Long> idle = jdbc.sql("""
+                SELECT id FROM poker_tables
+                WHERE status = 'OPEN' AND host_user_id IS NOT NULL
+                  AND empty_since <= now() - :after * interval '1 millisecond'
+                ORDER BY id
+                """).param("after", privateProps.emptyCloseAfter().toMillis()).query(Long.class).list();
+        for (long id : idle) {
+            if (close(id)) {
+                log.info("Private table closed: table={} reason=empty", id);
+            }
+        }
+    }
+
+    /** Records when each managed or private table became empty (and forgets it once someone sits). */
     private void markEmptyTables() {
         jdbc.sql("""
                 UPDATE poker_tables t SET empty_since = CASE
                     WHEN EXISTS (SELECT 1 FROM table_seats s WHERE s.table_id = t.id) THEN NULL
                     ELSE coalesce(t.empty_since, now()) END
-                WHERE t.status = 'OPEN' AND t.stake_level IS NOT NULL
+                WHERE t.status = 'OPEN' AND (t.stake_level IS NOT NULL OR t.host_user_id IS NOT NULL)
                 """).update();
     }
 

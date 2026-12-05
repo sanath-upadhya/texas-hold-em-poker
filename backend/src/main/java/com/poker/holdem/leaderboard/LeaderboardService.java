@@ -16,9 +16,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * Ranks players by net chips won in the period's hands at the public tables (practice hands are
- * never saved, and top-ups and buy-ins aren't hands, so neither counts). Ties go to more hands won,
- * then the name. Deleted accounts keep their place as "Deleted player". Each period's ranking is
+ * Ranks players by net chips won in the period's hands at the public tables. Private-table hands
+ * don't count (friends could pass chips to each other to climb), practice hands are never saved,
+ * and top-ups and buy-ins aren't hands. Ties go to more hands won, then the name. Deleted accounts keep their place as "Deleted player". Each period's ranking is
  * worked out at most once a minute per server.
  */
 @Service
@@ -39,7 +39,8 @@ public class LeaderboardService {
                            SELECT 1 FROM pot_winners w JOIN pots p ON p.id = w.pot_id
                            WHERE p.hand_id = hp.hand_id AND w.user_id = hp.user_id)) AS won
                 FROM hand_players hp JOIN hands h ON h.id = hp.hand_id
-                WHERE h.ended_at >= :from
+                JOIN poker_tables pt ON pt.id = h.table_id
+                WHERE h.ended_at >= :from AND pt.host_user_id IS NULL
                 GROUP BY hp.user_id
             ) t JOIN users u ON u.id = t.user_id
             ORDER BY t.net DESC, t.won DESC, lower(u.username), u.id

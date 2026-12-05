@@ -106,6 +106,12 @@ app:
     speeds:
       - { id: normal, name: Normal }
       - { id: turbo, name: Turbo, action-timeout: 15s, time-bank: 20s }
+  private-tables:
+    # Tables a player opens and invites friends to with a link. One open per host; a table
+    # closes after empty-close-after with nobody seated (or when the host closes it).
+    empty-close-after: 30m
+    min-seats: 2
+    max-seats: 9
   practice:
     # Practice tables: one player against up to max-bots bots, everyone starting with
     # starting-big-blinds of free practice chips. A table closes after idle-close-after with

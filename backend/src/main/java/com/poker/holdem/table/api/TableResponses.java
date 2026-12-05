@@ -79,7 +79,7 @@ public class TableResponses {
                 view.street() == null ? "WAITING" : view.street().name(), codes(view.board()), view.potTotal(),
                 view.currentBet(), view.toActSeat(), yourSeat, seats, legal, actionClock(turnClock), info.getSpeed(),
                 speedName(info.getSpeed()), tables.clockOf(info).actionTimeout().toSeconds(),
-                tables.clockOf(info).timeBank().toSeconds(), view.canShowCards(), false);
+                tables.clockOf(info).timeBank().toSeconds(), view.canShowCards(), false, info.isPrivateTable());
     }
 
     private TableStateResponse practiceState(long tableId, TableView view, String viewerId, TurnClock turnClock) {
@@ -97,7 +97,7 @@ public class TableResponses {
                 view.handNumber(), view.buttonSeat(), view.street() == null ? "WAITING" : view.street().name(),
                 codes(view.board()), view.potTotal(), view.currentBet(), view.toActSeat(), yourSeat, seats,
                 legal(view), actionClock(turnClock), s.speed(), s.speedName(), s.clock().actionTimeout().toSeconds(),
-                s.clock().timeBank().toSeconds(), view.canShowCards(), true);
+                s.clock().timeBank().toSeconds(), view.canShowCards(), true, false);
     }
 
     private static SeatResponse seat(TableView.SeatView s, com.poker.holdem.persistence.entity.Avatar avatar) {

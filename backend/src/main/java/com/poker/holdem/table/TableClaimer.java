@@ -40,6 +40,7 @@ public class TableClaimer {
 
     private final TableService tables;
     private final TableLeases leases;
+    private final PrivateTables privateTables;
     private final ClusterProperties props;
     private final ScheduledExecutorService scheduler =
             Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("table-claimer").daemon().factory());
@@ -47,8 +48,9 @@ public class TableClaimer {
     private int round;
     private volatile boolean leaving;
 
-    public TableClaimer(TableService tables, TableLeases leases, ClusterProperties props) {
+    public TableClaimer(TableService tables, TableLeases leases, PrivateTables privateTables, ClusterProperties props) {
         this.tables = tables;
+        this.privateTables = privateTables;
         this.leases = leases;
         this.props = props;
         this.roundsPerRebalance = (int) Math.max(1,
@@ -76,6 +78,7 @@ public class TableClaimer {
                 log.warn("Table leases lost on renewal: node={} tables={}", leases.nodeId(), lost);
             }
             stopClosedTables();
+            finishClosingTables();
             leases.heartbeat(tables.runningTables().size(), props.maxTables());
             if (props.autoClaim()) {
                 claimTables();
@@ -93,6 +96,13 @@ public class TableClaimer {
         for (long tableId : leases.closedAmong(tables.runningTables())) {
             tables.close(tableId);
             log.info("Closed table stopped: table={} node={}", tableId, leases.nodeId());
+        }
+    }
+
+    /** Closes the private tables here that their host closed, once their hand ends. */
+    private void finishClosingTables() {
+        for (long tableId : privateTables.closingAmong(tables.runningTables())) {
+            tables.closeAfterHand(tableId);
         }
     }
 

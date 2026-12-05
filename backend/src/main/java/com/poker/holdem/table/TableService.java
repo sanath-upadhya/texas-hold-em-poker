@@ -75,6 +75,8 @@ public class TableService {
     private final Map<Long, LiveTable> live = new ConcurrentHashMap<>();
     /** Settings of every table that ran here, kept after it moves (to answer a request that raced the move). */
     private final Map<Long, PokerTableEntity> infos = new ConcurrentHashMap<>();
+    /** Private tables their host closed: finishing their hand, then cashing everyone out. */
+    private final Map<Long, CompletableFuture<Void>> closings = new ConcurrentHashMap<>();
     /** Tables being handed to another server: finishing their hand, then closing. */
     private final Map<Long, CompletableFuture<Void>> handoffs = new ConcurrentHashMap<>();
     private final List<java.util.function.LongConsumer> startListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -193,6 +195,9 @@ public class TableService {
                 PokerTableEntity current = tables.findAndLockById(tableId).orElseThrow();
                 if (current.getStatus() != TableStatus.OPEN) {
                     throw new IllegalActionException("This table has closed");
+                }
+                if (current.getCloseRequestedAt() != null) {
+                    throw new IllegalActionException("This table is closing");
                 }
                 UserEntity user = users.findById(userId).orElseThrow(() -> new IllegalActionException("Unknown user"));
                 if (user.getChipBalance() < buyIn) {
@@ -345,6 +350,70 @@ public class TableService {
             log.debug("A table handoff failed: node={} error={}", leases.nodeId(), e.toString());
         }
         closeAll();
+    }
+
+    /**
+     * Closes a private table for good (its host asked to): the running hand plays on to its end,
+     * no new one starts, then every player's stack goes back to their balance, the table is marked
+     * closed and stops here. The result completes once it has stopped. If this server stops first,
+     * the next one to run the table does it again.
+     */
+    public CompletableFuture<Void> closeAfterHand(long tableId) {
+        LiveTable table = live.get(tableId);
+        if (table == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        synchronized (closings) {
+            CompletableFuture<Void> running = closings.get(tableId);
+            if (running != null) {
+                return running;
+            }
+            log.info("Table closing after the hand: table={} node={}", tableId, leases.nodeId());
+            CompletableFuture<Void> done = table.actor().drain()
+                    .thenCompose(ignored -> table.actor().call(ctx -> {
+                        cashOutEveryone(ctx, tableId);
+                        return null;
+                    }))
+                    // Not on the actor's thread: closing waits for it.
+                    .thenRunAsync(() -> {
+                        if (live.get(tableId) == table) {
+                            close(tableId);
+                        }
+                    }, r -> Thread.ofVirtual().name("closing-" + tableId).start(r));
+            closings.put(tableId, done);
+            done.whenComplete((ok, error) -> {
+                closings.remove(tableId, done);
+                if (error != null) {
+                    log.warn("Table did not close: table={} error={}", tableId, error.toString());
+                }
+            });
+            return done;
+        }
+    }
+
+    /** On the actor's thread, between hands: every stack back to its player's balance, table closed. */
+    private void cashOutEveryone(TableActor.Context ctx, long tableId) {
+        List<TableView.SeatView> seated = ctx.engine().view(null).seats();
+        tx.executeWithoutResult(status -> {
+            leases.fence(tableId);
+            for (TableView.SeatView seat : seated) {
+                UUID userId = UUID.fromString(seat.playerId());
+                seats.findByTableIdAndUserId(tableId, userId).ifPresent(seats::delete);
+                if (seat.stack() > 0) {
+                    UserEntity user = users.findById(userId).orElseThrow();
+                    user.credit(seat.stack());
+                    transactions.save(new ChipTransactionEntity(user, ChipTransactionType.CASH_OUT, seat.stack(),
+                            user.getChipBalance(), tables.getReferenceById(tableId)));
+                }
+            }
+            PokerTableEntity info = tables.findById(tableId).orElseThrow();
+            info.setStatus(TableStatus.CLOSED);
+        });
+        for (TableView.SeatView seat : seated) {
+            ctx.apply(new Command.StandUp(seat.playerId()));
+            gameLog.playerLeft(tableId, seat.seat(), seat.name(), seat.stack());
+        }
+        log.info("Table cashed out and closed: table={} players={}", tableId, seated.size());
     }
 
     /** Running tables not already being handed off, fewest seated players first. */

@@ -229,6 +229,34 @@ class TableManagerTest {
         assertThat(tables.runningTables()).doesNotContain(table);
     }
 
+    @Test
+    void closesPrivateTablesNobodySatAtForLong() {
+        UUID host = createUser();
+        TableManager quick = new TableManager(jdbc, tx, new PublicTableProperties(false, Duration.ofSeconds(10),
+                Duration.ofHours(1), List.of(), null), new PrivateTableProperties(Duration.ZERO, null, null),
+                new ClusterProperties("node-" + UUID.randomUUID(), null, null, null, false));
+        long empty = privateTable(host);
+        long busy = privateTable(createUser());
+        UUID player = seat(busy, 0);
+        try {
+            quick.manage(); // notes when each became empty
+            quick.manage();
+            assertThat(status(empty)).isEqualTo("CLOSED");
+            assertThat(status(busy)).isEqualTo("OPEN");
+        } finally {
+            jdbc.sql("DELETE FROM table_seats WHERE user_id = :u").param("u", player).update();
+            jdbc.sql("DELETE FROM poker_tables WHERE id IN (:t)").param("t", List.of(empty, busy)).update();
+        }
+    }
+
+    private long privateTable(UUID host) {
+        return jdbc.sql("""
+                INSERT INTO poker_tables (name, max_seats, small_blind, big_blind, ante, min_buy_in, max_buy_in,
+                                          host_user_id)
+                VALUES ('Friends', 6, 5, 10, 0, 100, 1000, :h) RETURNING id
+                """).param("h", host).query(Long.class).single();
+    }
+
     private UUID seat(long tableId, int seat) {
         UUID user = createUser();
         jdbc.sql("INSERT INTO table_seats (table_id, seat_index, user_id, stack) VALUES (:t, :s, :u, 100)")

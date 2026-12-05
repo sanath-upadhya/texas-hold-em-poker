@@ -118,6 +118,16 @@ class LeaderboardApiTest extends ApiTestBase {
     }
 
     @Test
+    void privateTableHandsDontCount() throws Exception {
+        saveHand(recently(), bob, Map.of(bob, 20L, alice, -20L));
+        jdbc.update("UPDATE poker_tables SET host_user_id = ? WHERE id = ?", bob.getId(), table.getId());
+
+        board(aliceToken, "")
+                .andExpect(jsonPath("$.entries.length()").value(0))
+                .andExpect(jsonPath("$.you").isEmpty());
+    }
+
+    @Test
     void youAreNullUntilYouPlayAHand() throws Exception {
         saveHand(recently(), bob, Map.of(bob, 20L, carol, -20L));
 
