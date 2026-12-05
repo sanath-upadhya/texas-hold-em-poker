@@ -156,6 +156,10 @@ Give a role in either of two ways:
 
 After `docker compose down -v` the database is new, so make yourself admin again with the script.
 
+### `GET /api/analytics/summary?days=30&tz=Europe/London`
+
+Analytics and Admin only. Site-wide numbers for the last `days` days (7, 30 or 90; default 30, today included), with days cut in `tz` (a named IANA zone; default `UTC`): `registered` (every account so far, deleted ones too), `signUps`, `activePlayers` (dealt into at least one public or private hand), `handsPlayed`, plus `daily` (one entry per day, oldest first, with `signUps`, `activePlayers`, `handsPlayed`). Practice hands are never saved and bots aren't accounts, so neither counts. These are worked out at most every 5 minutes (`updatedAt`); `playingNow` and `tablesInPlay` (players seated at open tables) are always live. `400` with `errors.days` or `errors.tz` for other values.
+
 ## API
 
 Browsable API docs: http://localhost:8080/swagger-ui.html (machine-readable: `/v3/api-docs`, from which the frontend generates its types).
