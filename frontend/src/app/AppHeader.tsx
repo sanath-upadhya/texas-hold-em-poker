@@ -13,7 +13,7 @@ const TABS = [
   { to: '/rules', label: 'Rules' },
 ];
 
-function Tabs({ className = '' }: { className?: string }) {
+function Tabs({ className = '', invites = 0 }: { className?: string; invites?: number }) {
   return (
     <nav aria-label="Main" className={className}>
       <ul className="flex h-full">
@@ -30,11 +30,32 @@ function Tabs({ className = '' }: { className?: string }) {
               }
             >
               {tab.label}
+              {tab.to === '/lobby' && <InviteBadge count={invites} />}
             </NavLink>
           </li>
         ))}
       </ul>
     </nav>
+  );
+}
+
+/**
+ * How many private-table invites are waiting: a count from `sm` up, a dot on phones (where the
+ * five tabs leave no room for more). The count is in the tab's name for screen readers.
+ */
+function InviteBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label = count === 1 ? '1 invite' : `${count} invites`;
+  return (
+    <>
+      <span className="sr-only">, {label}</span>
+      <span
+        aria-hidden="true"
+        className="ml-1 inline-block size-2 shrink-0 rounded-full bg-accent sm:ml-1.5 sm:inline-grid sm:size-auto sm:min-w-5 sm:place-items-center sm:px-1.5 sm:text-[12px] sm:font-bold sm:leading-5 sm:text-on-accent"
+      >
+        <span className="hidden sm:inline">{count}</span>
+      </span>
+    </>
   );
 }
 
@@ -46,11 +67,14 @@ export function AppHeader({
   username,
   avatar,
   balance,
+  invites = 0,
   onLogout,
 }: {
   username?: string;
   avatar?: AvatarKey;
   balance?: number;
+  /** Private-table invites waiting for an answer (a badge on the Lobby tab). */
+  invites?: number;
   onLogout: () => void;
 }) {
   return (
@@ -58,7 +82,7 @@ export function AppHeader({
       <div className="flex h-16 items-center justify-between gap-4 px-4 md:px-7">
         <div className="flex h-full items-center gap-6">
           <Logo className="text-[17px]" />
-          <Tabs className="hidden h-full sm:block" />
+          <Tabs className="hidden h-full sm:block" invites={invites} />
         </div>
         <div className="flex items-center gap-2 md:gap-3.5">
           {balance !== undefined && (
@@ -96,7 +120,7 @@ export function AppHeader({
           </button>
         </div>
       </div>
-      <Tabs className="h-12 border-t border-border sm:hidden" />
+      <Tabs className="h-12 border-t border-border sm:hidden" invites={invites} />
     </header>
   );
 }

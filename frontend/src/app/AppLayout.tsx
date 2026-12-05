@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Outlet } from 'react-router';
+import { useInvitations } from '../features/private/useInvitations';
 import { AppHeader } from './AppHeader';
 import { useAuth, useServices } from './services';
 
@@ -10,6 +11,7 @@ export function AppLayout() {
   // Shared with the lobby (same query key), so it's fetched once.
   const me = useQuery({ queryKey: ['me'], queryFn: api.me });
   const user = me.data ?? cachedUser;
+  const invitations = useInvitations();
 
   return (
     <div className="flex flex-1 flex-col">
@@ -17,6 +19,7 @@ export function AppLayout() {
         username={user?.username}
         avatar={user?.avatar}
         balance={user?.chipBalance}
+        invites={invitations.data?.length ?? 0}
         onLogout={() => auth.getState().signOut()}
       />
       <Outlet />

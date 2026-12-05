@@ -2,6 +2,8 @@ import type {
   PrivateTableInviteResponse,
   PrivateTableOptionsResponse,
   PrivateTableResponse,
+  ReceivedInviteResponse,
+  SentInviteResponse,
 } from '../core/api/types';
 
 export const privateOptions: PrivateTableOptionsResponse = {
@@ -81,6 +83,44 @@ export function invite(
     timeBankSeconds: 20,
     member: false,
     closing: false,
+    ...overrides,
+  };
+}
+
+/** priya invited you to her table, two minutes ago. */
+export function receivedInvite(
+  overrides: Partial<ReceivedInviteResponse> = {},
+): ReceivedInviteResponse {
+  return {
+    id: 31,
+    invitedBy: 'priya',
+    invitedByAvatar: 'HEART',
+    sentAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+    tableId: 9,
+    name: "Priya's kitchen table",
+    smallBlind: 5,
+    bigBlind: 10,
+    ante: 0,
+    minBuyIn: 200,
+    maxBuyIn: 1000,
+    maxSeats: 6,
+    players: 2,
+    speed: 'turbo',
+    speedName: 'Turbo',
+    actionSeconds: 15,
+    timeBankSeconds: 20,
+    ...overrides,
+  };
+}
+
+/** An invite alice sent from her table. */
+export function sentInvite(overrides: Partial<SentInviteResponse> = {}): SentInviteResponse {
+  return {
+    id: 41,
+    username: 'marco',
+    avatar: 'DIAMOND',
+    status: 'WAITING',
+    sentAt: new Date().toISOString(),
     ...overrides,
   };
 }

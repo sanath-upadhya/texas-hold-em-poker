@@ -8,6 +8,7 @@ import type {
   HandDetailResponse,
   HandListResponse,
   HandStatsResponse,
+  InvitablePlayerResponse,
   LeaderboardPeriod,
   LeaderboardResponse,
   LoginRequest,
@@ -20,9 +21,11 @@ import type {
   PrivateTableInviteResponse,
   PrivateTableOptionsResponse,
   PrivateTableResponse,
+  ReceivedInvitesResponse,
   RegisterRequest,
   ResetPasswordRequest,
   SitDownRequest,
+  SentInviteResponse,
   SocketTicketResponse,
   StakeLevelResponse,
   TableSpeedResponse,
@@ -165,6 +168,33 @@ export function createEndpoints(api: ApiClient) {
       api<PrivateTableResponse>(`/api/private-tables/invites/${encodeURIComponent(code)}/join`, {
         method: 'POST',
       }),
+    /** Host only: players whose username starts with `q` (2+ letters), up to 8. */
+    searchPlayers: (tableId: number, q: string) =>
+      api<InvitablePlayerResponse[]>(
+        `/api/private-tables/${tableId}/players?q=${encodeURIComponent(q)}`,
+      ),
+    /** Host only: everyone invited by username, newest first. */
+    sentInvites: (tableId: number) =>
+      api<SentInviteResponse[]>(`/api/private-tables/${tableId}/invites`),
+    /** Host only: invites a player by username; they see it in the lobby. */
+    invitePlayer: (tableId: number, username: string) =>
+      api<SentInviteResponse>(`/api/private-tables/${tableId}/invites`, {
+        method: 'POST',
+        json: { username },
+      }),
+    /** Host only: takes back an invite. */
+    cancelInvite: (tableId: number, inviteId: number) =>
+      api<void>(`/api/private-tables/${tableId}/invites/${inviteId}`, { method: 'DELETE' }),
+    /** Invites waiting for your answer, and how often to check again. */
+    invitations: () => api<ReceivedInvitesResponse>('/api/private-tables/invitations'),
+    /** Joins the table you were invited to. */
+    acceptInvite: (inviteId: number) =>
+      api<PrivateTableResponse>(`/api/private-tables/invitations/${inviteId}/accept`, {
+        method: 'POST',
+      }),
+    /** Declines an invite. */
+    declineInvite: (inviteId: number) =>
+      api<void>(`/api/private-tables/invitations/${inviteId}/decline`, { method: 'POST' }),
     /** A one-time ticket for opening the table WebSocket (valid for 30 s). */
     socketTicket: () => api<SocketTicketResponse>('/api/tables/socket-ticket', { method: 'POST' }),
   };

@@ -5,6 +5,7 @@ import type { PrivateTableResponse } from '../../core/api/types';
 import { inviteLink, inviteMessage } from '../../core/privateTables/invite';
 import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
+import { InviteByUsername } from './InviteByUsername';
 
 /**
  * At a private table: the invite link and code to send friends, with Copy and (where the device
@@ -149,6 +150,8 @@ export function InviteDialog({
             </Button>
           )}
         </div>
+
+        {table.host && !table.closing && <InviteByUsername tableId={table.id} />}
 
         {table.host && (
           <div className="flex flex-col gap-3 border-t border-border pt-4">
