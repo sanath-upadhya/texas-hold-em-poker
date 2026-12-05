@@ -191,6 +191,22 @@ public class PrivateTables implements TableAccess {
                 .orElseThrow(() -> new NoSuchElementException("No private table " + tableId));
     }
 
+    /** The open private table with this id, whoever asks. */
+    Optional<PrivateTable> find(long tableId) {
+        return jdbc.sql(SELECT + "WHERE t.id = :t AND t.status = 'OPEN'").param("t", tableId)
+                .query(PrivateTables::row).optional();
+    }
+
+    /** Makes the user a member of the table (once is enough). */
+    void addMember(long tableId, UUID userId) {
+        int added = jdbc.sql("""
+                INSERT INTO private_table_members (table_id, user_id) VALUES (:t, :u) ON CONFLICT DO NOTHING
+                """).param("t", tableId).param("u", userId).update();
+        if (added == 1) {
+            log.info("Private table joined: table={} user={}", tableId, userId);
+        }
+    }
+
     /**
      * The open private table with this invite code (any letter case).
      *
@@ -220,12 +236,7 @@ public class PrivateTables implements TableAccess {
         if (table.closing()) {
             throw new IllegalActionException("This table is closing");
         }
-        int added = jdbc.sql("""
-                INSERT INTO private_table_members (table_id, user_id) VALUES (:t, :u) ON CONFLICT DO NOTHING
-                """).param("t", table.id()).param("u", userId).update();
-        if (added == 1) {
-            log.info("Private table joined: table={} user={}", table.id(), userId);
-        }
+        addMember(table.id(), userId);
         return get(table.id(), userId);
     }
 
@@ -282,7 +293,7 @@ public class PrivateTables implements TableAccess {
         return !isPrivate || isMember(tableId, userId);
     }
 
-    private static void requireHost(PrivateTable table, UUID userId) {
+    static void requireHost(PrivateTable table, UUID userId) {
         if (!table.hostedBy(userId)) {
             throw new IllegalActionException("Only the host can do that");
         }

@@ -48,6 +48,26 @@ export type PrivateTableInviteResponse = Omit<
   components['schemas']['PrivateTableInviteResponse'],
   'hostAvatar'
 > & { hostAvatar: Avatar | null };
+export type InvitePlayerRequest = components['schemas']['InvitePlayerRequest'];
+/** A player the host's search found. `avatar` is null if they never picked one. */
+export type InvitablePlayerResponse = Omit<
+  components['schemas']['InvitablePlayerResponse'],
+  'avatar'
+> & { avatar: Avatar | null };
+/** An invite the host sent. */
+export type SentInviteResponse = Omit<components['schemas']['SentInviteResponse'], 'avatar'> & {
+  avatar: Avatar | null;
+};
+export type SentInviteStatus = SentInviteResponse['status'];
+/** An invite waiting for your answer. `invitedByAvatar` is null for a deleted host. */
+export type ReceivedInviteResponse = Omit<
+  components['schemas']['ReceivedInviteResponse'],
+  'invitedByAvatar'
+> & { invitedByAvatar: Avatar | null };
+export type ReceivedInvitesResponse = Omit<
+  components['schemas']['ReceivedInvitesResponse'],
+  'invites'
+> & { invites: ReceivedInviteResponse[] };
 export type HandListResponse = components['schemas']['HandListResponse'];
 export type HandSummaryResponse = components['schemas']['HandSummaryResponse'];
 export type HandStatsResponse = components['schemas']['HandStatsResponse'];

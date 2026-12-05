@@ -233,7 +233,7 @@ class TableManagerTest {
     void closesPrivateTablesNobodySatAtForLong() {
         UUID host = createUser();
         TableManager quick = new TableManager(jdbc, tx, new PublicTableProperties(false, Duration.ofSeconds(10),
-                Duration.ofHours(1), List.of(), null), new PrivateTableProperties(Duration.ZERO, null, null),
+                Duration.ofHours(1), List.of(), null), new PrivateTableProperties(Duration.ZERO, null, null, null, null, null),
                 new ClusterProperties("node-" + UUID.randomUUID(), null, null, null, false));
         long empty = privateTable(host);
         long busy = privateTable(createUser());

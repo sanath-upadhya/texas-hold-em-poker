@@ -1,5 +1,6 @@
 package com.poker.holdem.table.api;
 
+import com.poker.holdem.table.PrivateTableInvites;
 import com.poker.holdem.table.PrivateTables;
 import com.poker.holdem.table.PrivateTables.PrivateTable;
 import com.poker.holdem.table.practice.PracticeTables;
@@ -9,11 +10,13 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -23,6 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
  * only they can open it through {@code /api/tables/{id}} and the WebSocket (others get 404). Play
  * goes through those like at any table, with buy-ins from the chip balance. Hands there show in
  * the hand history but don't count on the leaderboard.
+ *
+ * <p>The host can also invite players by username ({@code /{tableId}/players}, {@code /{tableId}/invites});
+ * they see the invite in the lobby ({@code /invitations}) and join or decline it.
  */
 @RestController
 @RequestMapping("/api/private-tables")
@@ -31,9 +37,11 @@ public class PrivateTableController {
     static final String DELETED_PLAYER = "Deleted player";
 
     private final PrivateTables privateTables;
+    private final PrivateTableInvites invites;
 
-    public PrivateTableController(PrivateTables privateTables) {
+    public PrivateTableController(PrivateTables privateTables, PrivateTableInvites invites) {
         this.privateTables = privateTables;
+        this.invites = invites;
     }
 
     /** The choices for a new private table. */
@@ -115,6 +123,74 @@ public class PrivateTableController {
     public PrivateTableResponse join(@AuthenticationPrincipal Jwt jwt, @PathVariable String code) {
         UUID user = userId(jwt);
         return response(privateTables.join(code, user), user);
+    }
+
+    /** Host only: players whose username starts with {@code q} (at least 2 letters), up to 8. */
+    @GetMapping("/{tableId}/players")
+    public List<InvitablePlayerResponse> searchPlayers(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId,
+                                                       @RequestParam(defaultValue = "") String q) {
+        return invites.search(tableId, userId(jwt), q).stream()
+                .map(p -> new InvitablePlayerResponse(p.username(), p.avatar(), p.member(), p.invited()))
+                .toList();
+    }
+
+    /** Host only: everyone invited by username, newest first, with how each invite stands. */
+    @GetMapping("/{tableId}/invites")
+    public List<SentInviteResponse> sentInvites(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
+        return invites.sent(tableId, userId(jwt)).stream().map(PrivateTableController::sentResponse).toList();
+    }
+
+    /**
+     * Host only: invites a player by username; they see it in the lobby. 400 for an unknown
+     * player, 409 if they're at the table already or too many invites are waiting.
+     */
+    @PostMapping("/{tableId}/invites")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SentInviteResponse invitePlayer(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId,
+                                           @Valid @RequestBody InvitePlayerRequest request) {
+        return sentResponse(invites.invite(tableId, userId(jwt), request.username()));
+    }
+
+    /** Host only: takes back an invite. */
+    @DeleteMapping("/{tableId}/invites/{inviteId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelInvite(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId,
+                             @PathVariable long inviteId) {
+        invites.cancel(tableId, userId(jwt), inviteId);
+    }
+
+    /** Invites waiting for your answer, and how often to check for new ones. */
+    @GetMapping("/invitations")
+    public ReceivedInvitesResponse invitations(@AuthenticationPrincipal Jwt jwt) {
+        return new ReceivedInvitesResponse(invites.properties().invitePollInterval().toSeconds(),
+                invites.received(userId(jwt)).stream().map(this::receivedResponse).toList());
+    }
+
+    /** Joins the table you were invited to (404 if the invite was cancelled, lapsed or its table closed). */
+    @PostMapping("/invitations/{inviteId}/accept")
+    public PrivateTableResponse acceptInvite(@AuthenticationPrincipal Jwt jwt, @PathVariable long inviteId) {
+        UUID user = userId(jwt);
+        return response(invites.accept(inviteId, user), user);
+    }
+
+    /** Declines an invite: it stops showing, and the host sees Declined. */
+    @PostMapping("/invitations/{inviteId}/decline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void declineInvite(@AuthenticationPrincipal Jwt jwt, @PathVariable long inviteId) {
+        invites.decline(inviteId, userId(jwt));
+    }
+
+    private static SentInviteResponse sentResponse(PrivateTableInvites.Sent s) {
+        return new SentInviteResponse(s.id(), s.username(), s.avatar(), s.status(), s.sentAt());
+    }
+
+    private ReceivedInviteResponse receivedResponse(PrivateTableInvites.Received r) {
+        PrivateTable t = r.table();
+        Clock clock = clock(t.speed());
+        return new ReceivedInviteResponse(r.id(), r.inviterDeleted() ? DELETED_PLAYER : r.invitedBy(),
+                r.inviterDeleted() ? null : r.invitedByAvatar(), r.sentAt(), t.id(), t.name(), t.smallBlind(),
+                t.bigBlind(), t.ante(), t.minBuyIn(), t.maxBuyIn(), t.maxSeats(), t.players(), t.speed(), clock.name(),
+                clock.actionSeconds(), clock.timeBankSeconds());
     }
 
     private record Clock(String name, long actionSeconds, long timeBankSeconds) {}
