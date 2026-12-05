@@ -62,6 +62,18 @@ public class PokerTableEntity {
     @Column(name = "time_bank_ms")
     private Long timeBankMs;
 
+    /** The player who opened this private table; null for public tables. */
+    @Column(name = "host_user_id")
+    private java.util.UUID hostUserId;
+
+    /** A private table's current invite code (its link); null for public tables. */
+    @Column(name = "invite_code", length = 12)
+    private String inviteCode;
+
+    /** When the host asked to close this private table (it closes once the hand ends). */
+    @Column(name = "close_requested_at")
+    private Instant closeRequestedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -139,6 +151,23 @@ public class PokerTableEntity {
 
     public Long getTimeBankMs() {
         return timeBankMs;
+    }
+
+    /** True for a private table (one a player opened and invites friends to). */
+    public boolean isPrivateTable() {
+        return hostUserId != null;
+    }
+
+    public java.util.UUID getHostUserId() {
+        return hostUserId;
+    }
+
+    public String getInviteCode() {
+        return inviteCode;
+    }
+
+    public Instant getCloseRequestedAt() {
+        return closeRequestedAt;
     }
 
     public Instant getCreatedAt() {

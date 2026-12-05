@@ -4,6 +4,7 @@ export function summary(overrides: Partial<HandSummaryResponse> = {}): HandSumma
   return {
     id: 1284,
     tableName: 'Main Street',
+    privateTable: false,
     smallBlind: 5,
     bigBlind: 10,
     ante: 0,
@@ -32,6 +33,7 @@ export function detail(overrides: Partial<HandDetailResponse> = {}): HandDetailR
   return {
     id: 1284,
     tableName: 'Main Street',
+    privateTable: false,
     handNumber: 1284,
     smallBlind: 5,
     bigBlind: 10,

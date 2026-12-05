@@ -33,6 +33,21 @@ export type PracticeTableResponse = components['schemas']['PracticeTableResponse
 export type PracticeOptionsResponse = components['schemas']['PracticeOptionsResponse'];
 export type PracticeDifficultyResponse = components['schemas']['PracticeDifficultyResponse'];
 export type PracticeBlindsResponse = components['schemas']['PracticeBlindsResponse'];
+export type CreatePrivateTableRequest = components['schemas']['CreatePrivateTableRequest'];
+export type PrivateTableOptionsResponse = components['schemas']['PrivateTableOptionsResponse'];
+export type PrivateTableBlindsResponse = components['schemas']['PrivateTableBlindsResponse'];
+/** A private table. `hostAvatar` is null for a deleted host (the schema can't say so). */
+export type PrivateTableResponse = Omit<
+  components['schemas']['PrivateTableResponse'],
+  'hostAvatar'
+> & {
+  hostAvatar: Avatar | null;
+};
+/** What an invite link shows. `hostAvatar` is null for a deleted host. */
+export type PrivateTableInviteResponse = Omit<
+  components['schemas']['PrivateTableInviteResponse'],
+  'hostAvatar'
+> & { hostAvatar: Avatar | null };
 export type HandListResponse = components['schemas']['HandListResponse'];
 export type HandSummaryResponse = components['schemas']['HandSummaryResponse'];
 export type HandStatsResponse = components['schemas']['HandStatsResponse'];

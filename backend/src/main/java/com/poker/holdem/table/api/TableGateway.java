@@ -44,11 +44,21 @@ public class TableGateway {
     private final PracticeTables practice;
     private final PracticeRoutes practiceRoutes;
     private final java.time.Duration nodeTimeout;
+    private final com.poker.holdem.table.TableAccess access;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public TableGateway(TableService tables, TableLeases leases, TableHost host, TableBus bus,
                         PokerTableRepository tableInfo, PracticeTables practice, PracticeRoutes practiceRoutes,
                         com.poker.holdem.table.ClusterProperties cluster) {
+        this(tables, leases, host, bus, tableInfo, practice, practiceRoutes, cluster,
+                com.poker.holdem.table.TableAccess.ANYONE);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TableGateway(TableService tables, TableLeases leases, TableHost host, TableBus bus,
+                        PokerTableRepository tableInfo, PracticeTables practice, PracticeRoutes practiceRoutes,
+                        com.poker.holdem.table.ClusterProperties cluster, com.poker.holdem.table.TableAccess access) {
+        this.access = access;
         this.practice = practice;
         this.practiceRoutes = practiceRoutes;
         this.nodeTimeout = cluster.leaseTtl();
@@ -114,6 +124,10 @@ public class TableGateway {
                 throw new NoSuchElementException("This practice table has ended");
             }
             return result(reply);
+        }
+        // A private table is open to its members only; to anyone else it doesn't exist.
+        if (!access.allows(tableId, user)) {
+            throw new NoSuchElementException("No table " + tableId);
         }
         for (int attempt = 0; attempt < 2; attempt++) {
             BusReply reply = tables.runs(tableId) ? host.handle(request) : remote(request);

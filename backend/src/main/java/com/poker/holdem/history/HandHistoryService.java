@@ -77,6 +77,7 @@ public class HandHistoryService {
             summaries.add(new HandSummaryResponse(
                     hand.getId(),
                     hand.getTable().getName(),
+                    hand.getTable().isPrivateTable(),
                     hand.getSmallBlind(),
                     hand.getBigBlind(),
                     hand.getAnte(),
@@ -151,10 +152,13 @@ public class HandHistoryService {
         }
 
         String speed = hand.getTable().getSpeed() == null ? null
-                : publicTables.speed(hand.getTable().getSpeed()).map(PublicTableProperties.Speed::name).orElse(null);
+                : publicTables.speed(hand.getTable().getSpeed()).map(PublicTableProperties.Speed::name)
+                        .orElse(com.poker.holdem.table.practice.PracticeTables.RELAXED.equals(hand.getTable().getSpeed())
+                                ? "Relaxed" : null);
         return new HandDetailResponse(
                 hand.getId(),
                 hand.getTable().getName(),
+                hand.getTable().isPrivateTable(),
                 hand.getHandNumber(),
                 hand.getSmallBlind(),
                 hand.getBigBlind(),

@@ -7,6 +7,7 @@ import java.util.List;
 /**
  * One hand, as the user who played in it may see it.
  *
+ * @param privateTable true if the hand was played at a private table (it doesn't count on the leaderboard)
  * @param speed      the table's clock speed name, like "Normal"; null for tables without one
  * @param board      the community cards dealt, in order
  * @param pot        all the chips that were in the pots
@@ -18,6 +19,7 @@ import java.util.List;
 public record HandDetailResponse(
         long id,
         String tableName,
+        boolean privateTable,
         int handNumber,
         long smallBlind,
         long bigBlind,

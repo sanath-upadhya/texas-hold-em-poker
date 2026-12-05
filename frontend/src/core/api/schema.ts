@@ -180,6 +180,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/private-tables': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['mine'];
+    put?: never;
+    post: operations['create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/private-tables/{tableId}/invite-code': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['newInviteCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/private-tables/{tableId}/close': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['close'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/private-tables/invites/{code}/join': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['join'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/practice': {
     parameters: {
       query?: never;
@@ -404,7 +468,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/practice/options': {
+  '/api/private-tables/{tableId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['get_1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/private-tables/options': {
     parameters: {
       query?: never;
       header?: never;
@@ -420,6 +500,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/private-tables/invites/{code}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['invite'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/practice/options': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['options_1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/leaderboard': {
     parameters: {
       query?: never;
@@ -427,7 +539,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['get_1'];
+    get: operations['get_2'];
     put?: never;
     post?: never;
     delete?: never;
@@ -459,7 +571,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['get_2'];
+    get: operations['get_3'];
     put?: never;
     post?: never;
     delete?: never;
@@ -611,6 +723,7 @@ export interface components {
       timeBankSeconds: number;
       canShowCards: boolean;
       practice: boolean;
+      privateTable: boolean;
     };
     SitDownRequest: {
       /** Format: int32 */
@@ -632,6 +745,43 @@ export interface components {
     PlayResponse: {
       /** Format: int64 */
       tableId: number;
+    };
+    CreatePrivateTableRequest: {
+      name: string;
+      levelId: string;
+      /** Format: int32 */
+      seats?: number;
+      speed?: string;
+    };
+    PrivateTableResponse: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      host: boolean;
+      hostName: string;
+      hostAvatar: components['schemas']['Avatar'];
+      inviteCode: string;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int64 */
+      ante: number;
+      /** Format: int64 */
+      minBuyIn: number;
+      /** Format: int64 */
+      maxBuyIn: number;
+      /** Format: int32 */
+      maxSeats: number;
+      /** Format: int32 */
+      players: number;
+      speed: string;
+      speedName: string;
+      /** Format: int64 */
+      actionSeconds: number;
+      /** Format: int64 */
+      timeBankSeconds: number;
+      closing: boolean;
     };
     /** @enum {string} */
     BotDifficulty: 'EASY' | 'MEDIUM' | 'HARD';
@@ -769,6 +919,58 @@ export interface components {
       seats: number;
       tables: components['schemas']['TableSummaryResponse'][];
     };
+    PrivateTableBlindsResponse: {
+      levelId: string;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int64 */
+      ante: number;
+      /** Format: int64 */
+      minBuyIn: number;
+      /** Format: int64 */
+      maxBuyIn: number;
+      /** Format: int32 */
+      seats: number;
+    };
+    PrivateTableOptionsResponse: {
+      /** Format: int32 */
+      minSeats: number;
+      /** Format: int32 */
+      maxSeats: number;
+      blinds: components['schemas']['PrivateTableBlindsResponse'][];
+      speeds: components['schemas']['TableSpeedResponse'][];
+    };
+    PrivateTableInviteResponse: {
+      /** Format: int64 */
+      tableId: number;
+      name: string;
+      hostName: string;
+      hostAvatar: components['schemas']['Avatar'];
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int64 */
+      ante: number;
+      /** Format: int64 */
+      minBuyIn: number;
+      /** Format: int64 */
+      maxBuyIn: number;
+      /** Format: int32 */
+      maxSeats: number;
+      /** Format: int32 */
+      players: number;
+      speed: string;
+      speedName: string;
+      /** Format: int64 */
+      actionSeconds: number;
+      /** Format: int64 */
+      timeBankSeconds: number;
+      member: boolean;
+      closing: boolean;
+    };
     PracticeBlindsResponse: {
       levelId: string;
       /** Format: int64 */
@@ -822,6 +1024,7 @@ export interface components {
       /** Format: int64 */
       id: number;
       tableName: string;
+      privateTable: boolean;
       /** Format: int64 */
       smallBlind: number;
       /** Format: int64 */
@@ -867,6 +1070,7 @@ export interface components {
       /** Format: int64 */
       id: number;
       tableName: string;
+      privateTable: boolean;
       /** Format: int32 */
       handNumber: number;
       /** Format: int64 */
@@ -1206,6 +1410,114 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['PlayResponse'];
+        };
+      };
+    };
+  };
+  mine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PrivateTableResponse'][];
+        };
+      };
+    };
+  };
+  create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreatePrivateTableRequest'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PrivateTableResponse'];
+        };
+      };
+    };
+  };
+  newInviteCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PrivateTableResponse'];
+        };
+      };
+    };
+  };
+  close: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  join: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PrivateTableResponse'];
         };
       };
     };
@@ -1562,7 +1874,71 @@ export interface operations {
       };
     };
   };
+  get_1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tableId: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PrivateTableResponse'];
+        };
+      };
+    };
+  };
   options: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PrivateTableOptionsResponse'];
+        };
+      };
+    };
+  };
+  invite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PrivateTableInviteResponse'];
+        };
+      };
+    };
+  };
+  options_1: {
     parameters: {
       query?: never;
       header?: never;
@@ -1582,7 +1958,7 @@ export interface operations {
       };
     };
   };
-  get_1: {
+  get_2: {
     parameters: {
       query?: {
         period?: string;
@@ -1627,7 +2003,7 @@ export interface operations {
       };
     };
   };
-  get_2: {
+  get_3: {
     parameters: {
       query?: never;
       header?: never;

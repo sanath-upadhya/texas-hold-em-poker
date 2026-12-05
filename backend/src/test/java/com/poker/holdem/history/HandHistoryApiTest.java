@@ -67,6 +67,7 @@ class HandHistoryApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.hands.length()").value(1))
                 .andExpect(jsonPath("$.hands[0].id").value(id))
                 .andExpect(jsonPath("$.hands[0].tableName").value("History Lane"))
+                .andExpect(jsonPath("$.hands[0].privateTable").value(false))
                 .andExpect(jsonPath("$.hands[0].holeCards[0]").value("Ks"))
                 .andExpect(jsonPath("$.hands[0].result").value("WON_SHOWDOWN"))
                 .andExpect(jsonPath("$.hands[0].handName").value("Pair of Kings"))
