@@ -15,6 +15,9 @@ const friend = (username: string, avatar: FriendResponse['avatar'] = 'FOX'): Fri
   username,
   avatar,
   since: '2026-11-20T10:00:00Z',
+  online: false,
+  lastSeenAt: null,
+  playing: null,
 });
 const request = (id: number, username: string, minutes = 5): FriendRequestResponse => ({
   id,

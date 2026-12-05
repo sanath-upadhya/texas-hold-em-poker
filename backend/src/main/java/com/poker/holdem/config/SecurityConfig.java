@@ -1,6 +1,7 @@
 package com.poker.holdem.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.poker.holdem.friends.Presence;
 import com.poker.holdem.logging.RequestLoggingFilter;
 import com.poker.holdem.persistence.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -41,7 +43,7 @@ public class SecurityConfig {
     public static final String TOKEN_ISSUER = "holdem";
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, UserRepository users) throws Exception {
+    SecurityFilterChain apiSecurity(HttpSecurity http, UserRepository users, Presence presence) throws Exception {
         http
                 // CSRF attacks rely on cookies being sent automatically; bearer tokens aren't.
                 .csrf(csrf -> csrf.disable())
@@ -67,7 +69,9 @@ public class SecurityConfig {
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
                         .jwtAuthenticationConverter(new AccountAuthenticationConverter(users))))
                 // One log line per request; inside the chain so it sees the user and 401/403s.
-                .addFilterAfter(new RequestLoggingFilter(), SecurityContextHolderFilter.class);
+                .addFilterAfter(new RequestLoggingFilter(), SecurityContextHolderFilter.class)
+                // Friends see a player online while they use the app.
+                .addFilterAfter(new LastSeenFilter(presence), BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

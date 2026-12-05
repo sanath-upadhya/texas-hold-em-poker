@@ -87,8 +87,15 @@ export type HandPlayerResponse = Omit<components['schemas']['HandPlayerResponse'
 export type HandDetailResponse = Omit<components['schemas']['HandDetailResponse'], 'players'> & {
   players: HandPlayerResponse[];
 };
-export type FriendsResponse = components['schemas']['FriendsResponse'];
-export type FriendResponse = components['schemas']['FriendResponse'];
+/** Where a friend is playing; a public table's id and name only (private tables are never named). */
+export type PlayingResponse = components['schemas']['PlayingResponse'];
+export type FriendResponse = Omit<components['schemas']['FriendResponse'], 'playing'> & {
+  /** Null when they aren't at a table. */
+  playing: PlayingResponse | null;
+};
+export type FriendsResponse = Omit<components['schemas']['FriendsResponse'], 'friends'> & {
+  friends: FriendResponse[];
+};
 export type FriendRequestResponse = components['schemas']['FriendRequestResponse'];
 export type FoundPlayerResponse = components['schemas']['FoundPlayerResponse'];
 export type FriendRelation = FoundPlayerResponse['relation'];

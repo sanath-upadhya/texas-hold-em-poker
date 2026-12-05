@@ -89,9 +89,14 @@ public class FriendController {
     private FriendsResponse overview(UUID me) {
         Friends.Overview o = friends.overview(me);
         return new FriendsResponse(friends.properties().pollInterval().toSeconds(),
-                o.friends().stream().map(f -> new FriendResponse(f.username(), f.avatar(), f.since())).toList(),
+                o.friends().stream().map(FriendController::friend).toList(),
                 o.received().stream().map(FriendController::request).toList(),
                 o.sent().stream().map(FriendController::request).toList());
+    }
+
+    private static FriendResponse friend(Friends.Friend f) {
+        return new FriendResponse(f.username(), f.avatar(), f.since(), f.presence().online(),
+                f.presence().lastSeenAt(), PlayingResponse.of(f.presence().playing()));
     }
 
     private static FriendRequestResponse request(Friends.Request r) {

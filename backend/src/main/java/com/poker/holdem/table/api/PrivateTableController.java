@@ -130,7 +130,7 @@ public class PrivateTableController {
     public List<InvitablePlayerResponse> searchPlayers(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId,
                                                        @RequestParam(defaultValue = "") String q) {
         return invites.search(tableId, userId(jwt), q).stream()
-                .map(p -> new InvitablePlayerResponse(p.username(), p.avatar(), p.member(), p.invited()))
+                .map(p -> new InvitablePlayerResponse(p.username(), p.avatar(), p.member(), p.invited(), p.online()))
                 .toList();
     }
 
@@ -138,7 +138,7 @@ public class PrivateTableController {
     @GetMapping("/{tableId}/friends")
     public List<InvitablePlayerResponse> friends(@AuthenticationPrincipal Jwt jwt, @PathVariable long tableId) {
         return invites.friends(tableId, userId(jwt)).stream()
-                .map(p -> new InvitablePlayerResponse(p.username(), p.avatar(), p.member(), p.invited()))
+                .map(p -> new InvitablePlayerResponse(p.username(), p.avatar(), p.member(), p.invited(), p.online()))
                 .toList();
     }
 

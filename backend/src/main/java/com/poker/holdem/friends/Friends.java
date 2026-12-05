@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -39,7 +40,8 @@ public class Friends {
     /** How a player a search found stands with you. */
     public enum Relation { NONE, FRIEND, REQUEST_SENT, REQUEST_RECEIVED }
 
-    public record Friend(String username, Avatar avatar, Instant since) {}
+    /** A friend, with whether they're online or playing ({@link Presence}). */
+    public record Friend(String username, Avatar avatar, Instant since, Presence.Status presence) {}
 
     public record Request(long id, String username, Avatar avatar, Instant sentAt) {}
 
@@ -51,11 +53,13 @@ public class Friends {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final FriendProperties props;
+    private final Presence presence;
 
-    public Friends(JdbcClient jdbc, Clock clock, FriendProperties props) {
+    public Friends(JdbcClient jdbc, Clock clock, FriendProperties props, Presence presence) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.props = props;
+        this.presence = presence;
     }
 
     public FriendProperties properties() {
@@ -63,17 +67,23 @@ public class Friends {
     }
 
     public Overview overview(UUID me) {
-        List<Friend> friends = jdbc.sql("""
-                SELECT u.username, u.avatar, f.accepted_at
+        record Row(UUID id, String username, Avatar avatar, Instant since) {}
+        List<Row> rows = jdbc.sql("""
+                SELECT u.id, u.username, u.avatar, f.accepted_at
                 FROM friendships f
                 JOIN users u ON u.id = CASE WHEN f.requester_id = :me THEN f.addressee_id ELSE f.requester_id END
                 WHERE (f.requester_id = :me OR f.addressee_id = :me) AND f.status = 'ACCEPTED'
                   AND u.deleted_at IS NULL
                 ORDER BY lower(u.username)
                 """).param("me", me)
-                .query((rs, i) -> new Friend(rs.getString("username"), avatar(rs),
+                .query((rs, i) -> new Row(rs.getObject("id", UUID.class), rs.getString("username"), avatar(rs),
                         rs.getTimestamp("accepted_at").toInstant()))
                 .list();
+        Map<UUID, Presence.Status> status = presence.of(rows.stream().map(Row::id).toList());
+        List<Friend> friends = rows.stream()
+                .map(r -> new Friend(r.username(), r.avatar(), r.since(),
+                        status.getOrDefault(r.id(), Presence.Status.OFFLINE)))
+                .toList();
         List<Request> received = requests("f.addressee_id = :me", "f.requester_id", me);
         List<Request> sent = requests("f.requester_id = :me", "f.addressee_id", me);
         return new Overview(friends, received, sent);
