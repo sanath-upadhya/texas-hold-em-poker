@@ -63,6 +63,19 @@ public class UserService {
         return UserResponse.from(user);
     }
 
+    /** Appear offline to friends, or show them the real status again. */
+    @Transactional
+    public UserResponse setAppearOffline(UUID userId, boolean appearOffline) {
+        UserEntity user = find(userId);
+        boolean was = user.getAppearOfflineSince() != null;
+        user.setAppearOffline(appearOffline, clock.instant());
+        users.saveAndFlush(user);
+        if (was != appearOffline) {
+            log.info("Appear offline changed: user={} appearOffline={}", user.getUsername(), appearOffline);
+        }
+        return UserResponse.from(user);
+    }
+
     /**
      * Replaces the password after checking the current one. Field errors (400): {@code
      * currentPassword} if it's wrong, {@code newPassword} if it's too long or the same as before.

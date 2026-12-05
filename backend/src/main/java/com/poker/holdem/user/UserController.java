@@ -1,6 +1,7 @@
 package com.poker.holdem.user;
 
 import com.poker.holdem.auth.dto.UserResponse;
+import com.poker.holdem.user.dto.AppearOfflineRequest;
 import com.poker.holdem.user.dto.ChangePasswordRequest;
 import com.poker.holdem.user.dto.DeleteAccountRequest;
 import com.poker.holdem.user.dto.UpdateAvatarRequest;
@@ -42,6 +43,16 @@ public class UserController {
     public UserResponse updateAvatar(@AuthenticationPrincipal Jwt jwt,
                                      @Valid @RequestBody UpdateAvatarRequest request) {
         return userService.changeAvatar(userId(jwt), request.avatar());
+    }
+
+    /**
+     * Turns "Appear offline" on or off: while on, friends see the user as offline (no table, and
+     * "Last seen" no later than when it was turned on). The user still sees their friends.
+     */
+    @PutMapping("/me/appear-offline")
+    public UserResponse appearOffline(@AuthenticationPrincipal Jwt jwt,
+                                      @Valid @RequestBody AppearOfflineRequest request) {
+        return userService.setAppearOffline(userId(jwt), request.appearOffline());
     }
 
     /**

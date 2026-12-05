@@ -68,6 +68,10 @@ public class UserEntity {
     @Column(name = "last_top_up_at")
     private Instant lastTopUpAt;
 
+    /** Since when the user appears offline to friends; null if they don't. */
+    @Column(name = "appear_offline_since")
+    private Instant appearOfflineSince;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -134,6 +138,19 @@ public class UserEntity {
     public void topUp(long amount, Instant now) {
         credit(amount);
         this.lastTopUpAt = now;
+    }
+
+    public Instant getAppearOfflineSince() {
+        return appearOfflineSince;
+    }
+
+    /** Appear offline to friends from {@code now} (kept if already on), or show the real status again. */
+    public void setAppearOffline(boolean appearOffline, Instant now) {
+        if (!appearOffline) {
+            this.appearOfflineSince = null;
+        } else if (this.appearOfflineSince == null) {
+            this.appearOfflineSince = now;
+        }
     }
 
     public Instant getDeletedAt() {

@@ -27,7 +27,11 @@ const request = (id: number, username: string, minutes = 5): FriendRequestRespon
 });
 
 /** The server's friends for alice, changing as she accepts, declines, cancels and removes. */
-function server(start: Partial<FriendsResponse> = {}, found: FoundPlayerResponse[] = []) {
+function server(
+  start: Partial<FriendsResponse> = {},
+  found: FoundPlayerResponse[] = [],
+  me = { ...alice },
+) {
   const calls: Call[] = [];
   const state: FriendsResponse = { pollSeconds: 30, friends: [], received: [], sent: [], ...start };
   mockFetch((url, init) => {
@@ -70,7 +74,11 @@ function server(start: Partial<FriendsResponse> = {}, found: FoundPlayerResponse
     }
     if (url === '/api/private-tables/invitations')
       return json(200, { pollSeconds: 30, invites: [] });
-    if (url === '/api/users/me') return json(200, alice);
+    if (url === '/api/users/me/appear-offline' && method === 'PUT') {
+      me.appearOffline = body.appearOffline;
+      return json(200, me);
+    }
+    if (url === '/api/users/me') return json(200, me);
     return json(200, []);
   });
   return calls;
@@ -274,6 +282,54 @@ describe('Friends', () => {
         'href',
         '/profile#friends',
       );
+    });
+  });
+
+  describe('appear offline', () => {
+    it('turns on from the profile and back off', async () => {
+      const calls = server({ friends: [friend('marco')] });
+      const { user } = renderApp('/profile', validSession());
+
+      const section = await screen.findByRole('region', { name: /Friends/ });
+      const toggle = await within(section).findByRole('switch', { name: 'Appear offline' });
+      expect(toggle).not.toBeChecked();
+      expect(section).toHaveTextContent('Friends see when you are online and where you play.');
+
+      await user.click(toggle);
+      await waitFor(() => expect(toggle).toBeChecked());
+      expect(section).toHaveTextContent('Appearing offline');
+      expect(section).toHaveTextContent('Friends see you as offline. You still see them.');
+      expect(calls).toContainEqual({
+        url: '/api/users/me/appear-offline',
+        method: 'PUT',
+        body: { appearOffline: true },
+      });
+
+      await user.click(toggle);
+      await waitFor(() => expect(toggle).not.toBeChecked());
+      expect(section).toHaveTextContent('Online');
+    });
+
+    it('reminds you in the lobby while you appear offline', async () => {
+      server({ friends: [{ ...friend('lena.v'), online: true, lastSeenAt: ago(0) }] }, [], {
+        ...alice,
+        appearOffline: true,
+      });
+      const { user, router } = renderApp('/lobby', validSession());
+
+      const card = await screen.findByRole('region', { name: 'Friends online · 1' });
+      await waitFor(() => expect(card).toHaveTextContent('You appear offline to friends.'));
+      await user.click(within(card).getByRole('link', { name: 'Change' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      expect(router.state.location.hash).toBe('#friends');
+    });
+
+    it('shows no reminder when you appear online', async () => {
+      server({ friends: [{ ...friend('lena.v'), online: true, lastSeenAt: ago(0) }] });
+      renderApp('/lobby', validSession());
+
+      const card = await screen.findByRole('region', { name: 'Friends online · 1' });
+      expect(card).not.toHaveTextContent('You appear offline');
     });
   });
 });

@@ -1,4 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { useServices } from '../../app/services';
 import { JoinFriend, PresenceAvatar, PresenceLine } from './FriendPresence';
 import { byPresence, isOnline } from './presence';
 import { useFriends } from './useFriends';
@@ -7,9 +9,11 @@ const SHOWN = 4;
 
 /**
  * In the lobby: your friends who are online now, playing ones first, with Join for a friend at a
- * public table. Hidden when nobody is online.
+ * public table, and a reminder while you appear offline. Hidden when nobody is online.
  */
 export function LobbyFriendsOnline() {
+  const { api } = useServices();
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
   const friends = useFriends().data?.friends ?? [];
   const online = friends.filter(isOnline).sort(byPresence);
   if (online.length === 0) return null;
@@ -53,6 +57,18 @@ export function LobbyFriendsOnline() {
         >
           and {more} more online
         </Link>
+      )}
+      {me?.appearOffline && (
+        <p className="flex flex-wrap items-center gap-x-2 border-t border-border pt-2 text-[13px] text-muted">
+          <span className="size-2 rounded-full bg-muted" aria-hidden="true" />
+          You appear offline to friends.
+          <Link
+            to="/profile#friends"
+            className="inline-flex min-h-11 items-center font-semibold text-accent"
+          >
+            Change
+          </Link>
+        </p>
       )}
     </section>
   );

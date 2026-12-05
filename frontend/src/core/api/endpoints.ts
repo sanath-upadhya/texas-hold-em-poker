@@ -75,6 +75,12 @@ export function createEndpoints(api: ApiClient) {
     /** Switches to another preset avatar; returns the updated user. */
     updateAvatar: (avatar: Avatar) =>
       api<UserResponse>('/api/users/me/avatar', { method: 'PUT', json: { avatar } }),
+    /** Turns "Appear offline" on or off (friends see you as offline); returns the updated user. */
+    setAppearOffline: (appearOffline: boolean) =>
+      api<UserResponse>('/api/users/me/appear-offline', {
+        method: 'PUT',
+        json: { appearOffline },
+      }),
     /** Needs the current password; a wrong one is a 400 field error on `currentPassword`. */
     changePassword: (body: ChangePasswordRequest) =>
       api<void>('/api/users/me/password', { method: 'PUT', json: body }),
