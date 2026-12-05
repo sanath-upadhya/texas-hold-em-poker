@@ -1819,6 +1819,8 @@ export interface components {
       activePlayers: number;
       /** Format: int64 */
       handsPlayed: number;
+      /** Format: int64 */
+      deletions: number;
     };
     AnalyticsSummaryResponse: {
       /** Format: int32 */
@@ -1831,7 +1833,13 @@ export interface components {
       /** Format: int64 */
       registered: number;
       /** Format: int64 */
+      deleted: number;
+      /** Format: int64 */
       signUps: number;
+      /** Format: int64 */
+      deletions: number;
+      /** Format: int64 */
+      deletionsByAdmin: number;
       /** Format: int64 */
       activePlayers: number;
       /** Format: int64 */

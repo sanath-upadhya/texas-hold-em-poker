@@ -13,6 +13,7 @@ function summary(days: number): AnalyticsSummaryResponse {
       signUps: i + 1,
       activePlayers: 10 + i,
       handsPlayed: 100 + i,
+      deletions: i % 3,
     };
   });
   return {
@@ -21,7 +22,10 @@ function summary(days: number): AnalyticsSummaryResponse {
     from: daily[0].date,
     to: daily[days - 1].date,
     registered: 1_580,
+    deleted: 37,
     signUps: 400,
+    deletions: 12,
+    deletionsByAdmin: 2,
     activePlayers: 428,
     handsPlayed: 61_212,
     playingNow: 64,
@@ -57,7 +61,9 @@ describe('Analytics', () => {
     expect(await screen.findByRole('heading', { name: 'Analytics' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: '30 days' })).toBeChecked();
     expect(await screen.findByText('61,212')).toBeInTheDocument();
-    expect(screen.getByText('+400 in 30 days')).toBeInTheDocument();
+    expect(screen.getByText('+400 in 30 days · 1,543 still active')).toBeInTheDocument();
+    expect(screen.getByText('12 in 30 days: 10 by the player, 2 by an admin')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Deletions per day, 30 days/ })).toBeInTheDocument();
     expect(screen.getByText('seated at 11 tables')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Sign-ups per day, 30 days/ })).toBeInTheDocument();
     const call = fetch.mock.calls.map(([url]) => String(url)).find((u) => u.includes('analytics'));
@@ -71,7 +77,7 @@ describe('Analytics', () => {
     await user.click(await screen.findByRole('radio', { name: '7 days' }));
 
     expect(router.state.location.search).toBe('?days=7');
-    expect(await screen.findByText('+400 in 7 days')).toBeInTheDocument();
+    expect(await screen.findByText('+400 in 7 days · 1,543 still active')).toBeInTheDocument();
     expect(fetch.mock.calls.some(([url]) => String(url).includes('days=7'))).toBe(true);
   });
 

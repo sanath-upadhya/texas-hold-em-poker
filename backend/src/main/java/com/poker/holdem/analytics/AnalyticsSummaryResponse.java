@@ -9,7 +9,11 @@ import java.util.List;
  * {@code timeZone}.
  *
  * @param registered    accounts ever created, deleted ones included
+ * @param deleted       accounts deleted so far (by the player or an admin); {@code registered}
+ *                      minus this is how many still exist
  * @param signUps       accounts created in the range
+ * @param deletions     accounts deleted in the range
+ * @param deletionsByAdmin of those, how many an admin deleted (the rest the players themselves)
  * @param activePlayers accounts dealt into at least one public or private hand in the range
  * @param handsPlayed   hands finished at public and private tables in the range (practice hands
  *                      are never saved)
@@ -19,7 +23,8 @@ import java.util.List;
  * @param daily         one entry per day, oldest first, zeros included
  */
 public record AnalyticsSummaryResponse(int days, String timeZone, LocalDate from, LocalDate to,
-                                       long registered, long signUps, long activePlayers, long handsPlayed,
+                                       long registered, long deleted, long signUps, long deletions,
+                                       long deletionsByAdmin, long activePlayers, long handsPlayed,
                                        long playingNow, long tablesInPlay, Instant updatedAt,
                                        List<AnalyticsDayResponse> daily) {
 }
