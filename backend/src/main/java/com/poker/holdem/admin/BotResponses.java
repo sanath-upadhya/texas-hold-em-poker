@@ -13,10 +13,36 @@ public final class BotResponses {
     /**
      * The Bots tab.
      *
-     * @param modelAvailable whether a trained model is loaded; until then Model can't be picked
+     * @param modelAvailable whether a server has a trained model loaded; until then Model can't be picked
+     * @param model the newest model loaded on any server, null if none
+     * @param modelServers each running server and what it has loaded (or the last thing that went wrong)
      */
     public record BotsOverviewResponse(List<BotDifficultyResponse> difficulties, BotTuningResponse tuning,
-                                       boolean modelAvailable) {}
+                                       boolean modelAvailable, BotModelResponse model,
+                                       List<BotModelServerResponse> modelServers) {}
+
+    /**
+     * The newest trained model a server has loaded.
+     *
+     * @param selfPlayHands hands it trained on in self-play, null if its release didn't say
+     * @param headsUpBbPer100 its acceptance result against Hard heads-up, null if unknown
+     * @param sixHandedBbPer100 its acceptance result against five Hard bots, null if unknown
+     * @param testHands acceptance hands in all, null if unknown
+     * @param fallbacks24h moves on all servers in the last 24 hours where the bot played its rules
+     *     instead (the model failed or was too slow)
+     */
+    public record BotModelResponse(String tag, int version, Instant publishedAt, Long selfPlayHands,
+                                   Double headsUpBbPer100, Double sixHandedBbPer100, Integer testHands,
+                                   long fallbacks24h) {}
+
+    /**
+     * A running server (seen in the last few minutes).
+     *
+     * @param modelVersion the model it has loaded, null if none
+     * @param error the last thing that went wrong finding, downloading or loading a model, null if none
+     */
+    public record BotModelServerResponse(String node, Integer modelVersion, Instant loadedAt, String error,
+                                         Instant errorAt, long fallbacks24h) {}
 
     /**
      * One difficulty.

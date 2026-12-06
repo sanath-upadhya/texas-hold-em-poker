@@ -20,6 +20,9 @@ import com.poker.holdem.table.TurnClock;
 import com.poker.holdem.table.bots.BotBrain;
 import com.poker.holdem.table.bots.BotParams;
 import com.poker.holdem.table.bots.ParameterizedBot;
+import com.poker.holdem.table.bots.model.BotModel;
+import com.poker.holdem.table.bots.model.BotModels;
+import com.poker.holdem.table.bots.model.ModelBotPolicy;
 import com.poker.holdem.table.bots.tuning.BotBrains;
 import jakarta.annotation.PreDestroy;
 import java.security.SecureRandom;
@@ -94,8 +97,15 @@ public class PracticeTables {
     /** A bot at a table: its setup and the policy playing it. */
     private record SeatedBot(BotSetup setup, BotPolicy policy) {
 
-        /** Tuned numbers have a version above 0; the Rules numbers are version 0. */
-        PracticeHandLog.BotSeat forLog() {
+        /**
+         * Tuned numbers have a version above 0; the Rules numbers are version 0. A hand the model
+         * played logs brain Model with the model's version.
+         */
+        PracticeHandLog.BotSeat forLog(int handNumber) {
+            if (policy instanceof ModelBotPolicy m && m.modelFor(handNumber) instanceof BotModel model) {
+                return new PracticeHandLog.BotSeat(setup.difficulty(), setup.style(), BotBrain.MODEL,
+                        model.info().version());
+            }
             BotParams params = policy instanceof ParameterizedBot p ? p.params() : null;
             int version = params == null ? BotParams.RULES_VERSION : params.version();
             return new PracticeHandLog.BotSeat(setup.difficulty(), setup.style(),
@@ -118,7 +128,7 @@ public class PracticeTables {
             }
             try {
                 Map<String, PracticeHandLog.BotSeat> bots = new HashMap<>();
-                t.bots.forEach((id, bot) -> bots.put(id, bot.forLog()));
+                t.bots.forEach((id, bot) -> bots.put(id, bot.forLog(record.handNumber())));
                 handLog.record(record, t.settings.smallBlind(), t.settings.bigBlind(), t.settings.speed(), bots);
             } catch (RuntimeException e) {
                 log.warn("Practice hand not logged: table={} error={}", record.tableId(), e.toString());
@@ -150,6 +160,7 @@ public class PracticeTables {
     private final PracticeRoutes routes;
     private final PracticeHandLog handLog;
     private final BotBrains brains;
+    private final BotModels models;
     private final PracticeProperties props;
     private final PublicTableProperties publicTables;
     private final TableRuntimeProperties runtime;
@@ -162,12 +173,13 @@ public class PracticeTables {
     private final List<LongConsumer> startListeners = new CopyOnWriteArrayList<>();
     private ScheduledFuture<?> sweep;
 
-    public PracticeTables(PracticeRoutes routes, PracticeHandLog handLog, BotBrains brains, PracticeProperties props, PublicTableProperties publicTables,
+    public PracticeTables(PracticeRoutes routes, PracticeHandLog handLog, BotBrains brains, BotModels models, PracticeProperties props, PublicTableProperties publicTables,
                           TableRuntimeProperties runtime, TableTimers timers, Clock clock, ClusterProperties cluster,
                           ScheduledExecutorService tableTimerExecutor) {
         this.routes = routes;
         this.handLog = handLog;
         this.brains = brains;
+        this.models = models;
         this.props = props;
         this.publicTables = publicTables;
         this.runtime = runtime;
@@ -289,7 +301,9 @@ public class PracticeTables {
         String name = BOT_NAMES.get(pick);
         String botId = "bot-" + n;
         BotDifficulty difficulty = setup.difficulty();
-        BotPolicy policy = difficulty.policy(setup.style(), () -> brains.paramsFor(difficulty));
+        BotPolicy rules = difficulty.policy(setup.style(), () -> brains.paramsFor(difficulty));
+        BotPolicy policy = new ModelBotPolicy(difficulty, rules, () -> brains.brain(difficulty), models::current,
+                models.properties().maxDecisionTime(), models);
         table.avatars.put(botId, BOT_AVATARS.get(pick));
         table.bots.put(botId, new SeatedBot(setup, policy));
         table.actor.seatBot(ctx, botId, name, seat, table.settings.startingStack(), policy);

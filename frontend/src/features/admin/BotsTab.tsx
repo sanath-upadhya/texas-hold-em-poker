@@ -9,7 +9,13 @@ import {
   BRAINS,
   brainStatus,
   changeText,
+  listNames,
+  loadedOn,
+  modelTitle,
+  movesText,
   outcomeName,
+  serversWithoutModel,
+  signedBb,
   versionSource,
   weekLine,
 } from '../../core/admin/bots';
@@ -62,14 +68,45 @@ function Overview() {
       {bots.isPending && <p className="text-muted">Loading the bots…</p>}
       {bots.data && (
         <>
+          <ModelWarning data={bots.data} />
           <BrainCard data={bots.data} />
           <div className="grid gap-5 md:grid-cols-2">
             <TuningCard tuning={bots.data.tuning} />
-            <ModelCard available={bots.data.modelAvailable} />
+            <ModelCard data={bots.data} />
           </div>
         </>
       )}
     </section>
+  );
+}
+
+const warning = 'text-[#ffcf70]';
+
+/** Servers that don't have the newest model: their Model bots play Tuned until it loads. */
+function ModelWarning({ data }: { data: BotsOverviewResponse }) {
+  const missing = serversWithoutModel(data);
+  if (missing.length === 0) return null;
+  const onModel = data.difficulties.filter((d) => d.brain === 'MODEL').map((d) => d.name);
+  const problem = missing.find((s) => s.error !== null);
+  return (
+    <div
+      role="status"
+      className="rounded-xl border border-[#7a5a1e] bg-[#3a2f17] px-4 py-3 text-[14px] text-[#ffe2a8]"
+    >
+      <strong className="font-semibold">
+        The trained model isn’t loaded on {listNames(missing.map((s) => s.node))}.
+      </strong>{' '}
+      {onModel.length > 0
+        ? `${listNames(onModel)} bots there are playing with Tuned until it loads.`
+        : 'Bots there would play with Tuned until it loads.'}
+      {problem?.error && (
+        <>
+          {' '}
+          {problem.error}
+          {problem.errorAt && ` (${formatWhen(problem.errorAt)})`}.
+        </>
+      )}
+    </div>
   );
 }
 
@@ -141,6 +178,8 @@ function BrainCard({ data }: { data: BotsOverviewResponse }) {
         <DifficultyRow
           key={d.difficulty}
           d={d}
+          status={brainStatus(d, data)}
+          warn={d.brain === 'MODEL' && (!data.model || serversWithoutModel(data).length > 0)}
           options={options}
           shown={!all && pending?.difficulties[0] === d.difficulty ? pending.brain : d.brain}
           onChoose={(b) => choose([d.difficulty], b)}
@@ -169,12 +208,16 @@ function BrainCard({ data }: { data: BotsOverviewResponse }) {
 
 function DifficultyRow({
   d,
+  status,
+  warn,
   options,
   shown,
   onChoose,
   children,
 }: {
   d: BotDifficultyResponse;
+  status: string;
+  warn: boolean;
   options: { id: BotBrain; name: string; disabled: boolean }[];
   shown: BotBrain;
   onChoose: (b: BotBrain) => void;
@@ -206,7 +249,7 @@ function DifficultyRow({
             onChange={onChoose}
           />
           <span className="text-[13px] text-muted">
-            {brainStatus(d)}
+            <span className={warn ? warning : ''}>{status}</span>
             {' · '}
             <Link
               to={`/admin?tab=bots&history=${d.difficulty}`}
@@ -370,17 +413,67 @@ function TuningCard({ tuning }: { tuning: BotTuningResponse }) {
   );
 }
 
-function ModelCard({ available }: { available: boolean }) {
+function ModelCard({ data }: { data: BotsOverviewResponse }) {
+  const model = data.model;
+  const problem = data.modelServers.find((s) => s.error !== null);
+  if (!model) {
+    return (
+      <div className={`${card} flex flex-col gap-2 p-5`}>
+        <h2 className={heading}>Trained model</h2>
+        <p className="text-[14px] text-text-2">No trained model yet.</p>
+        <p className="text-[13px] text-muted">
+          A model is only offered here after it beats the Hard bots in testing. Until then, bots
+          play with Rules or Tuned.
+        </p>
+        {problem?.error && (
+          <p className="text-[13px] text-muted">
+            Last problem on {problem.node}: {problem.error}
+            {problem.errorAt && ` (${formatWhen(problem.errorAt)})`}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const partly = serversWithoutModel(data).length > 0;
   return (
-    <div className={`${card} flex flex-col gap-2 p-5`}>
-      <h2 className={heading}>Trained model</h2>
-      <p className="text-[14px] text-text-2">
-        {available ? 'A trained model is loaded.' : 'No trained model yet.'}
-      </p>
+    <div className={`${card} flex flex-col gap-4 p-5`}>
+      <div className="flex flex-col gap-0.5">
+        <h2 className={heading}>Trained model</h2>
+        <p className="text-[14px] text-text-2">{modelTitle(model)}</p>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[14px]">
+        <BbFact label="Against Hard, heads-up" value={model.headsUpBbPer100} />
+        <BbFact label="Against 5 Hard bots" value={model.sixHandedBbPer100} />
+        <div className="flex flex-col">
+          <dt className="text-[13px] text-muted">Test hands</dt>
+          <dd className="font-semibold">
+            {model.testHands === null ? 'Unknown' : model.testHands.toLocaleString('en-US')}
+          </dd>
+        </div>
+        <div className="flex flex-col">
+          <dt className="text-[13px] text-muted">Loaded on</dt>
+          <dd className={`font-semibold ${partly ? warning : ''}`}>{loadedOn(data)}</dd>
+        </div>
+        <div className="col-span-2 flex flex-col">
+          <dt className="text-[13px] text-muted">Fell back to Tuned (24 h)</dt>
+          <dd className="font-semibold">{movesText(model.fallbacks24h)}</dd>
+        </div>
+      </dl>
       <p className="text-[13px] text-muted">
-        A model is only offered here after it beats Hard (Tuned) in testing. Until then, bots play
-        with Rules or Tuned.
+        A new model is only offered here after it passes the tests. Servers look for one at startup
+        and every 6 hours.
       </p>
+    </div>
+  );
+}
+
+function BbFact({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div className="flex flex-col">
+      <dt className="text-[13px] text-muted">{label}</dt>
+      <dd className={`font-semibold ${value !== null && value > 0 ? 'text-success' : ''}`}>
+        {value === null ? 'Unknown' : `${signedBb(value)} bb/100`}
+      </dd>
     </div>
   );
 }

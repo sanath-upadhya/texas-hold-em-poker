@@ -11,6 +11,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.poker.holdem.support.ApiTestBase;
 import com.poker.holdem.table.bots.BotParam;
 import com.poker.holdem.table.bots.BotParams;
+import com.poker.holdem.table.bots.model.BotModels;
 import com.poker.holdem.table.bots.tuning.BotBrains;
 import com.poker.holdem.table.bots.tuning.BotParamStore;
 import com.poker.holdem.table.bots.tuning.BotSettings;
@@ -38,6 +39,7 @@ class AdminBotsApiTest extends ApiTestBase {
     @Autowired BotBrains brains;
     @Autowired NightlyTuning tuning;
     @Autowired AdminBots bots;
+    @Autowired BotModels models;
 
     @AfterEach
     void forgetCaches() {
@@ -97,9 +99,55 @@ class AdminBotsApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.actions[0].reason").value("Tuning looks off"))
                 .andExpect(jsonPath("$.actions[1].detail").value("Medium bots: Tuned → Rules"));
 
+        jdbc.update("DELETE FROM bot_model_nodes");
         setBrains(admin, "[\"HARD\"]", "MODEL", null).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.brain").value("There's no trained model yet"));
         setBrains(admin, "[]", "TUNED", null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void modelCanBePickedOnceARunningServerHasOneLoaded() throws Exception {
+        String admin = admin();
+        jdbc.update("DELETE FROM bot_model_nodes");
+        models.writeStatus(); // this server: no model
+        mvc.perform(get("/api/admin/bots").header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.modelAvailable").value(false))
+                .andExpect(jsonPath("$.model").value(nullValue()))
+                .andExpect(jsonPath("$.modelServers.length()").value(1))
+                .andExpect(jsonPath("$.modelServers[0].modelVersion").value(nullValue()));
+
+        Timestamp now = Timestamp.from(clock.instant());
+        String info = """
+                {"tag": "bot-model-v3", "version": 3, "publishedAt": "2026-12-02T10:00:00Z", "selfPlayHands": 6100000,
+                 "headsUpBbPer100": 8.1, "sixHandedBbPer100": 5.4, "testHands": 200000}""";
+        jdbc.update("""
+                INSERT INTO bot_model_nodes (node_id, model_tag, loaded_at, info, fallbacks_24h, updated_at)
+                VALUES ('backend-9', 'bot-model-v3', ?, CAST(? AS jsonb), 12, ?)""", now, info, now);
+        // A server that stopped writing (not running) is left out.
+        jdbc.update("""
+                INSERT INTO bot_model_nodes (node_id, model_tag, info, error, error_at, fallbacks_24h, updated_at)
+                VALUES ('backend-old', NULL, NULL, 'gone', ?, 5, ?)""", now,
+                Timestamp.from(clock.instant().minus(java.time.Duration.ofMinutes(10))));
+
+        setBrains(admin, "[\"HARD\"]", "MODEL", "Model passed its tests").andExpect(status().isOk())
+                .andExpect(jsonPath("$.modelAvailable").value(true))
+                .andExpect(jsonPath("$.difficulties[2].brain").value("MODEL"))
+                .andExpect(jsonPath("$.model.version").value(3))
+                .andExpect(jsonPath("$.model.publishedAt").value("2026-12-02T10:00:00Z"))
+                .andExpect(jsonPath("$.model.selfPlayHands").value(6100000))
+                .andExpect(jsonPath("$.model.headsUpBbPer100").value(8.1))
+                .andExpect(jsonPath("$.model.testHands").value(200000))
+                .andExpect(jsonPath("$.model.fallbacks24h").value(12))
+                .andExpect(jsonPath("$.modelServers.length()").value(2))
+                .andExpect(jsonPath("$.modelServers[0].node").value("backend-9"))
+                .andExpect(jsonPath("$.modelServers[0].modelVersion").value(3))
+                .andExpect(jsonPath("$.modelServers[1].modelVersion").value(nullValue()));
+        org.assertj.core.api.Assertions.assertThat(brains.brain(BotDifficulty.HARD).name()).isEqualTo("MODEL");
+        // Model brain: the rules bot underneath reads the Tuned numbers.
+        org.assertj.core.api.Assertions.assertThat(brains.paramsFor(BotDifficulty.HARD).version())
+                .isEqualTo(store.latestOrRules(BotDifficulty.HARD).version());
+        mvc.perform(get("/api/admin/actions").header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.actions[0].detail").value("Hard bots: Tuned → Model"));
     }
 
     @Test

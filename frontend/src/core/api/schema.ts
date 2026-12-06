@@ -1260,6 +1260,35 @@ export interface components {
       /** Format: date-time */
       tunedAt: string;
     };
+    BotModelResponse: {
+      tag: string;
+      /** Format: int32 */
+      version: number;
+      /** Format: date-time */
+      publishedAt: string;
+      /** Format: int64 */
+      selfPlayHands: number;
+      /** Format: double */
+      headsUpBbPer100: number;
+      /** Format: double */
+      sixHandedBbPer100: number;
+      /** Format: int32 */
+      testHands: number;
+      /** Format: int64 */
+      fallbacks24h: number;
+    };
+    BotModelServerResponse: {
+      node: string;
+      /** Format: int32 */
+      modelVersion: number;
+      /** Format: date-time */
+      loadedAt: string;
+      error: string;
+      /** Format: date-time */
+      errorAt: string;
+      /** Format: int64 */
+      fallbacks24h: number;
+    };
     BotTuningResponse: {
       enabled: boolean;
       paused: boolean;
@@ -1283,6 +1312,8 @@ export interface components {
       difficulties: components['schemas']['BotDifficultyResponse'][];
       tuning: components['schemas']['BotTuningResponse'];
       modelAvailable: boolean;
+      model: components['schemas']['BotModelResponse'];
+      modelServers: components['schemas']['BotModelServerResponse'][];
     };
     SetBotBrainRequest: {
       difficulties: components['schemas']['BotDifficulty'][];

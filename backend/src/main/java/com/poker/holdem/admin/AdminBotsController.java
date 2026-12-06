@@ -36,8 +36,8 @@ public class AdminBotsController {
     }
 
     /**
-     * Switches the listed difficulties to a brain (RULES or TUNED; 400 for MODEL until a model
-     * exists). Tables switch from their next hand. Returns the updated overview.
+     * Switches the listed difficulties to a brain (400 for MODEL while no running
+     * server has a trained model loaded). Tables switch from their next hand. Returns the updated overview.
      */
     @PutMapping("/brains")
     public BotsOverviewResponse setBrain(@AuthenticationPrincipal Jwt jwt,

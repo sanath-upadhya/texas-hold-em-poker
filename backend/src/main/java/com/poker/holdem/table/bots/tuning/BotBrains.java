@@ -8,7 +8,8 @@ import org.springframework.stereotype.Service;
 /**
  * Which brain each difficulty of bot plays with, and the numbers that gives. Rules: the shipped
  * numbers. Tuned: the newest tuned version ({@link BotParamStore}), or the shipped numbers if it
- * was never tuned. Model isn't built yet, so it plays as Tuned.
+ * was never tuned. Model: the trained model ({@code ModelBotPolicy}), whose rules bot (used
+ * whenever the model is missing or fails) reads the Tuned numbers.
  */
 @Service
 public class BotBrains {

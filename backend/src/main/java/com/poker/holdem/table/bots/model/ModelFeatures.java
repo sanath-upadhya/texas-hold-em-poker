@@ -22,9 +22,6 @@ import java.util.TreeSet;
  * {@code training/holdem/features.py}. {@code ModelFeaturesParityTest} checks the two give the
  * same numbers on {@code training/fixtures/features.jsonl}; change both together and bump
  * {@link #VERSION}.
- *
- * <p>Lives with the tests for now: the acceptance match uses it. The model bots move it into the
- * app.
  */
 public final class ModelFeatures {
 

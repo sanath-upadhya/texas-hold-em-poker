@@ -6,7 +6,11 @@ import com.poker.holdem.admin.BotResponses.BotHistoryResponse;
 import com.poker.holdem.admin.BotResponses.BotTuningResponse;
 import com.poker.holdem.admin.BotResponses.BotTuningRunResponse;
 import com.poker.holdem.admin.BotResponses.BotVersionResponse;
+import com.poker.holdem.admin.BotResponses.BotModelResponse;
+import com.poker.holdem.admin.BotResponses.BotModelServerResponse;
 import com.poker.holdem.admin.BotResponses.BotsOverviewResponse;
+import com.poker.holdem.table.bots.model.ModelInfo;
+import tools.jackson.databind.json.JsonMapper;
 import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.table.bots.BotBrain;
@@ -46,6 +50,10 @@ public class AdminBots {
     static final Duration RESULTS_CACHE = Duration.ofMinutes(1);
 
     private record Week(Map<BotDifficulty, long[]> results, Instant at) {}
+
+    /** A server whose model status is older than this isn't running (it writes every minute). */
+    static final java.time.Duration LIVE_SERVER = java.time.Duration.ofMinutes(3);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BotSettings settings;
     private final BotParamStore store;
@@ -95,14 +103,45 @@ public class AdminBots {
                 .list().stream().sorted((a, b) -> a.difficulty().compareTo(b.difficulty())).toList();
         BotTuningResponse t = new BotTuningResponse(tuning.properties().enabled(), settings.tuningPaused(),
                 schedule(cron), lastRunAt, lastRun, tuning.runningSince().orElse(null));
-        return new BotsOverviewResponse(difficulties, t, false);
+        List<ServerModel> servers = modelServers();
+        ModelInfo newest = servers.stream().map(ServerModel::info).filter(java.util.Objects::nonNull)
+                .max(java.util.Comparator.comparingInt(ModelInfo::version)).orElse(null);
+        long fallbacks = servers.stream().mapToLong(m -> m.response().fallbacks24h()).sum();
+        BotModelResponse model = newest == null ? null : new BotModelResponse(newest.tag(), newest.version(),
+                newest.publishedAt(), newest.selfPlayHands(), newest.headsUpBbPer100(), newest.sixHandedBbPer100(),
+                newest.testHands(), fallbacks);
+        return new BotsOverviewResponse(difficulties, t, newest != null, model,
+                servers.stream().map(ServerModel::response).toList());
+    }
+
+    private record ServerModel(BotModelServerResponse response, ModelInfo info) {}
+
+    /** Servers that wrote their model status in the last few minutes (each writes every minute). */
+    private List<ServerModel> modelServers() {
+        return jdbc.sql("""
+                SELECT node_id, info, loaded_at, error, error_at, fallbacks_24h FROM bot_model_nodes
+                WHERE updated_at > :since ORDER BY node_id""")
+                .param("since", java.sql.Timestamp.from(clock.instant().minus(LIVE_SERVER)))
+                .query((rs, n) -> {
+                    String json = rs.getString("info");
+                    ModelInfo info = json == null ? null : JSON.readValue(json, ModelInfo.class);
+                    return new ServerModel(new BotModelServerResponse(rs.getString("node_id"),
+                            info == null ? null : info.version(), instant(rs.getTimestamp("loaded_at")),
+                            rs.getString("error"), instant(rs.getTimestamp("error_at")), rs.getLong("fallbacks_24h")),
+                            info);
+                })
+                .list();
+    }
+
+    private static Instant instant(java.sql.Timestamp t) {
+        return t == null ? null : t.toInstant();
     }
 
     /** Switches each listed difficulty to {@code brain}; logs one line per difficulty that changed. */
     @Transactional
     public BotsOverviewResponse setBrain(UUID adminId, List<BotDifficulty> difficulties, BotBrain brain,
                                          String reason) {
-        if (brain == BotBrain.MODEL) {
+        if (brain == BotBrain.MODEL && modelServers().stream().noneMatch(m -> m.info() != null)) {
             throw new InvalidFieldException("brain", "There's no trained model yet");
         }
         settings.forget();

@@ -96,11 +96,15 @@ services:
       MAIL_PORT: "1025"
       VALKEY_URL: redis://valkey:6379
       LOG_FILE: /var/log/holdem/holdem.log
+      # The bots' trained model (downloaded from the repo's latest bot-model-v* release; both
+      # backends share the folder, so it's downloaded once and survives restarts).
+      BOT_MODELS_DIR: /var/lib/holdem/bot-models
       # Must be unique per running backend.
       NODE_ID: backend-1
     volumes:
       - backend-credentials:/run/secrets/holdem:ro
       - backend-logs:/var/log/holdem
+      - bot-models:/var/lib/holdem/bot-models
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -223,6 +227,7 @@ volumes:
   db-secrets:
   holdem-pgdata:
   backend-logs:
+  bot-models:
   grafana-secrets:
   grafana-data:
   loki-data:

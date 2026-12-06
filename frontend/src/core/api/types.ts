@@ -138,10 +138,35 @@ export type BotTuningResponse = Omit<
   components['schemas']['BotTuningResponse'],
   'lastRunAt' | 'lastRun' | 'runningSince'
 > & { lastRunAt: string | null; lastRun: BotTuningRunResponse[]; runningSince: string | null };
+/** The newest trained model a running server has loaded; report numbers are null if unknown. */
+export type BotModelResponse = Omit<
+  components['schemas']['BotModelResponse'],
+  'selfPlayHands' | 'headsUpBbPer100' | 'sixHandedBbPer100' | 'testHands'
+> & {
+  selfPlayHands: number | null;
+  headsUpBbPer100: number | null;
+  sixHandedBbPer100: number | null;
+  testHands: number | null;
+};
+/** A running server: the model it has loaded (null if none) and its last model problem. */
+export type BotModelServerResponse = Omit<
+  components['schemas']['BotModelServerResponse'],
+  'modelVersion' | 'loadedAt' | 'error' | 'errorAt'
+> & {
+  modelVersion: number | null;
+  loadedAt: string | null;
+  error: string | null;
+  errorAt: string | null;
+};
 export type BotsOverviewResponse = Omit<
   components['schemas']['BotsOverviewResponse'],
-  'difficulties' | 'tuning'
-> & { difficulties: BotDifficultyResponse[]; tuning: BotTuningResponse };
+  'difficulties' | 'tuning' | 'model' | 'modelServers'
+> & {
+  difficulties: BotDifficultyResponse[];
+  tuning: BotTuningResponse;
+  model: BotModelResponse | null;
+  modelServers: BotModelServerResponse[];
+};
 export type BotChangeResponse = components['schemas']['BotChangeResponse'];
 /** One tuned version; v0 (`source` RULES) is the shipped numbers and has no `createdAt`. */
 export type BotVersionResponse = Omit<
