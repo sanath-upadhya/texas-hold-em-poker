@@ -1,6 +1,6 @@
 # Exported hands and trained models stay out of git.
-data/
-models/
+/data/
+/models/
 .venv/
 __pycache__/
 *.egg-info/
