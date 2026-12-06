@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The admin activity log ({@code admin_actions}): every role change, chip adjustment, lock, unlock
- * and delete, who made it and why. Rows are only ever added (the table refuses updates and deletes).
+ * and delete, and every change to the bots (no target account), who made it and why. Rows are only ever added (the table refuses updates and deletes).
  */
 @Component
 public class AdminLog {
@@ -20,11 +20,11 @@ public class AdminLog {
     static final String DELETED_PLAYER = "Deleted player";
 
     private static final String SELECT = """
-            SELECT a.id, a.created_at, a.action, a.from_role, a.to_role, a.amount, a.reason,
+            SELECT a.id, a.created_at, a.action, a.from_role, a.to_role, a.amount, a.reason, a.detail, a.target_id,
                    a.admin_id, ad.username AS admin_name, ad.deleted_at IS NOT NULL AS admin_deleted,
                    tu.username AS target_name, tu.deleted_at IS NOT NULL AS target_deleted
             FROM admin_actions a
-            JOIN users tu ON tu.id = a.target_id
+            LEFT JOIN users tu ON tu.id = a.target_id
             LEFT JOIN users ad ON ad.id = a.admin_id
             """;
 
@@ -44,6 +44,17 @@ public class AdminLog {
 
     void record(UUID adminId, UUID targetId, AdminActionType action, String reason, Instant at) {
         insert(adminId, targetId, action, null, null, null, reason, at);
+    }
+
+    /** A change to the bots: no target account; {@code detail} says what changed. */
+    void botChanged(UUID adminId, AdminActionType action, String detail, String reason, Instant at) {
+        jdbc.sql("""
+                INSERT INTO admin_actions (admin_id, action, detail, reason, created_at)
+                VALUES (:admin, :action, :detail, :reason, :at)
+                """)
+                .param("admin", adminId).param("action", action.name()).param("detail", detail)
+                .param("reason", reason).param("at", Timestamp.from(at))
+                .update();
     }
 
     /** The newest {@code size} actions with an id below {@code before}. */
@@ -75,12 +86,13 @@ public class AdminLog {
     private static AdminActionResponse row(ResultSet rs, int i) throws SQLException {
         String admin = rs.getObject("admin_id") == null ? null
                 : rs.getBoolean("admin_deleted") ? DELETED_PLAYER : rs.getString("admin_name");
-        String target = rs.getBoolean("target_deleted") ? DELETED_PLAYER : rs.getString("target_name");
+        String target = rs.getObject("target_id") == null ? null
+                : rs.getBoolean("target_deleted") ? DELETED_PLAYER : rs.getString("target_name");
         long amount = rs.getLong("amount");
         Long amountOrNull = rs.wasNull() ? null : amount;
         return new AdminActionResponse(rs.getLong("id"), rs.getTimestamp("created_at").toInstant(), admin, target,
                 AdminActionType.valueOf(rs.getString("action")), role(rs.getString("from_role")),
-                role(rs.getString("to_role")), amountOrNull, rs.getString("reason"));
+                role(rs.getString("to_role")), amountOrNull, rs.getString("reason"), rs.getString("detail"));
     }
 
     private static Role role(String name) {

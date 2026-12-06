@@ -8,6 +8,10 @@ import type {
   AnalyticsSummaryResponse,
   AuthResponse,
   Avatar,
+  BotBrain,
+  BotDifficulty,
+  BotHistoryResponse,
+  BotsOverviewResponse,
   ChangePasswordRequest,
   CreatePrivateTableRequest,
   FoundPlayerResponse,
@@ -194,6 +198,26 @@ export function createEndpoints(api: ApiClient) {
       api<AdminActionPageResponse>(
         before === undefined ? '/api/admin/actions' : `/api/admin/actions?before=${before}`,
       ),
+    /** Admins only: each difficulty's bot brain and week against people, and the nightly tuning. */
+    adminBots: () => api<BotsOverviewResponse>('/api/admin/bots'),
+    /** Admins only: switches the difficulties to a brain (from each table's next hand). */
+    adminSetBotBrain: (difficulties: BotDifficulty[], brain: BotBrain, reason: string) =>
+      api<BotsOverviewResponse>('/api/admin/bots/brains', {
+        method: 'PUT',
+        json: { difficulties, brain, reason: reason.trim() || undefined },
+      }),
+    /** Admins only: pauses or resumes the nightly tuning. */
+    adminSetBotTuningPaused: (paused: boolean) =>
+      api<BotsOverviewResponse>('/api/admin/bots/tuning', { method: 'PUT', json: { paused } }),
+    /** Admins only: a difficulty's tuning history, newest first, ending with v0. */
+    adminBotHistory: (difficulty: BotDifficulty) =>
+      api<BotHistoryResponse>(`/api/admin/bots/${difficulty}/history`),
+    /** Admins only: goes back to an older version's numbers, as a new version. */
+    adminBotRollback: (difficulty: BotDifficulty, version: number, reason: string) =>
+      api<BotHistoryResponse>(`/api/admin/bots/${difficulty}/rollback`, {
+        method: 'POST',
+        json: { version, reason: reason.trim() || undefined },
+      }),
     /** One of your hands, street by street. 404 if you didn't play in it. */
     hand: (id: number) => api<HandDetailResponse>(`/api/hands/${id}`),
     /** What a practice table can be set up with: bots, difficulties, blinds and clock speeds. */

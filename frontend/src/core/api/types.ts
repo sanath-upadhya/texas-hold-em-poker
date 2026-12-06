@@ -105,18 +105,58 @@ export type TableChatSettingRequest = components['schemas']['TableChatSettingReq
 export type MutedPlayerResponse = components['schemas']['MutedPlayerResponse'];
 /** A player found by username, with whether you muted them. */
 export type MuteSearchResultResponse = components['schemas']['MuteSearchResultResponse'];
-/** A change an admin made. Fields the action doesn't use are null; `admin` is null for scripts/set-role.sh. */
+/**
+ * A change an admin made. Fields the action doesn't use are null; `admin` is null for
+ * scripts/set-role.sh; bot changes have no `target` and say what changed in `detail`.
+ */
 export type AdminActionResponse = Omit<
   components['schemas']['AdminActionResponse'],
-  'admin' | 'fromRole' | 'toRole' | 'amount' | 'reason'
+  'admin' | 'target' | 'fromRole' | 'toRole' | 'amount' | 'reason' | 'detail'
 > & {
   admin: string | null;
+  target: string | null;
   fromRole: Role | null;
   toRole: Role | null;
   amount: number | null;
   reason: string | null;
+  detail: string | null;
 };
 export type AdminActionType = AdminActionResponse['action'];
+/** One difficulty in the admin Bots tab; `peopleBbPer100` is null with no hands this week. */
+export type BotDifficultyResponse = Omit<
+  components['schemas']['BotDifficultyResponse'],
+  'peopleBbPer100' | 'tunedAt'
+> & { peopleBbPer100: number | null; tunedAt: string | null };
+export type BotBrain = BotDifficultyResponse['brain'];
+export type BotTuningRunResponse = Omit<
+  components['schemas']['BotTuningRunResponse'],
+  'version'
+> & {
+  version: number | null;
+};
+export type BotTuningResponse = Omit<
+  components['schemas']['BotTuningResponse'],
+  'lastRunAt' | 'lastRun'
+> & { lastRunAt: string | null; lastRun: BotTuningRunResponse[] };
+export type BotsOverviewResponse = Omit<
+  components['schemas']['BotsOverviewResponse'],
+  'difficulties' | 'tuning'
+> & { difficulties: BotDifficultyResponse[]; tuning: BotTuningResponse };
+export type BotChangeResponse = components['schemas']['BotChangeResponse'];
+/** One tuned version; v0 (`source` RULES) is the shipped numbers and has no `createdAt`. */
+export type BotVersionResponse = Omit<
+  components['schemas']['BotVersionResponse'],
+  'createdAt' | 'testResult' | 'rolledBackTo' | 'createdBy' | 'note'
+> & {
+  createdAt: string | null;
+  testResult: string | null;
+  rolledBackTo: number | null;
+  createdBy: string | null;
+  note: string | null;
+};
+export type BotHistoryResponse = Omit<components['schemas']['BotHistoryResponse'], 'versions'> & {
+  versions: BotVersionResponse[];
+};
 export type AdminActionPageResponse = Omit<
   components['schemas']['AdminActionPageResponse'],
   'actions' | 'nextBefore'
