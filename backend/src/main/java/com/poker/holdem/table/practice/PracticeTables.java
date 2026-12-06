@@ -20,6 +20,7 @@ import com.poker.holdem.table.TurnClock;
 import com.poker.holdem.table.bots.BotBrain;
 import com.poker.holdem.table.bots.BotParams;
 import com.poker.holdem.table.bots.ParameterizedBot;
+import com.poker.holdem.table.bots.tuning.BotBrains;
 import jakarta.annotation.PreDestroy;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -90,13 +91,15 @@ public class PracticeTables {
     /** What the player picked: blinds from a public stake level, a clock speed and the bots. */
     public record Setup(String levelId, String speed, List<BotSetup> bots) {}
 
-    /** A bot at a table: its setup, its brain and the policy playing it. */
-    private record SeatedBot(BotSetup setup, BotBrain brain, BotPolicy policy) {
+    /** A bot at a table: its setup and the policy playing it. */
+    private record SeatedBot(BotSetup setup, BotPolicy policy) {
 
+        /** Tuned numbers have a version above 0; the Rules numbers are version 0. */
         PracticeHandLog.BotSeat forLog() {
             BotParams params = policy instanceof ParameterizedBot p ? p.params() : null;
-            return new PracticeHandLog.BotSeat(setup.difficulty(), setup.style(), brain,
-                    params == null ? BotParams.RULES_VERSION : params.version());
+            int version = params == null ? BotParams.RULES_VERSION : params.version();
+            return new PracticeHandLog.BotSeat(setup.difficulty(), setup.style(),
+                    version > BotParams.RULES_VERSION ? BotBrain.TUNED : BotBrain.RULES, version);
         }
     }
 
@@ -146,6 +149,7 @@ public class PracticeTables {
 
     private final PracticeRoutes routes;
     private final PracticeHandLog handLog;
+    private final BotBrains brains;
     private final PracticeProperties props;
     private final PublicTableProperties publicTables;
     private final TableRuntimeProperties runtime;
@@ -158,11 +162,12 @@ public class PracticeTables {
     private final List<LongConsumer> startListeners = new CopyOnWriteArrayList<>();
     private ScheduledFuture<?> sweep;
 
-    public PracticeTables(PracticeRoutes routes, PracticeHandLog handLog, PracticeProperties props, PublicTableProperties publicTables,
+    public PracticeTables(PracticeRoutes routes, PracticeHandLog handLog, BotBrains brains, PracticeProperties props, PublicTableProperties publicTables,
                           TableRuntimeProperties runtime, TableTimers timers, Clock clock, ClusterProperties cluster,
                           ScheduledExecutorService tableTimerExecutor) {
         this.routes = routes;
         this.handLog = handLog;
+        this.brains = brains;
         this.props = props;
         this.publicTables = publicTables;
         this.runtime = runtime;
@@ -283,9 +288,10 @@ public class PracticeTables {
         }
         String name = BOT_NAMES.get(pick);
         String botId = "bot-" + n;
-        BotPolicy policy = setup.difficulty().policy(setup.style());
+        BotDifficulty difficulty = setup.difficulty();
+        BotPolicy policy = difficulty.policy(setup.style(), () -> brains.paramsFor(difficulty));
         table.avatars.put(botId, BOT_AVATARS.get(pick));
-        table.bots.put(botId, new SeatedBot(setup, BotBrain.RULES, policy));
+        table.bots.put(botId, new SeatedBot(setup, policy));
         table.actor.seatBot(ctx, botId, name, seat, table.settings.startingStack(), policy);
     }
 
