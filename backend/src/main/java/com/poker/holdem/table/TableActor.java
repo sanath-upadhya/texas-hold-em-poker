@@ -24,6 +24,7 @@ import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -154,22 +155,35 @@ public final class TableActor {
         });
     }
 
-    /** Runs {@code work} on the actor's thread, after everything already queued. */
+    /**
+     * Runs {@code work} on the actor's thread, after everything already queued. Fails with
+     * {@link java.util.NoSuchElementException} once the table is closed, including when the
+     * table's thread has already stopped (a caller that found the table just before a handoff
+     * closed it).
+     */
     public <T> CompletableFuture<T> call(Function<Context, T> work) {
         CompletableFuture<T> result = new CompletableFuture<>();
-        mailbox.execute(() -> {
-            if (closed) {
-                // Same as a table that isn't running here: the caller asks the table's new server.
-                result.completeExceptionally(new java.util.NoSuchElementException("Table " + tableId + " is closed"));
-                return;
-            }
-            try {
-                result.complete(work.apply(context));
-            } catch (Throwable t) {
-                result.completeExceptionally(t);
-            }
-        });
+        try {
+            mailbox.execute(() -> {
+                if (closed) {
+                    // Same as a table that isn't running here: the caller asks the table's new server.
+                    result.completeExceptionally(closedError());
+                    return;
+                }
+                try {
+                    result.complete(work.apply(context));
+                } catch (Throwable t) {
+                    result.completeExceptionally(t);
+                }
+            });
+        } catch (RejectedExecutionException stopped) {
+            result.completeExceptionally(closedError());
+        }
         return result;
+    }
+
+    private java.util.NoSuchElementException closedError() {
+        return new java.util.NoSuchElementException("Table " + tableId + " is closed");
     }
 
     public CompletableFuture<List<TableEvent>> submit(Command command) {

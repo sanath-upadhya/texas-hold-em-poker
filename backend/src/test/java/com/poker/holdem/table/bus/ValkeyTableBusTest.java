@@ -46,6 +46,22 @@ class ValkeyTableBusTest {
     }
 
     @Test
+    void aRequestWhoseHandlerThrowsIsStillAnswered() {
+        a.onRequest(request -> {
+            throw new IllegalStateException("boom");
+        });
+        BusRequest request = new BusRequest("r3", nodeOf(b), 7, BusRequest.Op.STATE, UUID.randomUUID().toString(),
+                null, null, null);
+
+        long started = System.nanoTime();
+        BusReply reply = b.send(nodeOf(a), request, Duration.ofSeconds(5)).join();
+
+        assertThat(reply.error()).isEqualTo(BusReply.Error.MOVED);
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).as("not left to time out")
+                .isLessThan(Duration.ofSeconds(2));
+    }
+
+    @Test
     void aRequestToAServerThatIsNotThereFailsAtOnce() {
         BusRequest request = new BusRequest("r2", nodeOf(b), 7, BusRequest.Op.STATE, UUID.randomUUID().toString(),
                 null, null, null);

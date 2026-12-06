@@ -165,9 +165,18 @@ public class ValkeyTableBus implements TableBus {
 
     private void answer(BusRequest request) {
         Function<BusRequest, BusReply> h = handler;
-        BusReply reply = h == null
-                ? BusReply.failed(request.id(), BusReply.Error.MOVED, "Server is starting")
-                : h.apply(request);
+        BusReply reply;
+        if (h == null) {
+            reply = BusReply.failed(request.id(), BusReply.Error.MOVED, "Server is starting");
+        } else {
+            try {
+                reply = h.apply(request);
+            } catch (RuntimeException e) {
+                // Always answer: without a reply the sender waits out its whole timeout.
+                log.warn("Bus request failed: table={} op={} error={}", request.tableId(), request.op(), e.toString());
+                reply = BusReply.failed(request.id(), BusReply.Error.MOVED, "Request failed on its server");
+            }
+        }
         ObjectNode message = json.createObjectNode();
         message.set("reply", json.valueToTree(reply));
         commands.async().publish(NODE + request.from(), message.toString());
