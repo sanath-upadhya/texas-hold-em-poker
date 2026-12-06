@@ -18,6 +18,7 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
       stack: ${{ steps.filter.outputs.stack }}
+      training: ${{ steps.filter.outputs.training }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -31,9 +32,16 @@ jobs:
             backend:
               - *workflow
               - 'backend/**'
+              # ParityFixturesTest checks the training fixtures still match the engine.
+              - 'training/fixtures/**'
             frontend:
               - *workflow
               - 'frontend/**'
+            training:
+              - *workflow
+              - 'training/**'
+              - 'backend/src/main/java/com/poker/holdem/engine/**'
+              - 'backend/src/main/java/com/poker/holdem/model/**'
             stack:
               - *workflow
               - 'backend/**'
@@ -103,6 +111,33 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+
+  # The bots' training environment (training/): the Python copy of the rules must play every
+  # fixture hand made by the Java engine exactly like it does.
+  training:
+    needs: changes
+    if: needs.changes.outputs.training == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: training
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: training/pyproject.toml
+
+      - run: pip install -e '.[dev]'
+      - name: Lint
+        run: ruff check .
+      - name: Formatting
+        run: ruff format --check .
+      - name: Tests (parity with the Java engine, recorded hands)
+        run: python -m pytest -q
 
   # Builds the images and starts the full stack (OpenBao -> Postgres -> backend -> frontend, plus
   # Mailpit) exactly as `docker compose up` does locally, then uses the app through nginx,
@@ -375,7 +410,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, backend, frontend, docker-stack]
+    needs: [changes, backend, frontend, training, docker-stack]
     runs-on: ubuntu-latest
     steps:
       - name: All checks that ran passed
