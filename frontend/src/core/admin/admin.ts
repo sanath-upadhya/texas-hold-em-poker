@@ -67,11 +67,23 @@ export function actionText(a: AdminActionResponse): string {
       return 'unlocked';
     case 'DELETE':
       return 'deleted';
+    case 'BOT_BRAIN':
+      return 'changed the bot brain:';
+    case 'BOT_ROLLBACK':
+      return 'rolled back bot tuning:';
+    case 'BOT_TUNING_PAUSE':
+      return 'paused the nightly bot tuning';
+    case 'BOT_TUNING_RESUME':
+      return 'turned the nightly bot tuning back on';
   }
 }
 
-/** What changed, after the name: "+5,000" or "Player → Analytics"; empty for lock, unlock, delete. */
+/**
+ * What changed, after the name: "+5,000", "Player → Analytics", or for bot changes the server's
+ * words ("Hard bots: Tuned → Rules"); empty for lock, unlock, delete.
+ */
 export function actionDetail(a: AdminActionResponse): string {
+  if (a.detail) return a.detail;
   if (a.action === 'CHIP_ADJUSTMENT' && a.amount !== null) return signedChips(a.amount);
   if (a.action === 'ROLE_CHANGE' && a.fromRole && a.toRole) {
     return `${ROLE_NAMES[a.fromRole]} → ${ROLE_NAMES[a.toRole]}`;

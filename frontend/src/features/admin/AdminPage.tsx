@@ -20,15 +20,17 @@ import { formatChips } from '../../ui/format';
 import { TextField } from '../../ui/TextField';
 import { sentAgo } from '../private/format';
 import { RoleBadge, StatusBadge } from './badges';
+import { BotsTab } from './BotsTab';
 
 const card = 'rounded-2xl border border-border bg-surface';
 
-type Tab = 'players' | 'activity';
+type Tab = 'players' | 'activity' | 'bots';
 
-/** The Admin tab (admins only): find players, and the log of what admins changed. */
+/** The Admin tab (admins only): find players, the practice bots' brains, and the log of what admins changed. */
 export function AdminPage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'activity' ? 'activity' : 'players';
+  const asked = params.get('tab');
+  const tab: Tab = asked === 'activity' || asked === 'bots' ? asked : 'players';
   const deleted = (useLocation().state as { deleted?: string } | null)?.deleted;
 
   return (
@@ -36,8 +38,8 @@ export function AdminPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Admin</h1>
         <p className="text-[14px] text-muted">
-          Find players, change roles, adjust chips, lock or delete accounts. Only admins see this
-          tab, and every change is logged.
+          Find players, change roles, adjust chips, lock or delete accounts, and choose how the
+          practice bots play. Only admins see this tab, and every change is logged.
         </p>
       </div>
       {deleted && <Alert tone="success">Deleted {deleted}'s account.</Alert>}
@@ -45,6 +47,7 @@ export function AdminPage() {
         {(
           [
             ['players', 'Players'],
+            ['bots', 'Bots'],
             ['activity', 'Activity log'],
           ] as const
         ).map(([id, name]) => (
@@ -64,7 +67,7 @@ export function AdminPage() {
           </button>
         ))}
       </div>
-      {tab === 'players' ? <Players /> : <ActivityLog />}
+      {tab === 'players' ? <Players /> : tab === 'bots' ? <BotsTab /> : <ActivityLog />}
     </main>
   );
 }
@@ -294,7 +297,7 @@ export function ActionLine({
       <span className="text-[15px]">
         <span className="font-semibold">{actionBy(a)}</span>{' '}
         <span className="text-text-2">{actionText(a)}</span>{' '}
-        {linkTarget && !deleted ? (
+        {a.target === null ? null : linkTarget && !deleted ? (
           <Link
             to={`/admin/users/${encodeURIComponent(a.target)}`}
             className="font-semibold text-accent hover:underline"

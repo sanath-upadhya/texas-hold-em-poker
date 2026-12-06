@@ -79,6 +79,7 @@ const logEntry: AdminActionResponse = {
   toRole: 'ANALYTICS',
   amount: null,
   reason: 'Set with scripts/set-role.sh',
+  detail: null,
 };
 
 function adminFetch(

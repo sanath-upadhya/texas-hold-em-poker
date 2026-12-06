@@ -100,6 +100,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/bots/tuning': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['setTuning'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/bots/brains': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['setBrain'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/top-up': {
     parameters: {
       query?: never;
@@ -612,6 +644,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/bots/{difficulty}/rollback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['rollback'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me': {
     parameters: {
       query?: never;
@@ -996,6 +1044,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/bots': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['overview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/bots/{difficulty}/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['history'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/actions': {
     parameters: {
       query?: never;
@@ -1144,6 +1224,54 @@ export interface components {
       /** @enum {string} */
       previousRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
     };
+    BotTuningPauseRequest: {
+      paused: boolean;
+    };
+    /** @enum {string} */
+    BotDifficulty: 'EASY' | 'MEDIUM' | 'HARD';
+    BotDifficultyResponse: {
+      difficulty: components['schemas']['BotDifficulty'];
+      name: string;
+      /** @enum {string} */
+      brain: 'RULES' | 'TUNED' | 'MODEL';
+      goal: string;
+      /** Format: int32 */
+      handsThisWeek: number;
+      /** Format: double */
+      peopleBbPer100: number;
+      /** Format: int32 */
+      tunedVersion: number;
+      /** Format: date-time */
+      tunedAt: string;
+    };
+    BotTuningResponse: {
+      enabled: boolean;
+      paused: boolean;
+      schedule: string;
+      /** Format: date-time */
+      lastRunAt: string;
+      lastRun: components['schemas']['BotTuningRunResponse'][];
+    };
+    BotTuningRunResponse: {
+      difficulty: components['schemas']['BotDifficulty'];
+      outcome: string;
+      detail: string;
+      /** Format: int32 */
+      version: number;
+      /** Format: int32 */
+      hands: number;
+    };
+    BotsOverviewResponse: {
+      difficulties: components['schemas']['BotDifficultyResponse'][];
+      tuning: components['schemas']['BotTuningResponse'];
+      modelAvailable: boolean;
+    };
+    SetBotBrainRequest: {
+      difficulties: components['schemas']['BotDifficulty'][];
+      /** @enum {string} */
+      brain: 'RULES' | 'TUNED' | 'MODEL';
+      reason?: string;
+    };
     DeleteAccountRequest: {
       password: string;
     };
@@ -1288,8 +1416,6 @@ export interface components {
       /** Format: date-time */
       sentAt: string;
     };
-    /** @enum {string} */
-    BotDifficulty: 'EASY' | 'MEDIUM' | 'HARD';
     PracticeBotRequest: {
       difficulty: components['schemas']['BotDifficulty'];
       /** Format: int32 */
@@ -1408,7 +1534,16 @@ export interface components {
       admin: string;
       target: string;
       /** @enum {string} */
-      action: 'ROLE_CHANGE' | 'CHIP_ADJUSTMENT' | 'LOCK' | 'UNLOCK' | 'DELETE';
+      action:
+        | 'ROLE_CHANGE'
+        | 'CHIP_ADJUSTMENT'
+        | 'LOCK'
+        | 'UNLOCK'
+        | 'DELETE'
+        | 'BOT_BRAIN'
+        | 'BOT_ROLLBACK'
+        | 'BOT_TUNING_PAUSE'
+        | 'BOT_TUNING_RESUME';
       /** @enum {string} */
       fromRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
       /** @enum {string} */
@@ -1416,6 +1551,7 @@ export interface components {
       /** Format: int64 */
       amount: number;
       reason: string;
+      detail: string;
     };
     AdminChipChangeResponse: {
       /** Format: int64 */
@@ -1477,6 +1613,45 @@ export interface components {
       /** Format: int64 */
       amount: number;
       reason: string;
+    };
+    BotRollbackRequest: {
+      /** Format: int32 */
+      version: number;
+      reason?: string;
+    };
+    BotChangeResponse: {
+      param: string;
+      description: string;
+      /** Format: double */
+      from: number;
+      /** Format: double */
+      to: number;
+    };
+    BotHistoryResponse: {
+      difficulty: components['schemas']['BotDifficulty'];
+      name: string;
+      /** @enum {string} */
+      brain: 'RULES' | 'TUNED' | 'MODEL';
+      goal: string;
+      /** Format: int32 */
+      latestVersion: number;
+      versions: components['schemas']['BotVersionResponse'][];
+    };
+    BotVersionResponse: {
+      /** Format: int32 */
+      version: number;
+      source: string;
+      /** Format: date-time */
+      createdAt: string;
+      changes: components['schemas']['BotChangeResponse'][];
+      /** Format: int32 */
+      handsUsed: number;
+      testResult: string;
+      /** Format: int32 */
+      rolledBackTo: number;
+      createdBy: string;
+      note: string;
+      latest: boolean;
     };
     TopUpStatusResponse: {
       available: boolean;
@@ -2056,6 +2231,54 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['RoleChangeResponse'];
+        };
+      };
+    };
+  };
+  setTuning: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BotTuningPauseRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['BotsOverviewResponse'];
+        };
+      };
+    };
+  };
+  setBrain: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetBotBrainRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['BotsOverviewResponse'];
         };
       };
     };
@@ -2900,6 +3123,32 @@ export interface operations {
       };
     };
   };
+  rollback: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        difficulty: components['schemas']['BotDifficulty'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BotRollbackRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['BotHistoryResponse'];
+        };
+      };
+    };
+  };
   me: {
     parameters: {
       query?: never;
@@ -3408,6 +3657,48 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['StaffMemberResponse'][];
+        };
+      };
+    };
+  };
+  overview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['BotsOverviewResponse'];
+        };
+      };
+    };
+  };
+  history: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        difficulty: components['schemas']['BotDifficulty'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['BotHistoryResponse'];
         };
       };
     };

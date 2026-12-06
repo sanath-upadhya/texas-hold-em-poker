@@ -3,7 +3,6 @@ package com.poker.holdem.table.bots.tuning;
 import com.poker.holdem.table.bots.BotBrain;
 import com.poker.holdem.table.bots.BotParams;
 import com.poker.holdem.table.practice.BotDifficulty;
-import com.poker.holdem.table.practice.BotLearningProperties;
 import org.springframework.stereotype.Service;
 
 /**
@@ -14,16 +13,17 @@ import org.springframework.stereotype.Service;
 @Service
 public class BotBrains {
 
-    private final BotLearningProperties props;
+    private final BotSettings settings;
     private final BotParamStore store;
 
-    public BotBrains(BotLearningProperties props, BotParamStore store) {
-        this.props = props;
+    public BotBrains(BotSettings settings, BotParamStore store) {
+        this.settings = settings;
         this.store = store;
     }
 
+    /** The brain an admin picked (Bots tab), else {@code app.bot-learning.brains}. */
     public BotBrain brain(BotDifficulty d) {
-        return props.brains().get(d);
+        return settings.brain(d);
     }
 
     /** The numbers a bot of this difficulty plays its next hand with. */

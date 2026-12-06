@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
  * Runs the bot tuning every night ({@code app.bot-learning.tuning.cron}, UTC; 4 AM by default):
  * reads the week's hands ({@link HandStats}), tunes each difficulty ({@link BotTuner}), saves any
  * new version ({@link BotParamStore}) and records each difficulty's outcome. One server per night
- * does it (the {@code bot-tuner} row in {@code cluster_roles}).
+ * does it (the {@code bot-tuner} row in {@code cluster_roles}). Admins can pause it ({@link BotSettings}).
  */
 @Service
 @EnableConfigurationProperties(TuningProperties.class)
@@ -39,6 +39,7 @@ public class NightlyTuning {
                          Integer version, String detail) {}
 
     private final TuningProperties props;
+    private final BotSettings settings;
     private final HandStats stats;
     private final BotParamStore store;
     private final JdbcClient jdbc;
@@ -46,9 +47,10 @@ public class NightlyTuning {
     private final String nodeId;
     private final ExecutorService pool;
 
-    public NightlyTuning(TuningProperties props, HandStats stats, BotParamStore store, JdbcClient jdbc, Clock clock,
+    public NightlyTuning(TuningProperties props, BotSettings settings, HandStats stats, BotParamStore store, JdbcClient jdbc, Clock clock,
                          ClusterProperties cluster) {
         this.props = props;
+        this.settings = settings;
         this.stats = stats;
         this.store = store;
         this.jdbc = jdbc;
@@ -69,6 +71,10 @@ public class NightlyTuning {
     @Scheduled(cron = "${app.bot-learning.tuning.cron:0 0 4 * * *}", zone = "UTC")
     public void nightly() {
         if (!props.enabled()) {
+            return;
+        }
+        if (settings.tuningPaused()) {
+            log.info("Bot tuning paused by an admin: node={}", nodeId);
             return;
         }
         try {

@@ -6,5 +6,11 @@ public enum AdminActionType {
     CHIP_ADJUSTMENT,
     LOCK,
     UNLOCK,
-    DELETE
+    DELETE,
+    /** Switched a difficulty of bot to another brain; {@code detail} says which. */
+    BOT_BRAIN,
+    /** Rolled a difficulty's tuning back to an older version's numbers. */
+    BOT_ROLLBACK,
+    BOT_TUNING_PAUSE,
+    BOT_TUNING_RESUME
 }

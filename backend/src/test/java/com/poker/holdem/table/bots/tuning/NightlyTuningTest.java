@@ -7,7 +7,6 @@ import com.poker.holdem.table.ClusterProperties;
 import com.poker.holdem.table.bots.BotBrain;
 import com.poker.holdem.table.bots.BotParam;
 import com.poker.holdem.table.practice.BotDifficulty;
-import com.poker.holdem.table.practice.BotLearningProperties;
 import com.poker.holdem.table.practice.PracticeHandLog;
 import java.sql.Timestamp;
 import java.util.List;
@@ -25,7 +24,7 @@ class NightlyTuningTest extends ApiTestBase {
 
     @Autowired HandStats stats;
     @Autowired BotParamStore store;
-    @Autowired BotLearningProperties learning;
+    @Autowired BotSettings settings;
     @Autowired JdbcClient jdbc;
     @Autowired ClusterProperties cluster;
 
@@ -37,8 +36,8 @@ class NightlyTuningTest extends ApiTestBase {
         jdbc.sql("DELETE FROM bot_hands").update();
         forgetCache();
         TuningProperties props = new TuningProperties(true, null, 20, 2, 40, 40, 1500, null, -1000.0, 2);
-        tuning = new NightlyTuning(props, stats, store, jdbc, clock, cluster);
-        brains = new BotBrains(learning, store);
+        tuning = new NightlyTuning(props, settings, stats, store, jdbc, clock, cluster);
+        brains = new BotBrains(settings, store);
     }
 
     @AfterEach
@@ -46,6 +45,7 @@ class NightlyTuningTest extends ApiTestBase {
         for (BotDifficulty d : BotDifficulty.values()) {
             store.forget(d);
         }
+        settings.forget();
         if (tuning != null) {
             tuning.stop();
         }
@@ -100,6 +100,14 @@ class NightlyTuningTest extends ApiTestBase {
         assertThat(brains.paramsFor(BotDifficulty.HARD).version()).isEqualTo(1);
         assertThat(brains.paramsFor(BotDifficulty.HARD).get(moved)).isEqualTo(v1.changes().getFirst().to());
         assertThat(brains.paramsFor(BotDifficulty.EASY).version()).isZero();
+    }
+
+    @Test
+    void aPausedTuningDoesNotRun() {
+        practiceHands(BotDifficulty.HARD, 30, 10);
+        settings.setTuningPaused(true, null);
+        tuning.nightly();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM bot_tuning_runs").query(Long.class).single()).isZero();
     }
 
     @Test

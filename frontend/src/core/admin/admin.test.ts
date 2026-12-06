@@ -12,6 +12,7 @@ const action = (a: Partial<AdminActionResponse>): AdminActionResponse => ({
   toRole: null,
   amount: null,
   reason: null,
+  detail: null,
   ...a,
 });
 
