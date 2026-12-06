@@ -17,7 +17,8 @@ RUN ./mvnw --batch-mode --quiet package -DskipTests \
 FROM eclipse-temurin:21-jre
 RUN groupadd --system --gid 10001 holdem \
     && useradd --system --uid 10001 --gid holdem --no-create-home holdem \
-    && mkdir -p /var/log/holdem && chown holdem:holdem /var/log/holdem
+    && mkdir -p /var/log/holdem /var/lib/holdem/bot-models \
+    && chown holdem:holdem /var/log/holdem /var/lib/holdem/bot-models
 WORKDIR /app
 COPY --from=build /workspace/app.jar app.jar
 USER holdem

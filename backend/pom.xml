@@ -100,6 +100,13 @@
             <artifactId>lettuce-core</artifactId>
         </dependency>
 
+        <!-- Runs the bots' trained model (table/bots/model). -->
+        <dependency>
+            <groupId>com.microsoft.onnxruntime</groupId>
+            <artifactId>onnxruntime</artifactId>
+            <version>${onnxruntime.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -133,13 +140,6 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <!-- Runs the bots' trained model in the acceptance match (ModelAcceptanceTest). -->
-        <dependency>
-            <groupId>com.microsoft.onnxruntime</groupId>
-            <artifactId>onnxruntime</artifactId>
-            <version>${onnxruntime.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

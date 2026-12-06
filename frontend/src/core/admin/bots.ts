@@ -2,6 +2,8 @@ import type {
   BotBrain,
   BotChangeResponse,
   BotDifficultyResponse,
+  BotModelServerResponse,
+  BotsOverviewResponse,
   BotVersionResponse,
 } from '../api/types';
 
@@ -16,7 +18,8 @@ export const BRAIN_NAMES: Record<BotBrain, string> = {
 export const BRAIN_NOTES: Record<BotBrain, string> = {
   RULES: 'The numbers the bots shipped with. Never changes on its own.',
   TUNED: 'The same play, with its numbers adjusted each night from practice hands against people.',
-  MODEL: 'A strategy learned by playing millions of hands. Falls back to Tuned if it can’t answer.',
+  MODEL:
+    'A strategy learned by playing millions of hands. Falls back to Tuned if it can’t answer. Medium and Easy play it with deliberate mistakes.',
 };
 
 export const BRAINS: BotBrain[] = ['RULES', 'TUNED', 'MODEL'];
@@ -45,10 +48,61 @@ export function weekLine(d: BotDifficultyResponse): { hands: string; result: str
   return { hands, result };
 }
 
+/** Running servers that don't have the newest model loaded (none while there's no model). */
+export function serversWithoutModel(data: BotsOverviewResponse): BotModelServerResponse[] {
+  const model = data.model;
+  if (!model) return [];
+  return data.modelServers.filter((s) => s.modelVersion !== model.version);
+}
+
+/** "backend-2", "backend-2 and backend-3", "backend-1, backend-2 and backend-3". */
+export function listNames(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Where the newest model is loaded: "backend-1, backend-2", or "backend-1 only" if not everywhere. */
+export function loadedOn(data: BotsOverviewResponse): string {
+  const model = data.model;
+  if (!model) return 'Nowhere';
+  const on = data.modelServers.filter((s) => s.modelVersion === model.version).map((s) => s.node);
+  return serversWithoutModel(data).length === 0 ? on.join(', ') : `${on.join(', ')} only`;
+}
+
+/** "Model v3 · trained Dec 2 · 6.1 million self-play hands". */
+export function modelTitle(model: NonNullable<BotsOverviewResponse['model']>): string {
+  const parts = [`Model v${model.version}`];
+  parts.push(
+    `trained ${new Date(model.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+  );
+  if (model.selfPlayHands !== null)
+    parts.push(`${handsInWords(model.selfPlayHands)} self-play hands`);
+  return parts.join(' · ');
+}
+
+/** 6_100_000 → "6.1 million", 850_000 → "850,000". */
+export function handsInWords(hands: number): string {
+  if (hands >= 1_000_000) {
+    return `${Number((hands / 1_000_000).toFixed(1))} million`;
+  }
+  return count.format(hands);
+}
+
+/** "1,284 moves", "1 move". */
+export function movesText(n: number): string {
+  return `${count.format(n)} move${n === 1 ? '' : 's'}`;
+}
+
 /** Under a difficulty's switch: what its brain plays now. */
-export function brainStatus(d: BotDifficultyResponse): string {
+export function brainStatus(d: BotDifficultyResponse, data?: BotsOverviewResponse): string {
   if (d.brain === 'RULES') return 'Rules as shipped';
-  if (d.brain === 'MODEL') return 'Model';
+  if (d.brain === 'MODEL') {
+    if (!data?.model) return 'No model loaded: plays Tuned';
+    const missing = serversWithoutModel(data).map((s) => s.node);
+    return missing.length === 0
+      ? `Model v${data.model.version}`
+      : `Model v${data.model.version} · using Tuned on ${listNames(missing)}`;
+  }
   return d.tunedVersion === 0
     ? 'Not tuned yet: plays the Rules numbers'
     : `Tuned v${d.tunedVersion}`;

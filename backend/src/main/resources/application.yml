@@ -162,11 +162,21 @@ app:
     flush-interval: 5s
     max-queued: 10000
     # Each difficulty's brain until an admin picks one: RULES (shipped numbers), TUNED (newest
-    # nightly version; the shipped numbers until the first one) or MODEL (not built yet: plays Tuned).
+    # nightly version; the shipped numbers until the first one) or MODEL (the trained model; Tuned
+    # while none is loaded, and for any move it fails or takes longer than max-decision-time).
     brains:
       EASY: RULES
       MEDIUM: TUNED
       HARD: TUNED
+    model:
+      # The trained model: each server looks for the newest bot-model-v<N> release of repository
+      # at startup and every check-interval, downloads model.onnx into dir (keeps the two newest)
+      # and loads it. Public repository: no token needed, only HTTPS to api.github.com/github.com.
+      enabled: true
+      repository: sanath-upadhya/texas-hold-em-poker
+      dir: ${BOT_MODELS_DIR:bot-models}
+      check-interval: 6h
+      max-decision-time: 50ms
     tuning:
       # Nightly at cron (UTC) one server reads the last window of hands and tunes each difficulty:
       # candidates settings near today's (each number moves at most max-step of its value, never

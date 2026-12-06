@@ -58,8 +58,35 @@ const overview = (over: Partial<BotsOverviewResponse> = {}): BotsOverviewRespons
     ],
   },
   modelAvailable: false,
+  model: null,
+  modelServers: [],
   ...over,
 });
+
+const server = (node: string, modelVersion: number | null, error: string | null = null) => ({
+  node,
+  modelVersion,
+  loadedAt: modelVersion === null ? null : '2026-12-06T01:00:00Z',
+  error,
+  errorAt: error === null ? null : '2026-12-06T01:12:00Z',
+  fallbacks24h: 0,
+});
+
+const withModel = (servers = [server('backend-1', 3), server('backend-2', 3)]) =>
+  overview({
+    modelAvailable: true,
+    model: {
+      tag: 'bot-model-v3',
+      version: 3,
+      publishedAt: '2026-12-02T15:00:00Z',
+      selfPlayHands: 6_100_000,
+      headsUpBbPer100: 8.1,
+      sixHandedBbPer100: 5.4,
+      testHands: 200_000,
+      fallbacks24h: 1_284,
+    },
+    modelServers: servers,
+  });
 
 const history: BotHistoryResponse = {
   difficulty: 'MEDIUM',
@@ -109,14 +136,14 @@ const history: BotHistoryResponse = {
   ],
 };
 
-function botsFetch() {
+function botsFetch(base: () => BotsOverviewResponse = overview) {
   return mockFetch(
     withLobby((url, init) => {
       const method = init?.method ?? 'GET';
-      if (url === '/api/admin/bots' && method === 'GET') return json(200, overview());
+      if (url === '/api/admin/bots' && method === 'GET') return json(200, base());
       if (url === '/api/admin/bots/brains') {
         const body = JSON.parse(String(init?.body)) as { difficulties: string[]; brain: string };
-        const o = overview();
+        const o = base();
         return json(200, {
           ...o,
           difficulties: o.difficulties.map((d) =>
@@ -200,6 +227,53 @@ describe('Admin Bots tab', () => {
 
     await screen.findByText('Set every difficulty to');
     expect(sent(fetch, 'PUT')[0]?.body).toEqual({ difficulties: ['EASY'], brain: 'TUNED' });
+  });
+
+  it('offers Model once a model is loaded and shows what it is', async () => {
+    const fetch = botsFetch(() => withModel());
+    const { user } = renderApp('/admin?tab=bots', validSession());
+
+    expect(
+      await screen.findByText('Model v3 · trained Dec 2 · 6.1 million self-play hands'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('+8.1 bb/100')).toBeInTheDocument();
+    expect(screen.getByText('+5.4 bb/100')).toBeInTheDocument();
+    expect(screen.getByText('200,000')).toBeInTheDocument();
+    expect(screen.getByText('backend-1, backend-2')).toBeInTheDocument();
+    expect(screen.getByText('1,284 moves')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    const hard = screen.getByRole('group', { name: 'Hard bots brain' });
+    await user.click(within(hard).getByRole('button', { name: 'Model' }));
+    const form = screen.getByRole('form', { name: 'Switch Hard bots to Model?' });
+    await user.click(within(form).getByRole('button', { name: 'Switch to Model' }));
+
+    expect(await screen.findByText('Model v3')).toBeInTheDocument();
+    expect(sent(fetch, 'PUT')[0]?.body).toEqual({ difficulties: ['HARD'], brain: 'MODEL' });
+  });
+
+  it('warns when a server has no model and its bots play Tuned', async () => {
+    const missing = () => {
+      const o = withModel([
+        server('backend-1', 3),
+        server('backend-2', null, 'Model bot-model-v3 didn’t load: bad file'),
+      ]);
+      return {
+        ...o,
+        difficulties: o.difficulties.map((d) =>
+          d.difficulty === 'HARD' ? { ...d, brain: 'MODEL' as const } : d,
+        ),
+      };
+    };
+    botsFetch(missing);
+    renderApp('/admin?tab=bots', validSession());
+
+    const banner = await screen.findByRole('status');
+    expect(banner).toHaveTextContent('The trained model isn’t loaded on backend-2.');
+    expect(banner).toHaveTextContent('Hard bots there are playing with Tuned until it loads.');
+    expect(banner).toHaveTextContent('Model bot-model-v3 didn’t load: bad file');
+    expect(screen.getByText('Model v3 · using Tuned on backend-2')).toBeInTheDocument();
+    expect(screen.getByText('backend-1 only')).toBeInTheDocument();
   });
 
   it('pauses the nightly tuning', async () => {
