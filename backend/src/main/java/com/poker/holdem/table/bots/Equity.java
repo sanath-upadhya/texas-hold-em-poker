@@ -8,7 +8,9 @@ import java.util.Random;
 /**
  * Estimates a hand's equity, its share of the pot if every hand went to showdown, by dealing the
  * unknown cards at random many times. Opponents can be given a range: a fraction of the weakest
- * starting hands they wouldn't still hold (0 = any two cards, 0.6 = only the best 40%).
+ * starting hands they wouldn't still hold (0 = any two cards, 0.6 = only the best 40%), and after
+ * the flop a fraction of the hands that are weakest on the board as it is now (someone who bets
+ * the turn rarely has nothing).
  */
 final class Equity {
 
@@ -22,6 +24,16 @@ final class Equity {
      * weakest starting hands opponent {@code i} is assumed not to hold.
      */
     static double estimate(List<Card> hole, List<Card> board, double[] ranges, int samples, Random random) {
+        return estimate(hole, board, ranges, new double[ranges.length], samples, random);
+    }
+
+    /**
+     * Like {@link #estimate(List, List, double[], int, Random)}; after the flop, opponent {@code i}
+     * also doesn't hold the {@code boardRanges[i]} fraction of hands that are weakest with the board
+     * dealt so far.
+     */
+    static double estimate(List<Card> hole, List<Card> board, double[] ranges, double[] boardRanges, int samples,
+                           Random random) {
         int opponents = ranges.length;
         if (opponents == 0) {
             return 1.0;
@@ -48,6 +60,13 @@ final class Equity {
             }
         }
 
+        int[][] boardHands = new int[opponents][];
+        for (int o = 0; o < opponents; o++) {
+            if (boardKnown >= 3 && boardRanges[o] > 0) {
+                boardHands[o] = handsOnBoard(deck, deckSize, mine, boardKnown, ranges[o], boardRanges[o]);
+            }
+        }
+
         int[] opp = new int[opponents * 2];
         int[] theirs = new int[7];
         boolean[] taken = new boolean[52];
@@ -55,7 +74,11 @@ final class Equity {
         for (int s = 0; s < samples; s++) {
             Arrays.fill(taken, false);
             for (int o = 0; o < opponents; o++) {
-                dealInRange(deck, deckSize, taken, ranges[o], random, opp, o * 2);
+                if (boardHands[o] != null) {
+                    dealFrom(boardHands[o], deck, deckSize, taken, ranges[o], random, opp, o * 2);
+                } else {
+                    dealInRange(deck, deckSize, taken, ranges[o], random, opp, o * 2);
+                }
             }
             // The rest of the board.
             for (int b = boardKnown; b < 5; b++) {
@@ -102,6 +125,69 @@ final class Equity {
             taken[a] = false;
             taken[b] = false;
         }
+    }
+
+    /**
+     * The hands (pairs of card ints, flattened) an opponent may hold: in their starting range, and
+     * not among the {@code boardRange} fraction weakest with the board dealt so far.
+     */
+    private static int[] handsOnBoard(int[] deck, int deckSize, int[] mine, int boardKnown, double range,
+                                      double boardRange) {
+        int[] cards = new int[2 + boardKnown];
+        System.arraycopy(mine, 2, cards, 2, boardKnown);
+        int n = 0;
+        int[] pairs = new int[deckSize * (deckSize - 1)];
+        int[] scores = new int[deckSize * (deckSize - 1) / 2];
+        for (int i = 0; i < deckSize; i++) {
+            for (int j = i + 1; j < deckSize; j++) {
+                int a = deck[i];
+                int b = deck[j];
+                if (range > 0 && STARTING[a][b] < range) {
+                    continue;
+                }
+                cards[0] = a;
+                cards[1] = b;
+                scores[n] = HandScore.score(cards, cards.length);
+                pairs[2 * n] = a;
+                pairs[2 * n + 1] = b;
+                n++;
+            }
+        }
+        if (n == 0) {
+            return null;
+        }
+        int[] sorted = Arrays.copyOf(scores, n);
+        Arrays.sort(sorted);
+        int floor = sorted[Math.min(n - 1, (int) Math.floor(boardRange * n))];
+        int kept = 0;
+        int[] out = new int[2 * n];
+        for (int k = 0; k < n; k++) {
+            if (scores[k] >= floor) {
+                out[2 * kept] = pairs[2 * k];
+                out[2 * kept + 1] = pairs[2 * k + 1];
+                kept++;
+            }
+        }
+        return Arrays.copyOf(out, 2 * kept);
+    }
+
+    /** Deals one of {@code hands} whose cards are still free; falls back to the starting range. */
+    private static void dealFrom(int[] hands, int[] deck, int deckSize, boolean[] taken, double range,
+                                 Random random, int[] out, int at) {
+        int count = hands.length / 2;
+        for (int attempt = 0; attempt < 30; attempt++) {
+            int k = random.nextInt(count);
+            int a = hands[2 * k];
+            int b = hands[2 * k + 1];
+            if (!taken[a] && !taken[b]) {
+                taken[a] = true;
+                taken[b] = true;
+                out[at] = a;
+                out[at + 1] = b;
+                return;
+            }
+        }
+        dealInRange(deck, deckSize, taken, range, random, out, at);
     }
 
     private static int drawFree(int[] deck, int deckSize, boolean[] taken, Random random) {

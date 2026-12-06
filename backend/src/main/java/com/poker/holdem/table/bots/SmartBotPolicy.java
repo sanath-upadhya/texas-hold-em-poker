@@ -29,6 +29,11 @@ public final class SmartBotPolicy implements BotPolicy, ParameterizedBot {
 
     public static final int BALANCED = 50;
 
+    /** Flop, turn, river: the share of hands weakest on the board a bettor rarely holds. */
+    private static final double[] BETTOR_ON_BOARD = {0.35, 0.45, 0.55};
+    /** The same for an opponent who is still in without having bet this street. */
+    private static final double[] STAYED_ON_BOARD = {0.0, 0.15, 0.2};
+
     /**
      * How well a bot plays. {@code samples} is how many deals each equity estimate uses;
      * {@code noise} is how far off the bot's sense of its equity can be. The rest say which of
@@ -96,7 +101,7 @@ public final class SmartBotPolicy implements BotPolicy, ParameterizedBot {
         double lean = (style - BALANCED) / 50.0;
 
         double equity = Equity.estimate(me.holeCards(), view.board(), ranges(view, opponents, preflop),
-                skill.samples(), random);
+                boardRanges(view, opponents, preflop), skill.samples(), random);
         if (skill.noise() > 0) {
             equity = clamp(equity + random.nextGaussian() * skill.noise());
         }
@@ -245,6 +250,27 @@ public final class SmartBotPolicy implements BotPolicy, ParameterizedBot {
                 range += 0.1;
             }
             ranges[i] = Math.min(range, 0.85);
+        }
+        return ranges;
+    }
+
+    /**
+     * After the flop, the fraction of hands weakest on the board as it is now that each opponent
+     * is unlikely to hold. Only Hard reads this: someone who bets into it usually has something
+     * on this board, more so on later streets, and someone who stayed in has something too.
+     * Without it Hard called small bets down with hands that were well ahead of a random hand
+     * but behind a betting one.
+     */
+    private double[] boardRanges(TableView view, List<TableView.SeatView> opponents, boolean preflop) {
+        double[] ranges = new double[opponents.size()];
+        if (!skill.readsRanges() || preflop) {
+            return ranges;
+        }
+        int street = view.board().size() - 3; // 0 flop, 1 turn, 2 river
+        for (int i = 0; i < ranges.length; i++) {
+            TableView.SeatView o = opponents.get(i);
+            boolean aggressor = o.streetBet() > 0 && o.streetBet() == view.currentBet();
+            ranges[i] = aggressor ? BETTOR_ON_BOARD[street] : STAYED_ON_BOARD[street];
         }
         return ranges;
     }
