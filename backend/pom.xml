@@ -23,6 +23,7 @@
         <!-- 2025.1.x supports Spring Boot 4.0/4.1; 2026.0 requires Boot 4.2 -->
         <spring-cloud.version>2025.1.5</spring-cloud.version>
         <springdoc.version>3.2.1</springdoc.version>
+        <onnxruntime.version>1.32.0</onnxruntime.version>
     </properties>
 
     <dependencyManagement>
@@ -132,6 +133,13 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Runs the bots' trained model in the acceptance match (ModelAcceptanceTest). -->
+        <dependency>
+            <groupId>com.microsoft.onnxruntime</groupId>
+            <artifactId>onnxruntime</artifactId>
+            <version>${onnxruntime.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

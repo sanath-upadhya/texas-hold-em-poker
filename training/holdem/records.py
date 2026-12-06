@@ -21,6 +21,7 @@ from pathlib import Path
 
 from .cards import Card, full_deck
 from .engine import IllegalAction, TableConfig, TableEngine
+from .features import Observation, observe
 
 FORCED = {"ANTE", "SMALL_BLIND", "BIG_BLIND", "RETURNED"}
 MAX_SEATS = 10
@@ -81,6 +82,7 @@ class Decision:
     history: tuple[tuple[int, str, str, int], ...]  # (seat, street, action, street total) so far
     action: str  # FOLD, CHECK, CALL or RAISE (a bet is a raise from 0; all-ins become one of these)
     raise_to: int  # the street total after a RAISE, else 0
+    observation: Observation  # the same decision as the model sees it (holdem.features)
 
 
 @dataclass(slots=True)
@@ -246,6 +248,7 @@ def _decision(
         history=tuple(history),
         action=action,
         raise_to=raise_to,
+        observation=observe(engine, engine.seats[seat].player_id),  # type: ignore[union-attr]
     )
 
 

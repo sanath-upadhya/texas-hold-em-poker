@@ -131,12 +131,14 @@ jobs:
           cache: pip
           cache-dependency-path: training/pyproject.toml
 
-      - run: pip install -e '.[dev]'
+      # PyTorch's CPU build: the default one brings GPU libraries (gigabytes) the runner can't use.
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e '.[dev,train]'
       - name: Lint
         run: ruff check .
       - name: Formatting
         run: ruff format --check .
-      - name: Tests (parity with the Java engine, recorded hands)
+      - name: Tests (parity with the Java engine, recorded hands, small training runs)
         run: python -m pytest -q
 
   # Builds the images and starts the full stack (OpenBao -> Postgres -> backend -> frontend, plus
