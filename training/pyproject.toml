@@ -5,12 +5,15 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "holdem-training"
 version = "0.1.0"
-description = "Training environment for the Hold'em bots' model: a Python copy of the rules, and recorded hands"
+description = "Training the Hold'em bots' model: a Python copy of the rules, recorded hands, and the model itself"
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]
+# Training and exporting the model. On machines without a GPU, install PyTorch's CPU build first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+train = ["torch>=2.9", "numpy>=2", "onnx>=1.18", "onnxscript>=0.5", "onnxruntime>=1.22"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

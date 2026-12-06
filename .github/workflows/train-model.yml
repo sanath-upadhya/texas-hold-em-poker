@@ -1,0 +1,161 @@
+name: Train bot model
+
+# Trains the practice bots' model (training/) and publishes it as a GitHub Release when it beats
+# the Hard bots. Started by hand: Actions > Train bot model > Run workflow.
+#
+# 1. Head start (first run only): the backend plays bot-vs-bot hands and the model copies them.
+# 2. Self-play for up to `hours` (GitHub stops a job at 6 hours). Progress is saved to the
+#    "bot-model-training" pre-release after the run, so the next run carries on from there.
+# 3. Acceptance: 200,000 duplicate hands against the Hard bots on the real engine
+#    (ModelAcceptanceTest). Only a model that wins at least 3 big blinds per 100 hands both
+#    heads-up and six-handed is published, as release "bot-model-v<run>" with model.onnx and
+#    the reports. The backend downloads the latest one.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Hours of self-play in this run (at most 5)
+        default: '5'
+      fresh:
+        description: Start over instead of carrying on from the last run
+        type: boolean
+        default: false
+      bot_hands:
+        description: Bot-vs-bot hands for the head start (only when starting over)
+        default: '50000'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: train-bot-model
+  cancel-in-progress: false
+
+env:
+  CHECKPOINT_TAG: bot-model-training
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check inputs
+        env:
+          HOURS: ${{ inputs.hours }}
+          BOT_HANDS: ${{ inputs.bot_hands }}
+        run: |
+          [[ "$HOURS" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "hours must be a number"; exit 1; }
+          awk -v h="$HOURS" 'BEGIN { exit !(h > 0 && h <= 5) }' || { echo "hours must be more than 0 and at most 5"; exit 1; }
+          [[ "$BOT_HANDS" =~ ^[0-9]+$ ]] || { echo "bot_hands must be a whole number"; exit 1; }
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: training/pyproject.toml
+
+      - name: Download Maven (retried once)
+        working-directory: backend
+        run: ./mvnw --batch-mode --version || { sleep 20; ./mvnw --batch-mode --version; }
+
+      - name: Install the training code
+        working-directory: training
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e '.[train]'
+
+      - name: Fetch the last run's progress
+        id: checkpoint
+        if: ${{ !inputs.fresh }}
+        run: |
+          mkdir -p training/models
+          if gh release download "$CHECKPOINT_TAG" --pattern checkpoint.pt --dir training/models 2>/dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Carrying on from the last run's checkpoint"
+          else
+            echo "No checkpoint yet: starting over"
+          fi
+
+      - name: Bot-vs-bot hands for the head start
+        if: ${{ steps.checkpoint.outputs.found != 'true' }}
+        working-directory: backend
+        env:
+          BOT_HANDS: ${{ inputs.bot_hands }}
+        run: >-
+          ./mvnw --batch-mode -q test -Dtest=BotHandsExport -Dsurefire.failIfNoSpecifiedTests=false
+          -DbotHands.out=../training/data/bot-hands.jsonl -DbotHands.count="$BOT_HANDS"
+          -DbotHands.seed=${{ github.run_number }}
+
+      - name: Train
+        working-directory: training
+        env:
+          HOURS: ${{ inputs.hours }}
+        run: |
+          args=(--hours "$HOURS" --workers "$(nproc)" --seed "${{ github.run_number }}")
+          if [ "${{ steps.checkpoint.outputs.found }}" = "true" ]; then
+            args+=(--resume)
+          else
+            args+=(--hands data/bot-hands.jsonl)
+          fi
+          python -m scripts.train "${args[@]}"
+
+      - name: Save progress for the next run
+        if: ${{ always() && hashFiles('training/models/checkpoint.pt') != '' }}
+        run: |
+          gh release view "$CHECKPOINT_TAG" >/dev/null 2>&1 || gh release create "$CHECKPOINT_TAG" --prerelease \
+            --title "Bot model training progress" \
+            --notes "Where the last Train bot model run stopped. Not a model to use: see the bot-model-v* releases."
+          files=(training/models/checkpoint.pt)
+          [ -f training/models/training.json ] && files+=(training/models/training.json)
+          gh release upload "$CHECKPOINT_TAG" "${files[@]}" --clobber
+
+      - name: Acceptance match against the Hard bots
+        id: acceptance
+        working-directory: backend
+        continue-on-error: true
+        run: >-
+          ./mvnw --batch-mode -q test -Dtest=ModelAcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false
+          -Dmodel.path=../training/models/model.onnx -Dmodel.report=../training/models/acceptance.json
+
+      - name: Publish the model
+        if: ${{ steps.acceptance.outcome == 'success' }}
+        run: |
+          tag="bot-model-v${{ github.run_number }}"
+          {
+            echo "Trained by run ${{ github.run_id }} from ${GITHUB_SHA::7}."
+            echo
+            echo "Acceptance against the Hard bots (big blinds per 100 hands, needs at least 3):"
+            jq -r '.matches[] | "- \(.name): \(.modelBbPer100) over \(.hands) hands"' training/models/acceptance.json
+          } > notes.md
+          gh release create "$tag" --latest --title "Bot model v${{ github.run_number }}" --notes-file notes.md \
+            training/models/model.onnx training/models/training.json training/models/acceptance.json
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Train bot model"
+            if [ -f training/models/training.json ]; then
+              jq -r '"Rounds so far: \(.rounds), self-play hands: \(.hands), training time: \(.trainingSeconds / 3600 * 10 | floor / 10) h"' training/models/training.json
+            fi
+            if [ -f training/models/acceptance.json ]; then
+              echo
+              jq -r '.matches[] | "- \(.name): \(.modelBbPer100) bb/100 over \(.hands) hands"' training/models/acceptance.json
+            fi
+            echo
+            if [ "${{ steps.acceptance.outcome }}" = "success" ]; then
+              echo "Published as release bot-model-v${{ github.run_number }}."
+            else
+              echo "Not published: the model didn't beat the Hard bots by enough yet. Run the workflow again to train it longer."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
