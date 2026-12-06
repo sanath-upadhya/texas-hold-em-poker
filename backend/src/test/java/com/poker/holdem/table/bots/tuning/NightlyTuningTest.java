@@ -111,6 +111,34 @@ class NightlyTuningTest extends ApiTestBase {
     }
 
     @Test
+    void runNowRunsInTheBackgroundAndOnlyOneAtATime() {
+        practiceHands(BotDifficulty.HARD, 30, 10);
+        java.util.List<Runnable> started = new java.util.ArrayList<>();
+        tuning.runStartedRunsOn(started::add);
+
+        assertThat(tuning.startNow()).isTrue();
+        assertThat(tuning.runningSince()).isPresent();
+        assertThat(tuning.startNow()).as("one at a time").isFalse();
+        tuning.nightly();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM bot_tuning_runs").query(Long.class).single())
+                .as("the nightly run waits too").isZero();
+
+        started.getFirst().run();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM bot_tuning_runs").query(Long.class).single()).isEqualTo(3);
+        assertThat(tuning.runningSince()).isEmpty();
+        assertThat(tuning.startNow()).as("free again").isTrue();
+    }
+
+    @Test
+    void aRunWhoseServerDiedNoLongerBlocks() {
+        tuning.runStartedRunsOn(r -> {});
+        assertThat(tuning.startNow()).isTrue();
+        clock.advance(NightlyTuning.STALE_RUN.plusMinutes(1));
+        assertThat(tuning.runningSince()).isEmpty();
+        assertThat(tuning.startNow()).isTrue();
+    }
+
+    @Test
     void oneServerRunsEachNight() {
         assertThat(tuning.claimRole()).isTrue();
         assertThat(tuning.claimRole()).isFalse();

@@ -660,6 +660,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/bots/tuning/run': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['runTuning'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me': {
     parameters: {
       query?: never;
@@ -1251,6 +1267,8 @@ export interface components {
       /** Format: date-time */
       lastRunAt: string;
       lastRun: components['schemas']['BotTuningRunResponse'][];
+      /** Format: date-time */
+      runningSince: string;
     };
     BotTuningRunResponse: {
       difficulty: components['schemas']['BotDifficulty'];
@@ -1543,7 +1561,8 @@ export interface components {
         | 'BOT_BRAIN'
         | 'BOT_ROLLBACK'
         | 'BOT_TUNING_PAUSE'
-        | 'BOT_TUNING_RESUME';
+        | 'BOT_TUNING_RESUME'
+        | 'BOT_TUNING_RUN';
       /** @enum {string} */
       fromRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
       /** @enum {string} */
@@ -3145,6 +3164,26 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['BotHistoryResponse'];
+        };
+      };
+    };
+  };
+  runTuning: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['BotsOverviewResponse'];
         };
       };
     };

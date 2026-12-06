@@ -12,5 +12,7 @@ public enum AdminActionType {
     /** Rolled a difficulty's tuning back to an older version's numbers. */
     BOT_ROLLBACK,
     BOT_TUNING_PAUSE,
-    BOT_TUNING_RESUME
+    BOT_TUNING_RESUME,
+    /** Started a tuning run at once ("Run tuning now"). */
+    BOT_TUNING_RUN
 }

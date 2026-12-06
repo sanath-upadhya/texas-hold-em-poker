@@ -209,6 +209,9 @@ export function createEndpoints(api: ApiClient) {
     /** Admins only: pauses or resumes the nightly tuning. */
     adminSetBotTuningPaused: (paused: boolean) =>
       api<BotsOverviewResponse>('/api/admin/bots/tuning', { method: 'PUT', json: { paused } }),
+    /** Admins only: starts a tuning run now, in the background (409 if paused or one is going). */
+    adminRunBotTuning: () =>
+      api<BotsOverviewResponse>('/api/admin/bots/tuning/run', { method: 'POST' }),
     /** Admins only: a difficulty's tuning history, newest first, ending with v0. */
     adminBotHistory: (difficulty: BotDifficulty) =>
       api<BotHistoryResponse>(`/api/admin/bots/${difficulty}/history`),

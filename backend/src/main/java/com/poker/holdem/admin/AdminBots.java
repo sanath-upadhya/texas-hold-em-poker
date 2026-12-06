@@ -56,6 +56,11 @@ public class AdminBots {
     private final String cron;
     private volatile Week week;
 
+    /** For tests: drops the cached week's results. */
+    void forgetWeek() {
+        week = null;
+    }
+
     public AdminBots(BotSettings settings, BotParamStore store, NightlyTuning tuning, AdminLog adminLog,
                      JdbcClient jdbc, Clock clock,
                      @Value("${app.bot-learning.tuning.cron:0 0 4 * * *}") String cron) {
@@ -89,7 +94,7 @@ public class AdminBots {
                         rs.getInt("hands_used")))
                 .list().stream().sorted((a, b) -> a.difficulty().compareTo(b.difficulty())).toList();
         BotTuningResponse t = new BotTuningResponse(tuning.properties().enabled(), settings.tuningPaused(),
-                schedule(cron), lastRunAt, lastRun);
+                schedule(cron), lastRunAt, lastRun, tuning.runningSince().orElse(null));
         return new BotsOverviewResponse(difficulties, t, false);
     }
 
@@ -121,6 +126,26 @@ public class AdminBots {
             adminLog.botChanged(adminId, paused ? AdminActionType.BOT_TUNING_PAUSE : AdminActionType.BOT_TUNING_RESUME,
                     null, null, clock.instant());
         }
+        return overview();
+    }
+
+    /**
+     * Starts a tuning run now (in the background, about a minute). Refused while tuning is paused
+     * or switched off, or while a run is already going.
+     */
+    @Transactional
+    public BotsOverviewResponse runTuningNow(UUID adminId) {
+        settings.forget();
+        if (!tuning.properties().enabled()) {
+            throw new ConflictException("tuning", "Tuning is switched off on the server");
+        }
+        if (settings.tuningPaused()) {
+            throw new ConflictException("tuning", "Tuning is paused. Resume it to run it now");
+        }
+        if (!tuning.startNow()) {
+            throw new ConflictException("tuning", "A tuning run is already going");
+        }
+        adminLog.botChanged(adminId, AdminActionType.BOT_TUNING_RUN, null, null, clock.instant());
         return overview();
     }
 

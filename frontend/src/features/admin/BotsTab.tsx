@@ -27,6 +27,7 @@ import { Segmented } from '../../ui/FormControls';
 import { TextField } from '../../ui/TextField';
 
 const card = 'rounded-2xl border border-border bg-surface';
+const RUN_POLL_MS = 5000;
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';
 const DIFFICULTIES: BotDifficulty[] = ['EASY', 'MEDIUM', 'HARD'];
 const DIFFICULTY_NAMES: Record<BotDifficulty, string> = {
@@ -45,7 +46,12 @@ export function BotsTab() {
 
 function Overview() {
   const { api } = useServices();
-  const bots = useQuery({ queryKey: ['admin', 'bots'], queryFn: () => api.adminBots() });
+  const bots = useQuery({
+    queryKey: ['admin', 'bots'],
+    queryFn: () => api.adminBots(),
+    // While a tuning run is going, check every few seconds so its results show when it ends.
+    refetchInterval: (q) => (q.state.data?.tuning.runningSince ? RUN_POLL_MS : false),
+  });
   return (
     <section className="flex flex-col gap-5" aria-label="Bots">
       <p className="text-[13px] text-muted">
@@ -273,14 +279,17 @@ function Confirm({
 function TuningCard({ tuning }: { tuning: BotTuningResponse }) {
   const { api } = useServices();
   const queryClient = useQueryClient();
+  const saved = (overview: BotsOverviewResponse) => {
+    queryClient.setQueryData(['admin', 'bots'], overview);
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] });
+  };
   const toggle = useMutation({
     mutationFn: (paused: boolean) => api.adminSetBotTuningPaused(paused),
-    onSuccess: (overview) => {
-      queryClient.setQueryData(['admin', 'bots'], overview);
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'actions'] });
-    },
+    onSuccess: saved,
   });
+  const run = useMutation({ mutationFn: () => api.adminRunBotTuning(), onSuccess: saved });
   const on = tuning.enabled && !tuning.paused;
+  const running = tuning.runningSince !== null;
   return (
     <div className={`${card} flex flex-col gap-4 p-5`}>
       <div className="flex items-start justify-between gap-3">
@@ -314,6 +323,27 @@ function TuningCard({ tuning }: { tuning: BotTuningResponse }) {
         )}
       </div>
       {toggle.isError && <Alert tone="error">{toggle.error.message}</Alert>}
+      {tuning.enabled && (
+        <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[14px] text-text-2" aria-live="polite">
+            {running
+              ? `Running now, started ${formatWhen(tuning.runningSince ?? '')}. It takes about a minute.`
+              : tuning.paused
+                ? 'Resume tuning to run it now.'
+                : 'Tune with the last 7 days of hands now, instead of waiting for tonight.'}
+          </p>
+          <Button
+            variant="ghost"
+            className="shrink-0"
+            disabled={running || tuning.paused}
+            loading={run.isPending}
+            onClick={() => run.mutate()}
+          >
+            {running ? 'Running…' : 'Run tuning now'}
+          </Button>
+        </div>
+      )}
+      {run.isError && <Alert tone="error">{run.error.message}</Alert>}
       {tuning.lastRunAt === null ? (
         <p className="text-[14px] text-muted">It hasn’t run yet.</p>
       ) : (

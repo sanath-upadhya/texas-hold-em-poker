@@ -75,6 +75,8 @@ export function actionText(a: AdminActionResponse): string {
       return 'paused the nightly bot tuning';
     case 'BOT_TUNING_RESUME':
       return 'turned the nightly bot tuning back on';
+    case 'BOT_TUNING_RUN':
+      return 'started a bot tuning run';
   }
 }
 
