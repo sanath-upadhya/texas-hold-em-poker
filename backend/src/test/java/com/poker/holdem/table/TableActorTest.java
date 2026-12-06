@@ -320,6 +320,23 @@ class TableActorTest {
     }
 
     @Test
+    void aCallAfterTheTablesThreadStoppedFailsLikeAClosedTable() {
+        // A handoff closes the table and stops its thread; a request that found the table just
+        // before must get "closed" (and fall back), not an exception from the stopped thread.
+        java.util.concurrent.ExecutorService thread = java.util.concurrent.Executors.newSingleThreadExecutor();
+        TableActor stopped = new TableActor(3L, new TableEngine(CONFIG), saved, timers, thread, clock, PROPS,
+                new Random(7), new SimpleBotPolicy(), new Random(11));
+        stopped.close().join();
+        thread.shutdown();
+
+        java.util.concurrent.CompletionException failed =
+                assertThrows(java.util.concurrent.CompletionException.class, () -> stopped.view(null).join());
+        assertTrue(failed.getCause() instanceof java.util.NoSuchElementException, failed.getCause().toString());
+        failed = assertThrows(java.util.concurrent.CompletionException.class, () -> stopped.turnClock().join());
+        assertTrue(failed.getCause() instanceof java.util.NoSuchElementException, failed.getCause().toString());
+    }
+
+    @Test
     void aggressiveBotsBetAndRaiseMoreThanCautiousOnes() {
         double cautious = betsAndRaisesPerHand(0);
         double balanced = betsAndRaisesPerHand(SimpleBotPolicy.BALANCED);
