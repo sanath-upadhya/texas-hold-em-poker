@@ -46,6 +46,7 @@ const overview = (over: Partial<BotsOverviewResponse> = {}): BotsOverviewRespons
     paused: false,
     schedule: 'Every night at 4:00 AM UTC',
     lastRunAt: '2026-12-05T04:00:00Z',
+    runningSince: null,
     lastRun: [
       {
         difficulty: 'EASY',
@@ -123,6 +124,11 @@ function botsFetch() {
           ),
         });
       }
+      if (url === '/api/admin/bots/tuning/run')
+        return json(
+          200,
+          overview({ tuning: { ...overview().tuning, runningSince: '2026-12-06T01:31:00Z' } }),
+        );
       if (url === '/api/admin/bots/tuning')
         return json(200, overview({ tuning: { ...overview().tuning, paused: true } }));
       if (url === '/api/admin/bots/MEDIUM/history') return json(200, history);
@@ -204,6 +210,32 @@ describe('Admin Bots tab', () => {
 
     expect(await screen.findByText(/^Paused\. Tuned bots keep/)).toBeInTheDocument();
     expect(sent(fetch, 'PUT')).toEqual([{ url: '/api/admin/bots/tuning', body: { paused: true } }]);
+  });
+
+  it('runs tuning now and shows it running', async () => {
+    const fetch = botsFetch();
+    const { user } = renderApp('/admin?tab=bots', validSession());
+
+    await user.click(await screen.findByRole('button', { name: 'Run tuning now' }));
+
+    expect(await screen.findByText(/^Running now, started/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Running…' })).toBeDisabled();
+    expect(
+      fetch.mock.calls.filter(
+        ([url, init]) => url === '/api/admin/bots/tuning/run' && init?.method === 'POST',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('offers no run while tuning is paused', async () => {
+    const fetch = botsFetch();
+    const { user } = renderApp('/admin?tab=bots', validSession());
+
+    await user.click(await screen.findByRole('switch', { name: 'Nightly tuning' }));
+
+    expect(await screen.findByText('Resume tuning to run it now.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run tuning now' })).toBeDisabled();
+    expect(fetch.mock.calls.some(([url]) => url === '/api/admin/bots/tuning/run')).toBe(false);
   });
 
   it('shows the tuning history and rolls back to an older version', async () => {

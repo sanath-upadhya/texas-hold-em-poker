@@ -38,9 +38,10 @@ public final class BotResponses {
      * @param schedule when it runs, in words ("Every night at 4:00 AM UTC")
      * @param lastRunAt null if it never ran
      * @param lastRun each difficulty's outcome in the last run
+     * @param runningSince when the run going on now started; null if none is
      */
     public record BotTuningResponse(boolean enabled, boolean paused, String schedule, Instant lastRunAt,
-                                    List<BotTuningRunResponse> lastRun) {}
+                                    List<BotTuningRunResponse> lastRun, Instant runningSince) {}
 
     /** {@code outcome}: CHANGED, NO_CHANGE, SKIPPED or FAILED; {@code detail} in plain words. */
     public record BotTuningRunResponse(BotDifficulty difficulty, String outcome, String detail, Integer version,

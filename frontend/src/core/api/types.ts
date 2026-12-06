@@ -136,8 +136,8 @@ export type BotTuningRunResponse = Omit<
 };
 export type BotTuningResponse = Omit<
   components['schemas']['BotTuningResponse'],
-  'lastRunAt' | 'lastRun'
-> & { lastRunAt: string | null; lastRun: BotTuningRunResponse[] };
+  'lastRunAt' | 'lastRun' | 'runningSince'
+> & { lastRunAt: string | null; lastRun: BotTuningRunResponse[]; runningSince: string | null };
 export type BotsOverviewResponse = Omit<
   components['schemas']['BotsOverviewResponse'],
   'difficulties' | 'tuning'

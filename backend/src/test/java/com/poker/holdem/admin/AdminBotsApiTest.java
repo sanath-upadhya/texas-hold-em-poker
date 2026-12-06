@@ -15,6 +15,7 @@ import com.poker.holdem.table.bots.tuning.BotBrains;
 import com.poker.holdem.table.bots.tuning.BotParamStore;
 import com.poker.holdem.table.bots.tuning.BotSettings;
 import com.poker.holdem.table.bots.tuning.BotTuner;
+import com.poker.holdem.table.bots.tuning.NightlyTuning;
 import com.poker.holdem.table.practice.BotDifficulty;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
@@ -35,9 +36,13 @@ class AdminBotsApiTest extends ApiTestBase {
     @Autowired BotSettings settings;
     @Autowired BotParamStore store;
     @Autowired BotBrains brains;
+    @Autowired NightlyTuning tuning;
+    @Autowired AdminBots bots;
 
     @AfterEach
     void forgetCaches() {
+        tuning.runStartedRunsOn(null);
+        bots.forgetWeek();
         settings.forget();
         for (BotDifficulty d : BotDifficulty.values()) {
             store.forget(d);
@@ -107,6 +112,46 @@ class AdminBotsApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.actions.length()").value(2))
                 .andExpect(jsonPath("$.actions[0].action").value("BOT_TUNING_RESUME"))
                 .andExpect(jsonPath("$.actions[1].action").value("BOT_TUNING_PAUSE"));
+    }
+
+    @Test
+    void tuningCanBeRunNowOnceAtATimeAndIsLogged() throws Exception {
+        String admin = admin();
+        java.util.List<Runnable> started = new java.util.ArrayList<>();
+        tuning.runStartedRunsOn(started::add);
+
+        runNow(admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.tuning.runningSince").isNotEmpty());
+        runNow(admin).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("A tuning run is already going"));
+        org.assertj.core.api.Assertions.assertThat(started).hasSize(1);
+        mvc.perform(get("/api/admin/bots").header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.tuning.runningSince").isNotEmpty());
+        mvc.perform(get("/api/admin/actions").header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.actions.length()").value(1))
+                .andExpect(jsonPath("$.actions[0].action").value("BOT_TUNING_RUN"))
+                .andExpect(jsonPath("$.actions[0].target").value(nullValue()));
+    }
+
+    @Test
+    void aPausedTuningCantBeRunNow() throws Exception {
+        String admin = admin();
+        tuning.runStartedRunsOn(r -> {});
+        pause(admin, true);
+        runNow(admin).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Tuning is paused. Resume it to run it now"));
+        mvc.perform(get("/api/admin/bots").header("Authorization", "Bearer " + admin))
+                .andExpect(jsonPath("$.tuning.runningSince").value(nullValue()));
+    }
+
+    @Test
+    void onlyAdminsCanRunTuning() throws Exception {
+        tuning.runStartedRunsOn(r -> {});
+        runNow(token(register("bob", "bob@example.com"))).andExpect(status().isForbidden());
+    }
+
+    private ResultActions runNow(String token) throws Exception {
+        return mvc.perform(post("/api/admin/bots/tuning/run").header("Authorization", "Bearer " + token));
     }
 
     @Test

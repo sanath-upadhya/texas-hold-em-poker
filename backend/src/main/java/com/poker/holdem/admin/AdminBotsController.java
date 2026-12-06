@@ -52,6 +52,12 @@ public class AdminBotsController {
         return bots.setTuningPaused(adminId(jwt), request.paused());
     }
 
+    /** Starts a tuning run now, in the background. 409 if paused or one is already going. */
+    @PostMapping("/tuning/run")
+    public BotsOverviewResponse runTuning(@AuthenticationPrincipal Jwt jwt) {
+        return bots.runTuningNow(adminId(jwt));
+    }
+
     /** A difficulty's tuning history, newest first, ending with v0 (the Rules numbers). */
     @GetMapping("/{difficulty}/history")
     public BotHistoryResponse history(@PathVariable BotDifficulty difficulty) {
