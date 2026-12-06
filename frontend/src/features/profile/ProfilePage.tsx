@@ -57,7 +57,7 @@ function StaffTools({ admin }: { admin: boolean }) {
       aria-labelledby="staff-tools-heading"
       className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between md:p-6"
     >
-      <div>
+      <div className="min-w-0 flex-1">
         <h2 id="staff-tools-heading" className="text-lg font-semibold">
           Staff tools
         </h2>
@@ -66,7 +66,7 @@ function StaffTools({ admin }: { admin: boolean }) {
           {admin && ' Admin: find players, change roles and chips, lock or delete accounts.'}
         </p>
       </div>
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
         <Link
           to="/analytics"
           className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover"
