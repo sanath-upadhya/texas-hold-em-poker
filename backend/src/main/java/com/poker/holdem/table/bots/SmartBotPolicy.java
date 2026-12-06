@@ -10,6 +10,7 @@ import com.poker.holdem.table.BotPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.function.Supplier;
 
 /**
  * The Medium and Hard practice bots. Both work out their equity (their share of the pot at a
@@ -24,33 +25,53 @@ import java.util.Random;
  *
  * <p>Not thread-safe: each instance belongs to one bot, and the table calls it from one thread.
  */
-public final class SmartBotPolicy implements BotPolicy {
+public final class SmartBotPolicy implements BotPolicy, ParameterizedBot {
 
     public static final int BALANCED = 50;
 
     /**
      * How well a bot plays. {@code samples} is how many deals each equity estimate uses;
-     * {@code noise} is how far off the bot's sense of its equity can be; {@code callSlack} is how
-     * much equity short of the price it still calls with (it hates folding).
+     * {@code noise} is how far off the bot's sense of its equity can be. The rest say which of
+     * Hard's habits it has. Its numbers (thresholds, rates, sizes) are {@link BotParams}.
      */
-    public record Skill(String name, int samples, double noise, double callSlack, boolean readsRanges,
-                        boolean playsPosition, boolean keepsInitiative, boolean setsTraps, boolean variesSizes) {
+    public record Skill(String name, int samples, double noise, boolean readsRanges,
+                        boolean playsPosition, boolean keepsInitiative, boolean setsTraps) {
 
-        public static final Skill MEDIUM = new Skill("Medium", 250, 0.08, 0.06, false, false, false, false, false);
-        public static final Skill HARD = new Skill("Hard", 800, 0.0, 0.0, true, true, true, true, true);
+        public static final Skill MEDIUM = new Skill("Medium", 250, 0.08, false, false, false, false);
+        public static final Skill HARD = new Skill("Hard", 800, 0.0, true, true, true, true);
+
+        /** This skill's Rules numbers. */
+        public BotParams rules() {
+            return readsRanges ? BotParams.hard() : BotParams.medium();
+        }
     }
 
     private final Skill skill;
     private final int style;
+    private final PerHand params;
+    /** This hand's numbers, set at the start of each decision. */
+    private BotParams p;
     /** The hand in which this bot made the last raise before the flop, or -1. */
     private int preflopAggressorInHand = -1;
 
     public SmartBotPolicy(Skill skill, int style) {
+        this(skill, style, skill::rules);
+    }
+
+    /** A bot that plays each hand with the numbers {@code params} gives at its start. */
+    public SmartBotPolicy(Skill skill, int style, Supplier<BotParams> params) {
         if (style < 0 || style > 100) {
             throw new IllegalArgumentException("style must be between 0 and 100");
         }
         this.skill = skill;
         this.style = style;
+        this.params = new PerHand(params);
+        this.p = this.params.current();
+    }
+
+    @Override
+    public BotParams params() {
+        return params.current();
     }
 
     public Skill skill() {
@@ -65,6 +86,7 @@ public final class SmartBotPolicy implements BotPolicy {
     public Move decide(TableView view, LegalActions legal, Random random) {
         TableView.SeatView me = view.seats().stream()
                 .filter(s -> s.seat() == legal.seat()).findFirst().orElseThrow();
+        p = params.forHand(view.handNumber());
         List<TableView.SeatView> opponents = view.seats().stream()
                 .filter(s -> s.seat() != me.seat())
                 .filter(s -> s.status() == PlayerStatus.ACTIVE || s.status() == PlayerStatus.ALL_IN)
@@ -118,21 +140,24 @@ public final class SmartBotPolicy implements BotPolicy {
 
         if (!raised) {
             // Fewer opponents means weaker hands are worth playing.
-            double openAt = 0.95 + 0.11 * (d.opponents() - 1) - 0.2 * d.lean() - positionBonus;
+            double openAt = p.get(BotParam.OPEN_AT) + p.get(BotParam.OPEN_PER_OPPONENT) * (d.opponents() - 1)
+                    - 0.2 * d.lean() - positionBonus;
             if (relative >= openAt && legal.canRaise()) {
-                return raiseTo(legal, view.currentBet() * 3 + limpers(view, legal));
+                long open = Math.round(view.currentBet() * p.get(BotParam.OPEN_SIZE));
+                return raiseTo(legal, open + limpers(view, legal));
             }
             if (legal.canCheck()) {
                 return check();
             }
             // Hard doesn't limp in; Medium limps with hands a little under its opening ones.
-            if (!skill.keepsInitiative() && relative >= openAt - 0.2 && legal.callAmount() * 20 < d.me().stack()) {
+            if (!skill.keepsInitiative() && relative >= openAt - p.get(BotParam.LIMP_GAP) && legal.callAmount() * 20 < d.me().stack()) {
                 return call();
             }
             return fold();
         }
 
-        double reraiseAt = 1.35 + 0.15 * (d.opponents() - 1) - 0.3 * d.lean() - positionBonus;
+        double reraiseAt = p.get(BotParam.RERAISE_AT) + p.get(BotParam.RERAISE_PER_OPPONENT) * (d.opponents() - 1)
+                - 0.3 * d.lean() - positionBonus;
         if (relative >= reraiseAt && legal.canRaise() && (d.opponents() <= 2 || relative >= reraiseAt + 0.3)) {
             return raiseTo(legal, view.currentBet() * 3);
         }
@@ -142,8 +167,10 @@ public final class SmartBotPolicy implements BotPolicy {
         // Calling now also buys the chance to win more on later streets when deep, so it may call
         // slightly under the price of the call.
         double deep = legal.callAmount() * 10 < d.me().stack() ? 0.85 : 1.0;
-        double needed = d.priceOfCall() * deep + 0.03 - 0.05 * d.lean() - skill.callSlack();
-        return d.equity() >= needed && relative >= 0.9 - 0.15 * d.lean() ? call() : fold();
+        double needed = d.priceOfCall() * deep + p.get(BotParam.PREFLOP_CALL_MARGIN) - 0.05 * d.lean()
+                - p.get(BotParam.CALL_SLACK);
+        return d.equity() >= needed && relative >= p.get(BotParam.PREFLOP_CALL_FLOOR) - 0.15 * d.lean()
+                ? call() : fold();
     }
 
     private Move postflop(Decision d) {
@@ -153,45 +180,47 @@ public final class SmartBotPolicy implements BotPolicy {
         boolean river = view.board().size() >= 5;
         boolean headsUp = d.opponents() == 1;
         // Thresholds sit between an even share (fairShare) and a sure win (1).
-        double strongAt = above(d.fairShare(), skill.readsRanges() ? -0.04 : 0.04) - 0.06 * d.lean();
-        double monsterAt = above(d.fairShare(), 0.6);
+        double strongAt = above(d.fairShare(), p.get(BotParam.VALUE_BET_AT)) - 0.06 * d.lean();
+        double monsterAt = above(d.fairShare(), p.get(BotParam.MONSTER_AT));
 
         if (legal.canCheck()) {
             if (equity >= strongAt && legal.canRaise()) {
                 // Hard sometimes checks a very strong hand to let others bet into it.
-                if (skill.setsTraps() && !river && equity >= monsterAt && d.chance(0.12 - 0.08 * d.lean())) {
+                if (skill.setsTraps() && !river && equity >= monsterAt && d.chance(p.get(BotParam.TRAP_RATE) - 0.08 * d.lean())) {
                     return check();
                 }
-                return bet(d, equity >= monsterAt ? 0.75 : 0.6, 0.66);
+                return bet(d, equity >= monsterAt ? BotParam.BET_SIZE_BIG : BotParam.BET_SIZE_VALUE);
             }
             boolean ledPreflop = skill.keepsInitiative() && preflopAggressorInHand == view.handNumber()
                     && view.board().size() == 3;
-            double bluff = (0.08 + 0.1 * d.lean()) * (headsUp ? 1 : 0.35);
+            double bluff = (p.get(BotParam.BLUFF_RATE) + 0.1 * d.lean())
+                    * (headsUp ? 1 : p.get(BotParam.BLUFF_MULTIWAY));
             if (ledPreflop) {
-                bluff += headsUp ? 0.25 : 0.1;
+                bluff += headsUp ? p.get(BotParam.CBET_HEADS_UP) : p.get(BotParam.CBET_MULTIWAY);
             }
             if (skill.playsPosition()) {
                 bluff *= 0.6 + 0.8 * d.position();
             }
             if (!river && equity >= 0.3 && skill.readsRanges()) {
-                bluff += 0.15; // a semi-bluff: a draw that may improve
+                bluff += p.get(BotParam.SEMI_BLUFF); // a semi-bluff: a draw that may improve
             }
             if (legal.canRaise() && d.chance(Math.max(0, bluff))) {
-                return bet(d, 0.5, 0.66);
+                return bet(d, BotParam.BET_SIZE_BLUFF);
             }
             return check();
         }
 
-        double raiseAt = above(d.fairShare(), 0.45) - 0.07 * d.lean();
+        double raiseAt = above(d.fairShare(), p.get(BotParam.RAISE_AT)) - 0.07 * d.lean();
         if (equity >= raiseAt && legal.canRaise()) {
             return raiseTo(legal, view.currentBet() * 2 + view.potTotal() / 2);
         }
         if (skill.readsRanges() && headsUp && !river && legal.canRaise() && equity >= 0.3
-                && d.chance(0.06 + 0.06 * d.lean())) {
+                && d.chance(p.get(BotParam.DRAW_RAISE_RATE) + 0.06 * d.lean())) {
             // A raise on a draw: it may win now, and can still improve if called.
             return raiseTo(legal, view.currentBet() * 3);
         }
-        double needed = d.priceOfCall() - 0.02 - 0.06 * d.lean() - skill.callSlack();
+        double needed = d.priceOfCall() - p.get(BotParam.CALL_MARGIN) - 0.06 * d.lean()
+                - p.get(BotParam.CALL_SLACK);
         return equity >= needed ? call() : fold();
     }
 
@@ -267,9 +296,8 @@ public final class SmartBotPolicy implements BotPolicy {
         return d;
     }
 
-    private Move bet(Decision d, double hardFraction, double mediumFraction) {
-        double fraction = skill.variesSizes() ? hardFraction : mediumFraction;
-        fraction *= 1 + 0.3 * Math.max(0, d.lean());
+    private Move bet(Decision d, BotParam sizeParam) {
+        double fraction = p.get(sizeParam) * (1 + 0.3 * Math.max(0, d.lean()));
         long size = Math.max(1, Math.round(d.pot() * fraction));
         return raiseTo(d.legal(), d.view().currentBet() + size);
     }

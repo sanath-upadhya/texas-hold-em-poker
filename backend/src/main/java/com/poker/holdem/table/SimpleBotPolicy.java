@@ -7,9 +7,13 @@ import com.poker.holdem.model.ActionType;
 import com.poker.holdem.model.Card;
 import com.poker.holdem.model.HandRank;
 import com.poker.holdem.model.Rank;
+import com.poker.holdem.table.bots.BotParam;
+import com.poker.holdem.table.bots.BotParams;
+import com.poker.holdem.table.bots.ParameterizedBot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.function.Supplier;
 
 /**
  * A plain, beatable bot (the Easy practice bot): it plays good starting hands, bets made hands,
@@ -20,21 +24,33 @@ import java.util.Random;
  * more often and bigger, call more loosely, and bluff when nobody has bet; cautious ones raise
  * less, and fold middling hands when calling is expensive.
  */
-public class SimpleBotPolicy implements BotPolicy {
+public class SimpleBotPolicy implements BotPolicy, ParameterizedBot {
 
     public static final int BALANCED = 50;
 
     private final int style;
+    private final PerHand params;
 
     public SimpleBotPolicy() {
         this(BALANCED);
     }
 
     public SimpleBotPolicy(int style) {
+        this(style, BotParams::easy);
+    }
+
+    /** A bot of this style that plays each hand with the numbers {@code params} gives at its start. */
+    public SimpleBotPolicy(int style, Supplier<BotParams> params) {
         if (style < 0 || style > 100) {
             throw new IllegalArgumentException("style must be between 0 and 100");
         }
         this.style = style;
+        this.params = new PerHand(params);
+    }
+
+    @Override
+    public BotParams params() {
+        return params.current();
     }
 
     public int style() {
@@ -45,6 +61,7 @@ public class SimpleBotPolicy implements BotPolicy {
     public Move decide(TableView view, LegalActions legal, Random random) {
         TableView.SeatView me = view.seats().stream()
                 .filter(s -> s.seat() == legal.seat()).findFirst().orElseThrow();
+        BotParams p = params.forHand(view.handNumber());
         List<Card> hole = me.holeCards();
         int strength = view.board().isEmpty() ? preflopStrength(hole) : postflopStrength(hole, view.board());
         // -1 (most cautious) .. 0 (balanced) .. +1 (most aggressive)
@@ -53,11 +70,14 @@ public class SimpleBotPolicy implements BotPolicy {
         // 0 = weak, 1 = playable, 2 = strong, 3 = very strong
         long pot = Math.max(view.potTotal(), 1);
         boolean cheap = legal.callAmount() * 5 <= pot || legal.callAmount() * 20 <= me.stack() + legal.callAmount();
-        int raiseChance = strength == 3 ? 80 + (int) Math.round(15 * lean) : 50 + (int) Math.round(30 * lean);
+        int raiseChance = strength == 3
+                ? percent(p, BotParam.EASY_RAISE_VERY_STRONG) + (int) Math.round(15 * lean)
+                : percent(p, BotParam.EASY_RAISE_STRONG) + (int) Math.round(30 * lean);
         if (strength >= 2 && legal.canRaise() && random.nextInt(100) < raiseChance) {
             return raise(view, legal, pot * (strength == 3 ? 1 : 2) / 3, lean);
         }
-        if (lean > 0 && legal.canCheck() && legal.canRaise() && random.nextInt(100) < (int) Math.round(25 * lean)) {
+        if (lean > 0 && legal.canCheck() && legal.canRaise()
+                && random.nextInt(100) < (int) Math.round(p.get(BotParam.EASY_BLUFF) * lean)) {
             // Nobody has bet: an aggressive bot sometimes bets anyway, as a bluff or for value.
             return raise(view, legal, pot / 2, lean);
         }
@@ -68,13 +88,18 @@ public class SimpleBotPolicy implements BotPolicy {
             return new Move(ActionType.CALL, 0);
         }
         if (strength == 1) {
-            boolean foldsMiddling = lean < 0 && !cheap && random.nextInt(100) < (int) Math.round(-60 * lean);
+            boolean foldsMiddling = lean < 0 && !cheap
+                    && random.nextInt(100) < (int) Math.round(-p.get(BotParam.EASY_FOLD_MIDDLING) * lean);
             return new Move(foldsMiddling ? ActionType.FOLD : ActionType.CALL, 0);
         }
-        if (cheap && random.nextInt(100) < 40 + (int) Math.round(30 * lean)) {
+        if (cheap && random.nextInt(100) < percent(p, BotParam.EASY_LOOSE_CALL) + (int) Math.round(30 * lean)) {
             return new Move(ActionType.CALL, 0);
         }
         return new Move(ActionType.FOLD, 0);
+    }
+
+    private static int percent(BotParams p, BotParam param) {
+        return (int) Math.round(p.get(param));
     }
 
     /** Raises by about {@code size} over the current bet, up to half as much again when aggressive. */

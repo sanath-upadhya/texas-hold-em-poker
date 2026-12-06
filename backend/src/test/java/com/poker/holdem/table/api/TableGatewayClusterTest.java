@@ -43,6 +43,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
 import com.poker.holdem.table.practice.BotDifficulty;
 import com.poker.holdem.table.practice.BotSetup;
+import com.poker.holdem.table.practice.PracticeHandLog;
 import com.poker.holdem.table.practice.PracticeProperties;
 import com.poker.holdem.table.practice.PracticeRoutes;
 import com.poker.holdem.table.practice.PracticeTables;
@@ -103,6 +104,7 @@ class TableGatewayClusterTest {
     @Autowired GameEventLog gameLog;
     @Autowired JdbcClient jdbc;
     @Autowired PracticeTables practiceA;
+    @Autowired PracticeHandLog practiceHandLog;
     @Autowired PublicTableProperties publicTables;
     @Autowired ScheduledExecutorService timerExecutor;
 
@@ -125,7 +127,7 @@ class TableGatewayClusterTest {
                 botPolicy, runtime, clock, tx, gameLog, leasesB);
         busB = new ValkeyTableBus(SharedValkey.url(), propsB.nodeId());
         PracticeRoutes routesB = new PracticeRoutes(jdbc);
-        practiceB = new PracticeTables(routesB, PracticeProperties.defaults(), publicTables, runtime, timers, clock,
+        practiceB = new PracticeTables(routesB, practiceHandLog, PracticeProperties.defaults(), publicTables, runtime, timers, clock,
                 propsB, timerExecutor);
         TableHost hostB = new TableHost(serverB, new TableResponses(serverB, clock, publicTables,
                 TableRuntimeProperties.defaults(), practiceB), busB, practiceB);

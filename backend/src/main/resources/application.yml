@@ -153,6 +153,14 @@ app:
     starting-big-blinds: 100
     idle-close-after: 10m
     sweep-interval: 30s
+  bot-learning:
+    # Practice hands are saved (without who the person was) for the bots to learn from, written
+    # in batches every flush-interval and deleted after retention. Past max-queued waiting hands,
+    # new ones are dropped.
+    record-hands: true
+    retention: 90d
+    flush-interval: 5s
+    max-queued: 10000
   bus:
     # Valkey connecting the servers, e.g. redis://valkey:6379. Empty: a single server, no Valkey.
     valkey-url: ${VALKEY_URL:}

@@ -21,8 +21,12 @@ import com.poker.holdem.support.SharedPostgres;
 import com.poker.holdem.support.TestMailConfig;
 import com.poker.holdem.table.BotPolicy;
 import com.poker.holdem.table.TableActor;
+import com.poker.holdem.table.bots.BotBrain;
+import com.poker.holdem.table.practice.BotDifficulty;
+import com.poker.holdem.table.practice.PracticeHandLog;
 import com.poker.holdem.table.practice.PracticeTables;
 import com.poker.holdem.table.practice.PracticeTestAccess;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,6 +80,7 @@ class PracticeApiTest {
     @Autowired TransactionTemplate tx;
     @Autowired JdbcClient jdbc;
     @Autowired PracticeTables practice;
+    @Autowired PracticeHandLog handLog;
     @Autowired MutableClock clock;
 
     private UUID alice;
@@ -305,6 +310,64 @@ class PracticeApiTest {
         assertThat(replacement.playerId()).isNotEqualTo("bot-0").startsWith("bot-");
         assertThat(replacement.name()).isNotEqualTo("Ace");
         assertThat(replacement.stack()).isEqualTo(1_000);
+    }
+
+    @Test
+    void finishedHandsAreSavedForTheBotsWithoutWhoThePersonWas() throws Exception {
+        String body = start(aliceToken, """
+                {"levelId":"low","bots":[{"difficulty":"HARD","style":70}]}""")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long tableId = JSON.readTree(body).path("tableId").asLong();
+        TableActor actor = PracticeTestAccess.actor(practice, tableId);
+        handLog.flush();
+        long before = jdbc.sql("SELECT COALESCE(MAX(id), 0) FROM bot_hands").query(Long.class).single();
+
+        actor.submit(new Command.StartHand(unshuffledDeck())).join();
+        String me = alice.toString();
+        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (actor.view(null).join().street() != null && System.nanoTime() < until) {
+            TableView view = actor.view(me).join();
+            if (view.legalActions().isPresent()) {
+                actor.submit(new Command.Act(me, ActionType.FOLD, 0)).join();
+            }
+            Thread.sleep(5);
+        }
+        assertThat(handLog.flush()).isGreaterThanOrEqualTo(1);
+
+        List<String> rows = jdbc.sql("SELECT hand::text FROM bot_hands WHERE id > :before ORDER BY id")
+                .param("before", before).query(String.class).list();
+        try {
+            String json = rows.stream().filter(r -> r.contains("\"HARD\"")).findFirst().orElseThrow();
+            assertThat(json).doesNotContain(me).doesNotContain("alice");
+            PracticeHandLog.StoredHand hand = PracticeHandLog.parse(json);
+            assertThat(hand.bigBlind()).isEqualTo(10);
+            assertThat(hand.seats()).hasSize(2);
+            PracticeHandLog.StoredSeat person = hand.seats().stream().filter(PracticeHandLog.StoredSeat::human)
+                    .findFirst().orElseThrow();
+            PracticeHandLog.StoredSeat bot = hand.seats().stream().filter(s -> !s.human()).findFirst().orElseThrow();
+            assertThat(person.difficulty()).isNull();
+            assertThat(person.cards()).hasSize(2);
+            assertThat(bot.difficulty()).isEqualTo(BotDifficulty.HARD);
+            assertThat(bot.style()).isEqualTo(70);
+            assertThat(bot.brain()).isEqualTo(BotBrain.RULES);
+            assertThat(bot.paramsVersion()).isZero();
+            assertThat(person.net() + bot.net()).isZero();
+            assertThat(hand.actions()).isNotEmpty();
+        } finally {
+            jdbc.sql("DELETE FROM bot_hands WHERE id > :before").param("before", before).update();
+        }
+    }
+
+    @Test
+    void oldPracticeHandsAreDeleted() {
+        long id = jdbc.sql("""
+                INSERT INTO bot_hands (played_at, big_blind, players, human_net, hand)
+                VALUES (:at, 10, 2, 0, '{}'::jsonb) RETURNING id""")
+                .param("at", Timestamp.from(clock.instant().minus(Duration.ofDays(91))))
+                .query(Long.class).single();
+        handLog.purge();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM bot_hands WHERE id = :id").param("id", id).query(Long.class)
+                .single()).isZero();
     }
 
     private static List<Card> unshuffledDeck() {

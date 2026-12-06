@@ -9,12 +9,17 @@ import com.poker.holdem.model.ActionType;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.table.BotPolicy;
 import com.poker.holdem.table.ClusterProperties;
+import com.poker.holdem.table.HandRecord;
+import com.poker.holdem.table.LoggedCommand;
 import com.poker.holdem.table.PublicTableProperties;
 import com.poker.holdem.table.TableActor;
 import com.poker.holdem.table.TablePersistence;
 import com.poker.holdem.table.TableRuntimeProperties;
 import com.poker.holdem.table.TableTimers;
 import com.poker.holdem.table.TurnClock;
+import com.poker.holdem.table.bots.BotBrain;
+import com.poker.holdem.table.bots.BotParams;
+import com.poker.holdem.table.bots.ParameterizedBot;
 import jakarta.annotation.PreDestroy;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -46,8 +51,10 @@ import org.springframework.stereotype.Service;
 
 /**
  * The practice tables on this server: one player against bots, with free practice chips. They
- * run like any table (the same {@link TableActor} and rules) but keep nothing: no lease, no hand
- * log, no history, no chip balance. They live in this server's memory and end with it.
+ * run like any table (the same {@link TableActor} and rules) but keep almost nothing: no lease,
+ * no command log, no history, no chip balance. They live in this server's memory and end with it.
+ * Finished hands go to {@link PracticeHandLog}, without who the person was, for the bots to learn
+ * from.
  *
  * <p>{@link PracticeRoutes} records which server runs each one, so a player's requests reach it
  * from any server. A table closes when its player ends it, starts another, or sends nothing for
@@ -83,13 +90,49 @@ public class PracticeTables {
     /** What the player picked: blinds from a public stake level, a clock speed and the bots. */
     public record Setup(String levelId, String speed, List<BotSetup> bots) {}
 
+    /** A bot at a table: its setup, its brain and the policy playing it. */
+    private record SeatedBot(BotSetup setup, BotBrain brain, BotPolicy policy) {
+
+        PracticeHandLog.BotSeat forLog() {
+            BotParams params = policy instanceof ParameterizedBot p ? p.params() : null;
+            return new PracticeHandLog.BotSeat(setup.difficulty(), setup.style(), brain,
+                    params == null ? BotParams.RULES_VERSION : params.version());
+        }
+    }
+
+    /** Saves each finished hand to the practice hand log; the rest of a hand's record is kept nowhere. */
+    private final class HandSaver implements TablePersistence {
+        volatile Live table;
+
+        @Override
+        public void commandApplied(long tableId, int handNumber, int sequence, LoggedCommand command) {}
+
+        @Override
+        public void handFinished(HandRecord record) {
+            Live t = table;
+            if (t == null) {
+                return;
+            }
+            try {
+                Map<String, PracticeHandLog.BotSeat> bots = new HashMap<>();
+                t.bots.forEach((id, bot) -> bots.put(id, bot.forLog()));
+                handLog.record(record, t.settings.smallBlind(), t.settings.bigBlind(), t.settings.speed(), bots);
+            } catch (RuntimeException e) {
+                log.warn("Practice hand not logged: table={} error={}", record.tableId(), e.toString());
+            }
+        }
+
+        @Override
+        public void cardsShown(long tableId, int handNumber, int seat) {}
+    }
+
     private static final class Live {
         final Settings settings;
         final TableActor actor;
         final ExecutorService thread;
         final Map<String, Avatar> avatars = new ConcurrentHashMap<>();
-        /** Actor thread only: each seated bot's setup, to replace it the same way. */
-        final Map<String, BotSetup> bots = new HashMap<>();
+        /** Actor thread only: each seated bot's setup (to replace it the same way) and how it decides. */
+        final Map<String, SeatedBot> bots = new HashMap<>();
         volatile Instant lastSeen;
         int nextBot;
 
@@ -102,6 +145,7 @@ public class PracticeTables {
     }
 
     private final PracticeRoutes routes;
+    private final PracticeHandLog handLog;
     private final PracticeProperties props;
     private final PublicTableProperties publicTables;
     private final TableRuntimeProperties runtime;
@@ -114,10 +158,11 @@ public class PracticeTables {
     private final List<LongConsumer> startListeners = new CopyOnWriteArrayList<>();
     private ScheduledFuture<?> sweep;
 
-    public PracticeTables(PracticeRoutes routes, PracticeProperties props, PublicTableProperties publicTables,
+    public PracticeTables(PracticeRoutes routes, PracticeHandLog handLog, PracticeProperties props, PublicTableProperties publicTables,
                           TableRuntimeProperties runtime, TableTimers timers, Clock clock, ClusterProperties cluster,
                           ScheduledExecutorService tableTimerExecutor) {
         this.routes = routes;
+        this.handLog = handLog;
         this.props = props;
         this.publicTables = publicTables;
         this.runtime = runtime;
@@ -200,9 +245,11 @@ public class PracticeTables {
         TableConfig config = new TableConfig(level.smallBlind(), level.bigBlind(), 0, seats);
         ExecutorService thread = Executors.newSingleThreadExecutor(
                 Thread.ofVirtual().name("practice" + tableId).factory());
-        TableActor actor = new TableActor(tableId, new TableEngine(config), TablePersistence.none(), timers, thread,
+        HandSaver saver = new HandSaver();
+        TableActor actor = new TableActor(tableId, new TableEngine(config), saver, timers, thread,
                 clock, speed.clock(), random, null, new SecureRandom());
         Live table = new Live(settings, actor, thread, clock.instant());
+        saver.table = table;
         table.avatars.put(userId.toString(), avatar);
         actor.onHandEnded(ctx -> replaceBrokeBots(table, ctx));
         try {
@@ -238,7 +285,7 @@ public class PracticeTables {
         String botId = "bot-" + n;
         BotPolicy policy = setup.difficulty().policy(setup.style());
         table.avatars.put(botId, BOT_AVATARS.get(pick));
-        table.bots.put(botId, setup);
+        table.bots.put(botId, new SeatedBot(setup, BotBrain.RULES, policy));
         table.actor.seatBot(ctx, botId, name, seat, table.settings.startingStack(), policy);
     }
 
@@ -248,12 +295,12 @@ public class PracticeTables {
             return;
         }
         for (TableView.SeatView seat : ctx.engine().view(null).seats()) {
-            BotSetup setup = table.bots.get(seat.playerId());
-            if (setup != null && seat.stack() == 0) {
+            SeatedBot bot = table.bots.get(seat.playerId());
+            if (bot != null && seat.stack() == 0) {
                 table.actor.removeBot(ctx, seat.playerId());
                 table.bots.remove(seat.playerId());
                 table.avatars.remove(seat.playerId());
-                seatNewBot(table, ctx, seat.seat(), setup);
+                seatNewBot(table, ctx, seat.seat(), bot.setup());
             }
         }
     }
