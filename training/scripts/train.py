@@ -1,6 +1,10 @@
 """Trains the bots' model and saves it as ONNX with a report.
 
 python -m scripts.train [--hands data/hands.jsonl ...] [--hours 5] [--workers 4] [--resume]
+                        [--hard-bot "java -cp ... com.poker.holdem.table.bots.HardBotServer"]
+
+With --hard-bot (or HOLDEM_HARD_BOT) the model also trains against the backend's real Hard bots
+and the version that did best against them is the one saved (see README).
 
 Writes models/checkpoint.pt (progress; --resume carries on from it), models/model.onnx and
 models/training.json (settings, results per round, how the head start went). The model still has
@@ -12,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from dataclasses import asdict
@@ -34,6 +39,11 @@ def main(argv: list[str]) -> int:
     p.add_argument("--workers", type=int, default=Config.workers)
     p.add_argument("--seed", type=int, default=Config.seed)
     p.add_argument("--resume", action="store_true", help="carry on from the checkpoint")
+    p.add_argument(
+        "--hard-bot",
+        default=os.environ.get("HOLDEM_HARD_BOT") or None,
+        help="command that starts the backend's HardBotServer (train against the Hard bots too)",
+    )
     p.add_argument("--out", type=Path, default=MODELS)
     args = p.parse_args(argv)
 
@@ -43,6 +53,7 @@ def main(argv: list[str]) -> int:
         workers=args.workers,
         seed=args.seed,
         max_rounds=args.rounds,
+        hard_bot=args.hard_bot,
     )
     replays = []
     for path in args.hands:
@@ -68,6 +79,7 @@ def main(argv: list[str]) -> int:
         "trainingSeconds": round(state.seconds),
         "thisRunSeconds": round(time.time() - started),
         "recordedHands": len(replays),
+        "kept": state.best,
         "history": state.history,
     }
     (args.out / "training.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

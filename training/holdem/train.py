@@ -2,9 +2,11 @@
 
 1. Head start: copy the moves in recorded hands (imitation), so the model starts out playing
    roughly like the bots and people it learned from instead of at random.
-2. Self-play: play millions of hands against itself and earlier versions of itself, and nudge
-   the model towards the moves that won chips (PPO, a standard way to do this safely in small
-   steps).
+2. Self-play: play millions of hands against itself, earlier versions of itself and (with
+   Config.hard_bot) the backend's real Hard bots, and nudge the model towards the moves that won
+   chips (PPO, a standard way to do this safely in small steps). With the Hard bots, every
+   eval_every rounds it also plays them heads-up and six-handed, and the version that did best
+   is the one train() returns.
 
 Progress is saved to a checkpoint after every round, so a run that stops (a 6-hour limit, a
 cancelled job) carries on where it left off with --resume.
@@ -25,9 +27,10 @@ import torch
 import torch.nn.functional as F
 
 from .features import ACTIONS, FEATURES, action_for, features, legal_mask
+from .hard_bots import STYLES, HardBots
 from .model import VALUE_SCALE, PolicyNet, masked_logits
 from .records import Replay
-from .selfplay import BIG_BLIND, duplicate_deals, play, training_deals
+from .selfplay import BIG_BLIND, TABLE_SIZES, duplicate_deals, play, training_deals
 
 # How much each kind of player's moves count when copying recorded hands.
 IMITATION_WEIGHTS = {"HARD": 1.0, "MEDIUM": 0.5, "EASY": 0.2, None: 1.0}  # None = a person
@@ -52,6 +55,11 @@ class Config:
     eval_deals: int = 2_000
     seed: int = 1
     max_rounds: int | None = None  # for tests
+    # The command that starts the backend's HardBotServer; None = no Hard bots (self-play only).
+    hard_bot: str | None = None
+    hard_share: float = 0.5  # of the opponent seats, when hard_bot is set
+    hard_table_sizes: tuple[int, ...] = (2, 2, 2, 2, 3, 4, 5, 6, 6, 6)  # 40% heads-up, like the exam's half
+    eval_six_deals: int = 300  # six-handed deals (each played 6 times) per check against Hard
 
 
 @dataclass
@@ -60,6 +68,7 @@ class State:
     hands: int = 0
     seconds: float = 0.0
     history: list[dict] = field(default_factory=list)
+    best: dict | None = None  # which round train() kept, and its results against Hard
 
 
 # ----------------------------------------------------------------------------------------------
@@ -126,7 +135,7 @@ def imitate(net: PolicyNet, replays: list[Replay], epochs: int, lr: float, seed:
 
 def _rollout(args) -> dict:
     """One worker's share of a round (runs in a separate process)."""
-    states, hands, tables, seed = args
+    states, hands, tables, seed, cfg = args
     torch.set_num_threads(1)
     nets = []
     for s in states:
@@ -135,7 +144,14 @@ def _rollout(args) -> dict:
         n.eval()
         nets.append(n)
     rng = random.Random(seed)
-    result = play(nets, training_deals(hands, len(nets) - 1, rng), rng, record=0, tables=tables)
+    if cfg.hard_bot:
+        brains = [*nets, _hard_bots(cfg.hard_bot, seed)]
+        deals = training_deals(
+            hands, len(nets) - 1, rng, hard=len(nets), hard_share=cfg.hard_share, sizes=cfg.hard_table_sizes
+        )
+    else:
+        brains, deals = nets, training_deals(hands, len(nets) - 1, rng, sizes=TABLE_SIZES)
+    result = play(brains, deals, rng, record=0, tables=tables)
     steps = result.steps
     return {
         "x": np.array([s.features for s in steps], dtype=np.float32).reshape(-1, FEATURES),
@@ -147,6 +163,17 @@ def _rollout(args) -> dict:
         "won": result.won[0],
         "hands": result.hands[0],
     }
+
+
+_HARD: HardBots | None = None
+
+
+def _hard_bots(command: str, seed: int) -> HardBots:
+    """This process's Hard bot server, started on first use and kept for later rounds."""
+    global _HARD
+    if _HARD is None or _HARD.command != command:
+        _HARD = HardBots(command, seed)
+    return _HARD
 
 
 def _merge(parts: list[dict]) -> dict:
@@ -199,6 +226,21 @@ def evaluate(net: PolicyNet, opponent: PolicyNet, deals: int, seed: int, tables:
     return round(result.bb_per_100(0), 2)
 
 
+def evaluate_hard(net: PolicyNet, hard: HardBots, cfg: Config, seed: int, tables: int = 64) -> dict:
+    """The net's big blinds per 100 hands against the Hard bots, as in the acceptance match:
+    heads-up against style 50, and six-handed against five of mixed styles."""
+    rng = random.Random(seed)
+    hu = play([net, hard], duplicate_deals(cfg.eval_deals, [0, 1], rng, styles=[50, 50]), rng, None, tables)
+    six = play(
+        [net, hard],
+        duplicate_deals(cfg.eval_six_deals, [0, 1, 1, 1, 1, 1], rng, styles=[50, *STYLES]),
+        rng,
+        None,
+        tables,
+    )
+    return {"hu": round(hu.bb_per_100(0), 2), "six": round(six.bb_per_100(0), 2)}
+
+
 def _snapshot(net: PolicyNet) -> dict:
     return {"hidden": net.hidden, "state": copy.deepcopy(net.state_dict())}
 
@@ -218,6 +260,7 @@ def train(
     state = State()
     pool: list[dict] = []
     head_start: dict | None = None
+    best: dict | None = None  # the version that did best against Hard: snapshot, round, results
     if resume and checkpoint.exists():
         data = torch.load(checkpoint, map_location="cpu", weights_only=False)
         net = PolicyNet(data["hidden"])
@@ -227,6 +270,7 @@ def train(
         state = State(**data["progress"])
         pool = data["pool"]
         head_start = data["head_start"]
+        best = data.get("best")
         log(f"Resuming after {state.rounds} rounds, {state.hands:,} hands")
     else:
         if replays:
@@ -240,6 +284,7 @@ def train(
     g = torch.Generator().manual_seed(cfg.seed + state.rounds)
     started = time.monotonic()
     ctx = mp.get_context("spawn")
+    hard = HardBots(cfg.hard_bot, cfg.seed + 7919) if cfg.hard_bot else None
     with ctx.Pool(cfg.workers) if cfg.workers > 1 else _InProcess() as workers:
         while time.monotonic() - started < cfg.hours * 3600:
             if cfg.max_rounds is not None and state.rounds >= cfg.max_rounds:
@@ -248,7 +293,7 @@ def train(
             states = [_snapshot(net), *pool]
             share = max(1, cfg.hands_per_round // max(cfg.workers, 1))
             seeds = [cfg.seed * 1_000_003 + state.rounds * 101 + w for w in range(max(cfg.workers, 1))]
-            parts = workers.map(_rollout, [(states, share, cfg.tables, s) for s in seeds])
+            parts = workers.map(_rollout, [(states, share, cfg.tables, s, cfg) for s in seeds])
             data = _merge(parts)
             stats = ppo_update(net, opt, data, cfg, g)
             state.rounds += 1
@@ -258,7 +303,7 @@ def train(
                 "round": state.rounds,
                 "hands": state.hands,
                 "decisions": len(data["a"]),
-                # Per seat the learner played, against the mix of earlier versions.
+                # Per seat the learner played, against the mix of earlier versions (and Hard).
                 "bb_per_100_vs_pool": round(data["won"] / BIG_BLIND * 100 / max(data["hands"], 1), 2),
                 **stats,
             }
@@ -266,17 +311,34 @@ def train(
                 # The head start always stays in, as the steadiest opponent; then the latest few.
                 pool = [head_start, *[*pool[1:], _snapshot(net)][-(cfg.pool_size - 1) :]]
             if state.rounds % cfg.eval_every == 0:
-                opponent = PolicyNet(head_start["hidden"])
-                opponent.load_state_dict(head_start["state"])
-                entry["bb_per_100_vs_head_start"] = evaluate(net, opponent, cfg.eval_deals, cfg.seed + state.rounds)
+                if hard is not None:
+                    vs = evaluate_hard(net, hard, cfg, cfg.seed + state.rounds)
+                    entry["bb_per_100_vs_hard_heads_up"] = vs["hu"]
+                    entry["bb_per_100_vs_hard_six_handed"] = vs["six"]
+                    # The exam needs both, so the weaker of the two decides.
+                    if best is None or min(vs["hu"], vs["six"]) > min(best["hu"], best["six"]):
+                        best = {**_snapshot(net), "round": state.rounds, **vs}
+                        entry["best_so_far"] = True
+                else:
+                    opponent = PolicyNet(head_start["hidden"])
+                    opponent.load_state_dict(head_start["state"])
+                    entry["bb_per_100_vs_head_start"] = evaluate(net, opponent, cfg.eval_deals, cfg.seed + state.rounds)
             state.history.append(entry)
             log(json.dumps(entry))
-            _save(checkpoint, net, opt, state, pool, head_start)
-    _save(checkpoint, net, opt, state, pool, head_start)
+            _save(checkpoint, net, opt, state, pool, head_start, best)
+    if hard is not None:
+        hard.close()
+    _save(checkpoint, net, opt, state, pool, head_start, best)
+    if best is not None:
+        log(f"Keeping round {best['round']}: {best['hu']} bb/100 heads-up, {best['six']} six-handed vs Hard")
+        state.best = {k: best[k] for k in ("round", "hu", "six")}
+        kept = PolicyNet(best["hidden"])
+        kept.load_state_dict(best["state"])
+        return kept, state
     return net, state
 
 
-def _save(path: Path, net, opt, state: State, pool, head_start) -> None:
+def _save(path: Path, net, opt, state: State, pool, head_start, best=None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     torch.save(
@@ -287,6 +349,7 @@ def _save(path: Path, net, opt, state: State, pool, head_start) -> None:
             "progress": asdict(state),
             "pool": pool,
             "head_start": head_start,
+            "best": best,
         },
         tmp,
     )

@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The bar a trained model must clear before anyone uses it: over 200,000 duplicate hands on the
- * real engine it has to win at least 3 big blinds per 100 hands against the Hard bots, both
+ * real engine it has to win at least 10 big blinds per 100 hands against the Hard bots, both
  * heads-up and at a six-handed table of Hard bots with mixed styles. Writes a report either way.
  *
  * <p>Runs only when asked (the "Train bot model" workflow does), with
@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnabledIfSystemProperty(named = "model.path", matches = ".+")
 class ModelAcceptanceTest {
 
-    static final double REQUIRED_BB_PER_100 = 3.0;
+    static final double REQUIRED_BB_PER_100 = 10.0;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int[] SIX_MAX_STYLES = {20, 35, 50, 65, 80};
 

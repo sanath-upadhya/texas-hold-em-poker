@@ -4,10 +4,12 @@ name: Train bot model
 # the Hard bots. Started by hand: Actions > Train bot model > Run workflow.
 #
 # 1. Head start (first run only): the backend plays bot-vs-bot hands and the model copies them.
-# 2. Self-play for up to `hours` (GitHub stops a job at 6 hours). Progress is saved to the
-#    "bot-model-training" pre-release after the run, so the next run carries on from there.
+# 2. Self-play for up to `hours` (GitHub stops a job at 6 hours), against earlier versions of
+#    itself and the backend's real Hard bots (HardBotServer); the version that did best against
+#    Hard is kept. Progress is saved to the "bot-model-training" pre-release after the run, so the
+#    next run carries on from there.
 # 3. Acceptance: 200,000 duplicate hands against the Hard bots on the real engine
-#    (ModelAcceptanceTest). Only a model that wins at least 3 big blinds per 100 hands both
+#    (ModelAcceptanceTest). Only a model that wins at least 10 big blinds per 100 hands both
 #    heads-up and six-handed is published, as release "bot-model-v<run>" with model.onnx and
 #    the reports. The backend downloads the latest one.
 on:
@@ -68,6 +70,12 @@ jobs:
         working-directory: backend
         run: ./mvnw --batch-mode --version || { sleep 20; ./mvnw --batch-mode --version; }
 
+      - name: Build the Hard bots for training
+        working-directory: backend
+        run: >-
+          ./mvnw --batch-mode -q test-compile dependency:build-classpath
+          -Dmdep.outputFile=target/test-classpath.txt -Dmdep.includeScope=test
+
       - name: Install the training code
         working-directory: training
         run: |
@@ -101,6 +109,8 @@ jobs:
         env:
           HOURS: ${{ inputs.hours }}
         run: |
+          backend="$GITHUB_WORKSPACE/backend/target"
+          export HOLDEM_HARD_BOT="java -Xmx256m -XX:+UseSerialGC -cp $backend/test-classes:$backend/classes:$(cat "$backend/test-classpath.txt") com.poker.holdem.table.bots.HardBotServer"
           args=(--hours "$HOURS" --workers "$(nproc)" --seed "${{ github.run_number }}")
           if [ "${{ steps.checkpoint.outputs.found }}" = "true" ]; then
             args+=(--resume)
@@ -134,7 +144,7 @@ jobs:
           {
             echo "Trained by run ${{ github.run_id }} from ${GITHUB_SHA::7}."
             echo
-            echo "Acceptance against the Hard bots (big blinds per 100 hands, needs at least 3):"
+            echo "Acceptance against the Hard bots (big blinds per 100 hands, needs at least 10):"
             jq -r '.matches[] | "- \(.name): \(.modelBbPer100) over \(.hands) hands"' training/models/acceptance.json
           } > notes.md
           gh release create "$tag" --latest --title "Bot model v${{ github.run_number }}" --notes-file notes.md \
@@ -147,6 +157,7 @@ jobs:
             echo "## Train bot model"
             if [ -f training/models/training.json ]; then
               jq -r '"Rounds so far: \(.rounds), self-play hands: \(.hands), training time: \(.trainingSeconds / 3600 * 10 | floor / 10) h"' training/models/training.json
+              jq -r 'select(.kept) | "Kept round \(.kept.round): \(.kept.hu) bb/100 heads-up, \(.kept.six) six-handed in the quick check against Hard"' training/models/training.json
             fi
             if [ -f training/models/acceptance.json ]; then
               echo
