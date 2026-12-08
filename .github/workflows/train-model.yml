@@ -9,7 +9,7 @@ name: Train bot model
 #    Hard is kept. Progress is saved to the "bot-model-training" pre-release after the run, so the
 #    next run carries on from there.
 # 3. Acceptance: 200,000 duplicate hands against the Hard bots on the real engine
-#    (ModelAcceptanceTest). Only a model that wins at least 3 big blinds per 100 hands both
+#    (ModelAcceptanceTest). Only a model that wins at least 10 big blinds per 100 hands both
 #    heads-up and six-handed is published, as release "bot-model-v<run>" with model.onnx and
 #    the reports. The backend downloads the latest one.
 on:
@@ -144,7 +144,7 @@ jobs:
           {
             echo "Trained by run ${{ github.run_id }} from ${GITHUB_SHA::7}."
             echo
-            echo "Acceptance against the Hard bots (big blinds per 100 hands, needs at least 3):"
+            echo "Acceptance against the Hard bots (big blinds per 100 hands, needs at least 10):"
             jq -r '.matches[] | "- \(.name): \(.modelBbPer100) over \(.hands) hands"' training/models/acceptance.json
           } > notes.md
           gh release create "$tag" --latest --title "Bot model v${{ github.run_number }}" --notes-file notes.md \

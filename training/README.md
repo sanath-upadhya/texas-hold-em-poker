@@ -50,7 +50,7 @@ GitHub's free runners (4 CPUs, no GPU, at most 6 hours a run):
 2. Self-play for up to 5 hours. Where it stopped is saved to the `bot-model-training`
    pre-release; the next run carries on from there (tick "Start over" to begin again).
 3. The acceptance match: 200,000 duplicate hands on the real engine against the Hard bots
-   (`ModelAcceptanceTest`). Only if the model wins at least 3 big blinds per 100 hands both
+   (`ModelAcceptanceTest`). Only if the model wins at least 10 big blinds per 100 hands both
    heads-up and at a six-handed table is it published, as release `bot-model-v<run>` with
    `model.onnx`, `training.json` and `acceptance.json`. Otherwise run the workflow again to train
    longer.
