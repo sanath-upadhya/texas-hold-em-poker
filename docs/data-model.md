@@ -1,0 +1,98 @@
+# Data model
+
+All data lives in one PostgreSQL 16 database. The schema is created and changed only by Flyway migrations in `backend/src/main/resources/db/migration/` (`V1__initial_schema.sql` to `V31__bot_models.sql` today). Hibernate only checks that the entities match (`ddl-auto: validate`).
+
+## Rules for migrations
+
+- Never edit a migration that has been merged: add a new `V<next>__<what>.sql`.
+- Chips are `BIGINT`; times are `TIMESTAMPTZ`; user ids are UUIDs.
+- Prefer `CHECK` constraints for allowed values, so bad data can't get in from scripts either.
+- Update the JPA entity in `persistence/entity/` in the same change, or the backend refuses to start.
+
+## Overview
+
+```mermaid
+erDiagram
+    users ||--o{ chip_transactions : "balance changes"
+    users ||--o{ table_seats : sits
+    poker_tables ||--o{ table_seats : has
+    poker_tables ||--o{ hands : "hands played"
+    hands ||--o{ hand_players : "dealt in"
+    hands ||--o{ hand_actions : actions
+    hands ||--o{ pots : pots
+    pots ||--o{ pot_winners : winners
+    users ||--o{ hand_players : ""
+    poker_tables ||--o| table_leases : "owned by a server"
+    poker_tables ||--o{ table_commands : "running hand log"
+    poker_tables ||--o{ private_table_members : members
+    poker_tables ||--o{ private_table_invites : invites
+    poker_tables ||--o{ table_chat_messages : chat
+    users ||--o{ friendships : ""
+    users ||--o{ chat_mutes : ""
+    users ||--o{ admin_actions : "admin, target"
+    users ||--o| practice_tables : "practice table"
+```
+
+## Tables by area
+
+### Accounts
+
+| Table | What it holds |
+|---|---|
+| `users` | Username, email, BCrypt password hash, `chip_balance`, `avatar`, `role` (`PLAYER`, `ANALYTICS`, `ADMIN`), `last_top_up_at`, `last_seen_at`, `appear_offline_since`, `show_table_chat`, `locked_at`, `deleted_at`. A deleted account keeps its row with its name and email anonymised, so hand history and the leaderboard stay whole |
+| `pending_registrations` | Sign-ups waiting for their emailed code (the code hashed, its expiry, wrong attempts, sends this hour). Removed when verified or expired |
+| `password_resets` | Password reset codes, same shape |
+| `chip_transactions` | Every change to a balance: `DEPOSIT`, `BUY_IN`, `CASH_OUT`, `BONUS` (sign-up), `TOP_UP`, `ADJUSTMENT` (by an admin, with a `note`), with `balance_after` |
+
+### Tables and play
+
+| Table | What it holds |
+|---|---|
+| `poker_tables` | Every real table: blinds, ante, seats, buy-in range, `status` (`OPEN`, `CLOSED`), `stake_level` and `speed` for public tables, `action_timeout_ms` / `time_bank_ms` (NULL = the defaults), and for private tables `host_user_id`, `invite_code`, `close_requested_at`. `empty_since` drives closing empty tables |
+| `table_seats` | Who sits where and with what stack (`ACTIVE` or `SITTING_OUT`). Chips at a table are here, not in `users.chip_balance` |
+| `table_commands` | The running hand's commands, one row each, so a table can be rebuilt after a crash. Deleted in the same transaction that writes the finished hand |
+| `private_table_members`, `private_table_invites` | Who may see a private table; invites by username (`sent_at`, `declined_at`; an invite lapses 24 h after it was sent, and an accepted one becomes a member row) |
+| `practice_tables` | Which backend runs a player's practice table. The table itself is only in memory |
+
+### Hand history
+
+| Table | What it holds |
+|---|---|
+| `hands` | One row per finished public or private hand: table, hand number, button, blinds, board, start and end |
+| `hand_players` | Each player dealt in: seat, starting stack, hole cards, how they finished, hand rank, `net_result`, `cards_shown` (other players see the cards only if this is true) |
+| `hand_actions` | Every action in order, including antes, blinds and returned bets (`HandActionType`); `street_total` is the "raise to" amount |
+| `pots`, `pot_winners` | Each pot and who won how much |
+
+The leaderboard and analytics read these tables (with indexes added in V16 and V20).
+
+### Running across servers
+
+| Table | What it holds |
+|---|---|
+| `table_leases` | Which backend owns each table, until when, and its epoch (every write checks it) |
+| `server_nodes` | Each running backend's heartbeat and `max_tables` |
+| `cluster_roles` | Jobs held by one backend at a time (the table manager, the nightly bot tuner) |
+
+### Social
+
+| Table | What it holds |
+|---|---|
+| `friendships` | One row per pair of players, either way: `PENDING` or `ACCEPTED`. Declining, cancelling or removing deletes the row |
+| `table_chat_messages` | Chat at public and private tables, deleted after 7 days |
+| `chat_mutes` | Who muted whom |
+
+### Admin and bots
+
+| Table | What it holds |
+|---|---|
+| `admin_actions` | The activity log: role changes, chip adjustments, locks, unlocks, deletions and bot changes, with the reason. Append-only: a database trigger refuses updates and deletes. `admin_id` NULL means `scripts/set-role.sh` |
+| `bot_hands` | Finished practice hands as JSON (the person's seat is marked `human`, with no user id), for the bots to learn from. Deleted after 90 days |
+| `bot_param_sets` | Versions of each difficulty's tuned numbers (version 0 = the shipped Rules numbers) |
+| `bot_tuning_runs` | The outcome of every tuning run, per difficulty |
+| `bot_brain_settings` | The brain an admin picked per difficulty (no row = the default) |
+| `bot_tuning_state` | Whether tuning is paused, and whether a run is going (`running_since`, `running_node`) |
+| `bot_model_nodes` | Each backend's trained-model status, written every minute |
+
+## Where chips live
+
+A player's chips are always in exactly one place: their balance (`users.chip_balance`) or a seat (`table_seats.stack`). Buying in and cashing out move chips between the two in one transaction, with a `chip_transactions` row. During a hand, the chips in the pot are inside the table's state and come back to the seats when the hand ends. Practice chips are never in the database.
