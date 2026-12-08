@@ -18,7 +18,10 @@ Python code that teaches the practice bots a strategy by playing ("Model" in Adm
      model starts out playing roughly like them instead of at random.
   2. **Self-play**: play hands against itself and earlier versions of itself (and the head start)
      on 2 to 6 handed tables and learn from what won chips (PPO). Progress is saved after every
-     round, so a stopped run carries on with `--resume`.
+     round, so a stopped run carries on with `--resume`. With `--hard-bot` (below) half the
+     opponent seats are the backend's real Hard bots, 40% of tables are heads-up, every 10 rounds
+     it plays Hard heads-up and six-handed, and the version that did best in the weaker of the
+     two is the one saved.
 - `holdem/onnx_export.py` saves the model as `model.onnx`, the file the backend runs.
 - `scripts/export-hands.sh` exports recorded hands from Postgres. It takes practice hands from
   `bot_hands` and public-table hands from the hand history. Private tables are left out, and no
@@ -51,6 +54,20 @@ GitHub's free runners (4 CPUs, no GPU, at most 6 hours a run):
    heads-up and at a six-handed table is it published, as release `bot-model-v<run>` with
    `model.onnx`, `training.json` and `acceptance.json`. Otherwise run the workflow again to train
    longer.
+
+## Training against the Hard bots
+
+The Hard bots aren't copied into Python: `holdem/hard_bots.py` runs the backend's own
+`HardBotServer` (a test class) in a Java process per worker and sends it decisions over a pipe,
+so the model trains against exactly the bots its acceptance match plays. Point `--hard-bot` (or
+`HOLDEM_HARD_BOT`) at the command that starts it; the workflow does this for you:
+
+```bash
+cd backend && ./mvnw -q test-compile dependency:build-classpath \
+  -Dmdep.outputFile=target/test-classpath.txt -Dmdep.includeScope=test && cd ..
+export HOLDEM_HARD_BOT="java -cp $PWD/backend/target/test-classes:$PWD/backend/target/classes:$(cat backend/target/test-classpath.txt) com.poker.holdem.table.bots.HardBotServer"
+cd training && python -m scripts.train --hands data/bot-hands.jsonl --hours 0.25   # or run the tests with it set
+```
 
 ## Training on your own computer
 
