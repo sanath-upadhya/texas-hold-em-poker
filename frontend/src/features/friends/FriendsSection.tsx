@@ -65,6 +65,7 @@ export function FriendsSection({ me }: { me: UserResponse }) {
   return (
     <section
       id="friends"
+      data-tour="profile-friends"
       ref={sectionRef}
       aria-labelledby="friends-heading"
       className="flex scroll-mt-4 flex-col gap-5 rounded-2xl border border-border bg-surface p-5 md:p-6"

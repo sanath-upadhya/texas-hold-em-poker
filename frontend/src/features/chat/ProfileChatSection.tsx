@@ -33,6 +33,7 @@ export function ProfileChatSection({ me }: { me: UserResponse }) {
   return (
     <section
       id="table-chat"
+      data-tour="profile-chat"
       ref={sectionRef}
       aria-labelledby="table-chat-heading"
       className="flex scroll-mt-4 flex-col gap-5 rounded-2xl border border-border bg-surface p-5 md:p-6"

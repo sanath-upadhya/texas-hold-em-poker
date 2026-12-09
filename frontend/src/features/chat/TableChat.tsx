@@ -434,6 +434,7 @@ export function ChatStrip({
     <button
       type="button"
       onClick={onOpen}
+      data-tour="chat"
       aria-label={unread > 0 ? `Open table chat, ${unread} new` : 'Open table chat'}
       className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left lg:hidden"
     >

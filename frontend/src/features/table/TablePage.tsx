@@ -8,7 +8,7 @@ import {
   useNavigate,
   useParams,
 } from 'react-router';
-import { useAuth, useServices } from '../../app/services';
+import { useAuth, useServices, useTour } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { ActionRequest, TableStateResponse } from '../../core/api/types';
 import { isBot } from '../../core/practice/setup';
@@ -32,6 +32,8 @@ import { useLiveTable } from './useLiveTable';
 import { bubbles, isMuted, unreadCount, type ChatState } from '../../core/table/chat';
 import { ChatPanel, ChatSheet, ChatStrip, SeatBubble } from '../chat/TableChat';
 import { useChatMutes } from '../chat/useChatMutes';
+import { hasSeen } from '../../core/tour/tours';
+import { TourOverlay } from '../tour/TourOverlay';
 
 const STREET_LABEL: Record<string, string> = {
   WAITING: 'Waiting for the next hand',
@@ -223,6 +225,19 @@ function LiveTable({ tableId }: { tableId: number }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dealtIn, practice]);
 
+  // The table tour: offered once, the first time at a table, while not in a hand (at a practice
+  // table, from the start). It steps aside while it's the player's turn on the clock.
+  const startTour = useTour((s) => s.start);
+  const tourOffered = useRef(false);
+  const tablePath = location.pathname;
+  const yourTurnOnClock = !!state?.legalActions.yourTurn && (state?.actionSeconds ?? 0) > 0;
+  useEffect(() => {
+    if (!state || !me.data || tourOffered.current || hasSeen(me.data, 'table')) return;
+    if (!practice && dealtIn) return;
+    tourOffered.current = true;
+    startTour('table', tablePath, { welcome: true });
+  }, [state, me.data, practice, dealtIn, startTour, tablePath]);
+
   const { reset: stayAtTable } = blocker;
   const stay = useCallback(() => stayAtTable?.(), [stayAtTable]);
   const leaveFromDialog = () => {
@@ -339,7 +354,9 @@ function LiveTable({ tableId }: { tableId: number }) {
       practice={practice}
       privateTable={isPrivate}
       onInvite={privateInfo.data ? () => setInviteOpen(true) : undefined}
+      onTour={() => startTour('table', tablePath)}
     >
+      <TourOverlay extra={{ table: { seated, practice } }} paused={yourTurnOnClock} />
       {inviteOpen && privateInfo.data && (
         <InviteDialog table={privateInfo.data} onClose={() => setInviteOpen(false)} />
       )}
@@ -451,43 +468,48 @@ function LiveTable({ tableId }: { tableId: number }) {
                   </span>
                 </div>
               )}
-              {busted && practice ? (
-                <PracticeBustedPanel
-                  amount={
-                    practiceOptions.data
-                      ? state.bigBlind * practiceOptions.data.startingBigBlinds
-                      : undefined
-                  }
-                  busy={practiceRebuy.isPending}
-                  ending={endPractice.isPending}
-                  onRebuy={() => practiceRebuy.mutate()}
-                  onEnd={() => endPractice.mutate()}
-                />
-              ) : busted ? (
-                <BustedPanel
-                  status={topUp.status}
-                  canRebuy={(user?.chipBalance ?? 0) >= minBuyIn}
-                  busy={rebuy.isPending}
-                  onRebuy={(topUpFirst) => rebuy.mutate({ seat: mySeat.seat, topUpFirst })}
-                  onLeave={() => standUp.mutate()}
-                  leaving={standUp.isPending}
-                />
-              ) : state.legalActions.yourTurn ? (
-                <>
-                  <TurnClock view={view} />
-                  <ActionPanel
-                    key={`${state.handNumber}-${state.street}-${state.currentBet}`}
-                    state={state}
-                    busy={act.isPending}
-                    onAct={(a) => act.mutate(a)}
+              <div data-tour="your-move" className="flex flex-col gap-3">
+                {busted && practice ? (
+                  <PracticeBustedPanel
+                    amount={
+                      practiceOptions.data
+                        ? state.bigBlind * practiceOptions.data.startingBigBlinds
+                        : undefined
+                    }
+                    busy={practiceRebuy.isPending}
+                    ending={endPractice.isPending}
+                    onRebuy={() => practiceRebuy.mutate()}
+                    onEnd={() => endPractice.mutate()}
                   />
-                </>
-              ) : (
-                <p className="text-center text-sm text-muted">
-                  {waitingText(state, inHand, mySeat.sittingOut)}
-                </p>
-              )}
-              <div className={`flex justify-center gap-2 ${busted ? 'hidden' : ''}`}>
+                ) : busted ? (
+                  <BustedPanel
+                    status={topUp.status}
+                    canRebuy={(user?.chipBalance ?? 0) >= minBuyIn}
+                    busy={rebuy.isPending}
+                    onRebuy={(topUpFirst) => rebuy.mutate({ seat: mySeat.seat, topUpFirst })}
+                    onLeave={() => standUp.mutate()}
+                    leaving={standUp.isPending}
+                  />
+                ) : state.legalActions.yourTurn ? (
+                  <>
+                    <TurnClock view={view} />
+                    <ActionPanel
+                      key={`${state.handNumber}-${state.street}-${state.currentBet}`}
+                      state={state}
+                      busy={act.isPending}
+                      onAct={(a) => act.mutate(a)}
+                    />
+                  </>
+                ) : (
+                  <p className="text-center text-sm text-muted">
+                    {waitingText(state, inHand, mySeat.sittingOut)}
+                  </p>
+                )}
+              </div>
+              <div
+                data-tour="seat-buttons"
+                className={`flex justify-center gap-2 ${busted ? 'hidden' : ''}`}
+              >
                 <Button
                   variant="ghost"
                   loading={sitOutIn.isPending}
@@ -529,7 +551,10 @@ function LiveTable({ tableId }: { tableId: number }) {
           )}
         </div>
         {chatOn && (
-          <aside className="sticky top-3 hidden h-[calc(100dvh-5.5rem)] w-[320px] shrink-0 self-start lg:block">
+          <aside
+            data-tour="chat"
+            className="sticky top-3 hidden h-[calc(100dvh-5.5rem)] w-[320px] shrink-0 self-start lg:block"
+          >
             <ChatPanel {...chatProps} />
           </aside>
         )}
@@ -558,6 +583,7 @@ function TableFrame({
   practice = false,
   privateTable = false,
   onInvite,
+  onTour,
   children,
 }: {
   title: string;
@@ -569,6 +595,8 @@ function TableFrame({
   privateTable?: boolean;
   /** Opens the invite (private tables, once it has loaded). */
   onInvite?: () => void;
+  /** Starts the table tour (the ? button). */
+  onTour?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -576,6 +604,7 @@ function TableFrame({
       <header className="flex h-14 items-center justify-between gap-3 border-b border-border px-3 md:px-6">
         <Link
           to={practice ? '/practice' : '/lobby'}
+          data-tour="back"
           aria-label={practice ? 'Back to practice' : 'Back to the lobby'}
           className="grid size-11 place-items-center rounded-[10px] border border-border bg-surface hover:bg-surface-2"
         >
@@ -597,6 +626,18 @@ function TableFrame({
           </div>
           {subtitle && <span className="max-w-full truncate text-xs text-muted">{subtitle}</span>}
         </div>
+        {onTour && (
+          <button
+            type="button"
+            onClick={onTour}
+            data-tour="tour-button"
+            aria-label="Tour this page"
+            title="Tour this page"
+            className="grid size-11 shrink-0 place-items-center rounded-[10px] border border-border bg-surface text-[17px] font-bold text-text-2 hover:bg-surface-2 hover:text-text"
+          >
+            ?
+          </button>
+        )}
         {practice ? (
           <span
             className="flex h-8 shrink-0 items-center rounded-full border border-accent/60 bg-accent/10 px-3 text-[12px] font-bold uppercase tracking-[.08em] text-accent"
@@ -612,6 +653,7 @@ function TableFrame({
               href="/history/latest"
               target="_blank"
               rel="noopener"
+              data-tour="last-hand"
               aria-label="Last hand (opens in a new tab)"
               title="Last hand"
               className="grid size-11 place-items-center rounded-[10px] border border-border bg-surface text-text-2 hover:bg-surface-2 hover:text-text"
@@ -682,7 +724,10 @@ function Felt({
     : 0;
 
   return (
-    <div className="relative mx-auto aspect-[3/4] w-full max-w-[480px] md:aspect-[16/9] md:max-w-[880px]">
+    <div
+      data-tour="felt"
+      className="relative mx-auto aspect-[3/4] w-full max-w-[480px] md:aspect-[16/9] md:max-w-[880px]"
+    >
       <div
         className="absolute inset-[9%] rounded-[50%] border-[10px] border-[#0b1f14] bg-[radial-gradient(ellipse_at_50%_45%,var(--color-felt-light)_0%,var(--color-felt-dark)_72%)] shadow-[0_0_0_2px_var(--color-border),inset_0_0_30px_rgba(0,0,0,.45),0_20px_40px_rgba(0,0,0,.5)]"
         aria-hidden="true"
@@ -815,6 +860,7 @@ function HeroCards({ state, view }: { state: TableStateResponse; view: TableView
   const folded = mine?.status === 'FOLDED' || state.street === 'WAITING';
   return (
     <div
+      data-tour="hero-cards"
       className={`flex justify-center gap-2 ${folded ? 'opacity-50' : ''}`}
       role="list"
       aria-label="Your cards"

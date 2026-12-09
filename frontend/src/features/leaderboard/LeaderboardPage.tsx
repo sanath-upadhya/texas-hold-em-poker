@@ -41,7 +41,11 @@ function YouTag() {
 function Podium({ top }: { top: Entry[] }) {
   // Read 1st, 2nd, 3rd, but shown 2nd, 1st, 3rd so the winner stands in the middle.
   return (
-    <ol aria-label="Top three" className="grid grid-cols-3 items-end gap-2 md:gap-3">
+    <ol
+      aria-label="Top three"
+      data-tour="leaderboard-ranks"
+      className="grid grid-cols-3 items-end gap-2 md:gap-3"
+    >
       {top.map((e) => (
         <li
           key={e.rank}
@@ -132,6 +136,7 @@ function YourSpot({ you, period }: { you: Entry | null; period: LeaderboardPerio
   return (
     <section
       aria-label="Your spot"
+      data-tour="leaderboard-you"
       className="flex items-center gap-3 rounded-2xl border border-accent/60 bg-surface p-3 md:p-4"
     >
       <Avatar avatar={user?.avatar} username={user?.username} className="size-10" />
@@ -186,6 +191,7 @@ export function LeaderboardPage() {
         <div
           role="radiogroup"
           aria-label="Period"
+          data-tour="leaderboard-period"
           className="flex rounded-xl border border-border bg-surface p-1"
         >
           {PERIODS.map((p) => (
@@ -213,7 +219,10 @@ export function LeaderboardPage() {
         <>
           <YourSpot you={you} period={period} />
           {entries.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface p-5">
+            <div
+              data-tour="leaderboard-ranks"
+              className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface p-5"
+            >
               <p className="text-text-2">
                 No hands played {periodPhrase(period)} yet. Be the first on the board.
               </p>

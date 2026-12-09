@@ -31,7 +31,7 @@ export function AppLayout() {
         friendRequests={friends.data?.received.length ?? 0}
         staff={isStaff(user?.role)}
         admin={user?.role === 'ADMIN'}
-        onTour={pageTour ? () => startTour(pageTour.id, pageTour.path) : undefined}
+        onTour={pageTour ? () => startTour(pageTour.id, pathname) : undefined}
         onLogout={() => auth.getState().signOut()}
       />
       <Outlet />

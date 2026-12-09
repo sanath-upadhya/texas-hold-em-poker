@@ -12,6 +12,8 @@ import {
 import { nextStep, TOURS, type TourStep, type TourValues } from '../../core/tour/tours';
 
 const WIDE = '(min-width: 640px)';
+/** How long a step waits for its element to appear before it's left out. */
+const LOAD_WAIT_MS = 1500;
 
 /** The first visible element a step points at (`data-tour`), if it's on the page. */
 function findTarget(step: TourStep): HTMLElement | null {
@@ -43,15 +45,23 @@ function useWide(): boolean {
  * card with Back, Next and Skip tour (Esc closes it too). Finishing or closing it tells the server,
  * so a tour that starts by itself does so once per account. Leaving the page ends it.
  */
-export function TourOverlay() {
+export function TourOverlay({
+  extra,
+  paused = false,
+}: {
+  /** Values the page adds for the step text (the table tour's seat and practice flag). */
+  extra?: Partial<TourValues>;
+  /** Steps aside without ending the tour (while it's the player's turn on the clock). */
+  paused?: boolean;
+}) {
   const active = useTour((s) => s.active);
-  if (!active) return null;
+  if (!active || paused) return null;
   const tour = TOURS[active.id];
   if (!tour) return null;
-  return <RunningTour key={`${active.id}-${active.path}`} />;
+  return <RunningTour key={`${active.id}-${active.path}`} extra={extra} />;
 }
 
-function RunningTour() {
+function RunningTour({ extra }: { extra?: Partial<TourValues> }) {
   const { api, queryClient, tour: store } = useServices();
   const active = useTour((s) => s.active)!;
   const goTo = useTour((s) => s.goTo);
@@ -74,6 +84,7 @@ function RunningTour() {
     topUp: topUp.data,
     level,
     wide,
+    ...extra,
   };
 
   const seen = useMutation({
@@ -100,7 +111,7 @@ function RunningTour() {
     close();
   }, [pathname, active.path, store, markSeen, close]);
 
-  const welcome = active.step < 0;
+  const welcome = active.step < 0 ? tour.welcome : undefined;
   const step = welcome ? undefined : tour.steps[active.step];
   const available = tour.steps.flatMap((s, i) => (isAvailable(s) ? [i] : []));
   const position = available.indexOf(active.step) + 1;
@@ -117,11 +128,31 @@ function RunningTour() {
 
   // The spotlit element's box, kept current while the page scrolls or resizes.
   const [box, setBox] = useState<Box | null>(null);
+  // A page may still be loading what a step points at (the tour started as it opened): look
+  // again for a moment before leaving the step out.
+  const [retry, setRetry] = useState(0);
+  const lookingSince = useRef<{ step: number; at: number } | null>(null);
   useLayoutEffect(() => {
-    if (!step) return;
+    if (!step) {
+      // Started at the welcome card of a tour that has none: straight to its first step.
+      if (active.step < 0 && !tour.welcome) {
+        const to = nextStep(tour.steps, -1, 1, isAvailable);
+        if (to < 0) finish();
+        else goTo(to);
+      }
+      return;
+    }
     const el = findTarget(step);
     if (!el) {
-      // Gone from the page (tables closed, say): on to the next step there is.
+      const now = Date.now();
+      if (lookingSince.current?.step !== active.step) {
+        lookingSince.current = { step: active.step, at: now };
+      }
+      if (now - lookingSince.current.at < LOAD_WAIT_MS) {
+        const timer = setTimeout(() => setRetry((r) => r + 1), 100);
+        return () => clearTimeout(timer);
+      }
+      // Not on the page (no tables open, say): on to the next step there is.
       const to = nextStep(tour.steps, active.step, 1, isAvailable);
       if (to < 0) finish();
       else goTo(to);
@@ -147,7 +178,7 @@ function RunningTour() {
       window.removeEventListener('scroll', onChange, true);
       window.removeEventListener('resize', onChange);
     };
-  }, [step, active.step, tour.steps, goTo, finish]);
+  }, [step, active.step, tour.steps, tour.welcome, goTo, finish, retry]);
 
   // The card's height decides whether it fits below the element.
   const card = useRef<HTMLDivElement>(null);
@@ -216,13 +247,13 @@ function RunningTour() {
         {welcome ? (
           <>
             <p className="text-[13px] font-semibold uppercase tracking-[.08em] text-accent">
-              {values.username ? `Welcome, ${values.username}` : 'Welcome'}
+              {welcome.eyebrow(values)}
             </p>
             <h2 id="tour-title" className="text-xl font-bold">
               Take a quick tour?
             </h2>
             <p id="tour-body" className="text-[15px] text-text-2">
-              {tour.welcome(values)}
+              {welcome.body(values)}
             </p>
             <div className="mt-1 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
@@ -241,11 +272,7 @@ function RunningTour() {
                 Show me around
               </button>
             </div>
-            <p className="text-[12px] text-muted">
-              {wide
-                ? 'You can start it again from ? at the top.'
-                : 'You can start it again from Help on your profile.'}
-            </p>
+            <p className="text-[12px] text-muted">{welcome.again(values)}</p>
           </>
         ) : (
           step && (

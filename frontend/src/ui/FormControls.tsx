@@ -4,14 +4,17 @@ import type { ReactNode } from 'react';
 export function Field({
   label,
   hint,
+  tour,
   children,
 }: {
   label: string;
   hint?: string;
+  /** Its `data-tour` name, for a guided tour to point at. */
+  tour?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" data-tour={tour}>
       <span className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted">
         {label}
       </span>
