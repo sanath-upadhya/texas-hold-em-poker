@@ -2,14 +2,17 @@
 
 A Texas Hold'em poker game, played in the browser.
 
+**Documentation:** start at [docs/README.md](docs/README.md) for getting started, architecture, features and rules, the API, the data model, the bots and their trained model, security, operations, contributing and the roadmap.
+
 ## Repository layout
 
 | Folder      | Contents |
 |-------------|----------|
 | `backend/`  | REST API and game logic: Java 21, Spring Boot, PostgreSQL (Maven project) |
 | `frontend/` | Web UI: React, TypeScript, Vite, Tailwind CSS (see `frontend/README.md`) |
+| `training/` | The bots' trained model: Python, PyTorch, ONNX (see `training/README.md`) |
 
-Other folders: `infra/openbao/` (secrets server setup), `scripts/` (developer helpers), `docs/` (design docs, such as the [game engine plan](docs/game-engine-plan.md)).
+Other folders: `infra/` (OpenBao secrets server, Loki, Alloy and Grafana setup), `scripts/` (developer helpers), `docs/` ([project documentation](docs/README.md), including the [game engine plan](docs/game-engine-plan.md)).
 
 ## Running locally
 

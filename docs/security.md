@@ -1,0 +1,74 @@
+# Security
+
+## Accounts
+
+- **Sign-up** is two steps: the details are kept in `pending_registrations` until the 6-digit code emailed to the address is entered. Codes are stored hashed, last 10 minutes, allow 5 wrong tries, and at most one is sent per 60 s and 5 per hour to an address.
+- **Passwords** are 8–72 characters (BCrypt reads at most 72 bytes, so longer ones are refused) and stored as BCrypt hashes.
+- **Forgot password** uses the same emailed code and limits. An unknown address gets the same answer as a known one and no email, so the form can't be used to find out who has an account.
+- **Login** accepts the username or the email. Any wrong combination gets the same `401`.
+- **Deleting an account** (by the player, with their password, or by an admin) keeps the row so hand history stays whole, but anonymises it: name and email are replaced, `deleted_at` is set, and the account is shown as "Deleted player" everywhere. Chips at tables are forfeited after the running hand.
+
+## Tokens
+
+- Login returns a JWT signed with HMAC SHA-256 (`HS256`), valid 4 hours. The signing key comes from OpenBao and is never in the repository.
+- The token carries who you are, not your role. `config/AccountAuthenticationConverter` reads the role from the database on every request, so a role change, lock or deletion applies on the next request without waiting for the token to expire.
+- The app keeps the token in the browser's `localStorage`. The strict Content-Security-Policy (only same-origin scripts) is what protects it from injected scripts.
+- The WebSocket can't send an `Authorization` header from a browser, so the app first gets a **one-time socket ticket** (`POST /api/tables/socket-ticket`, valid 30 s, deleted when used) and opens `/ws?ticket=…`.
+
+## Roles
+
+Every account has one role; each role can do everything the ones before it can.
+
+| Role | Can also |
+|---|---|
+| `PLAYER` | Play (every new account) |
+| `ANALYTICS` | The Analytics page and `/api/analytics/**` |
+| `ADMIN` | The Admin console and `/api/admin/**`: roles, chip adjustments, locking and deleting accounts, the bots |
+
+- The first admin is made from the command line: `./scripts/set-role.sh <username or email> admin`, run where the stack runs. It uses `docker compose exec` into the `db` container, passes the name as a quoted variable (no SQL injection) and logs the change.
+- Admins can change roles in the console. Nobody can change, adjust, lock or delete their own account, and the last active admin can't be demoted, locked or deleted.
+- Every admin action needs a reason and goes to `admin_actions`, which a database trigger makes append-only.
+- `UserEntity` is `@DynamicUpdate`, so an older copy of a user saved elsewhere can't undo a role change.
+
+## Locking accounts
+
+An admin can lock an account (`users.locked_at`) with a reason:
+
+- Login answers `403` (only after the password check, so a lock doesn't reveal that an account exists), and password reset is refused.
+- Existing tokens get `401`, and the player's WebSocket is closed on its next message.
+- At their tables they are sat out and folded, then stood up after the hand.
+
+Unlocking restores everything.
+
+## Who sees what
+
+- Each player receives only their own hole cards. Other players' cards are sent only once shown at the table, and the hand history follows the same rule (`hand_players.cards_shown`). The deck order never leaves the server.
+- Private tables, and their hands and chat, are visible to members only; to anyone else they answer `404`, as if they didn't exist.
+- Admin searches mask email addresses.
+- Analytics show totals only, never individual players.
+- The bots' training data (`bot_hands`, the export script) has no user ids, names or emails, and leaves out private tables.
+
+## Secrets
+
+- Secrets live in OpenBao at `secret/holdem` (the token signing key and the database password) and `secret/grafana`, generated on the first start by `infra/openbao/init.sh`.
+- The backend logs in to OpenBao with an AppRole credential that can only read `secret/holdem`, issued fresh on every `docker compose up` (the old one is revoked). Spring Cloud Vault loads the values at startup.
+- Postgres reads its password from a file on a Docker volume.
+- Nothing secret is in the repository or in `.env` files. Tests set their own signing key.
+- Locally, OpenBao's unseal key and root token are kept in the `openbao-bootstrap` volume so the stack starts unattended. This is **not** fine for production (see [Roadmap](roadmap.md#before-real-production)).
+
+## Web protections
+
+- nginx sends a strict Content-Security-Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and a `Referrer-Policy`, and hides its version.
+- CORS allows only the app's own origins (`CORS_ALLOWED_ORIGINS`). nginx forwards `/api` with the browser's `Host`, and the backend trusts the forwarded headers: change either and browser POSTs get `403`.
+- Every port in Docker Compose listens on `127.0.0.1` only.
+- Request validation (`jakarta.validation`) on every request body; errors are problem details with no stack traces.
+
+## What is logged
+
+- Sign-ups, logins (including failed ones, with the reason), every request (method, path, status, time, user, IP), every error and game events.
+- **Never** logged: passwords, codes, tokens. Email addresses are masked (`a***@example.com`, `LogValues`). Request DTOs that carry a password override `toString()` to hide it.
+- Keep real accounts and email addresses out of the repository: in tests, docs and scripts use made-up ones.
+
+## Known gaps
+
+No limit on failed logins, public Swagger, plain HTTP and the OpenBao keys stored next to it: see [Roadmap › Before real production](roadmap.md#before-real-production).

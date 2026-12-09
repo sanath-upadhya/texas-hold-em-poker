@@ -1,0 +1,104 @@
+# Operations
+
+Today the app runs as one Docker Compose stack on one machine. This page covers that stack, its settings, CI, and logs. What a real production setup still needs is in [Roadmap › Before real production](roadmap.md#before-real-production).
+
+## Services
+
+| Service | Image | What it does |
+|---|---|---|
+| `openbao` | `openbao/openbao` | Secrets server (UI on `:8200`) |
+| `openbao-init` | `openbao/openbao` | Runs once per start: initialises and unseals OpenBao, generates secrets the first time, issues the backend a fresh AppRole credential |
+| `db` | `postgres:16` | The database (`:5432`) |
+| `valkey` | `valkey/valkey` | Pub/sub between the backends |
+| `mailpit` | `axllent/mailpit` | Catches every email (inbox on `:8025`) |
+| `backend`, `backend-2` | built from `backend/` | The API, `NODE_ID` `backend-1` and `backend-2` (`:8080`, `:8081`) |
+| `frontend` | built from `frontend/` (nginx) | The app on `:3000`; forwards `/api` and `/ws` to both backends in turn |
+| `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001` |
+
+Every port listens on `127.0.0.1` only. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
+
+### Volumes
+
+| Volume | Holds |
+|---|---|
+| `holdem-pgdata` | The database |
+| `openbao-data`, `openbao-bootstrap` | OpenBao's storage; its unseal key and root token |
+| `backend-credentials`, `db-secrets`, `grafana-secrets` | Credentials handed to the services |
+| `backend-logs` | The backend's log files |
+| `bot-models` | Downloaded bot models, shared by both backends |
+| `loki-data`, `alloy-data`, `grafana-data` | Logs and Grafana's settings |
+
+`docker compose down` keeps them all; `docker compose down -v` deletes them all. OpenBao's and Postgres's volumes must always go together.
+
+## Configuration
+
+Settings are in `backend/src/main/resources/application.yml`, each with a comment. The ones normally set from the environment:
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `VAULT_ENABLED`, `VAULT_URI`, `VAULT_ROLE_ID`, `VAULT_SECRET_ID` | off, `http://localhost:8200` | Load secrets from OpenBao |
+| `DB_URL`, `DB_USERNAME` | `jdbc:postgresql://localhost:5432/holdem`, `holdem` | Database |
+| `JWT_SECRET`, `DB_PASSWORD` | none, `holdem` | Only without OpenBao |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | `localhost`, `1025` | Outgoing mail |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Browser origins allowed to call the API |
+| `NODE_ID` | host name + random suffix | This backend's name; must be unique per running backend |
+| `VALKEY_URL` | none (single server) | e.g. `redis://valkey:6379` |
+| `MAX_TABLES` | 100 | Most tables one backend runs |
+| `SHUTDOWN_WAIT` | 25s | How long running hands get on a graceful stop |
+| `BOT_MODELS_DIR` | `bot-models` | Where downloaded models are kept |
+| `LOG_FILE` | none | Also write logs to this file |
+
+Game settings worth knowing, all under `app.` in `application.yml`:
+
+| Setting | Default |
+|---|---|
+| `auth.token-ttl`, `auth.signup-bonus-chips` | 4h, 50,000 |
+| `top-up.threshold`, `top-up-to`, `cooldown` | 1,000, 10,000, 24h |
+| `tables.action-timeout`, `time-bank`, `next-hand-delay`, `bot-think-time` | 30s, 45s, 4s, 1.2s |
+| `public-tables.levels`, `speeds` | The three stake levels and Normal/Turbo (see [Features](game-rules.md#public-tables)). Don't rename an id that has tables |
+| `private-tables.*` | 30 min empty to close, 2–9 seats, invites lapse after 24h, 20 waiting |
+| `practice.*` | Up to 8 bots, 100 big blinds, closes after 10 min idle |
+| `bot-learning.*` | Brains, hand retention (90 d), tuning schedule and sizes, model download (see [Bots](bots-and-training.md)) |
+| `friends.*`, `table-chat.*`, `admin.max-chip-adjustment` | Limits for friends, chat and admin chip adjustments |
+
+## Scaling to more backends
+
+The stack runs two backends to prove tables move between servers. More can be added with a unique `NODE_ID` each, all pointing at the same Postgres and Valkey. Each takes its fair share of tables and rebalances every 30 s. A backend that dies loses its tables to the others after about 10 s, and their running hands continue from the command log. See [Architecture › How a table runs](architecture.md#how-a-table-runs).
+
+## Logs
+
+- The backend logs one line per event (`Thing happened: key=value ...`) with the request id in brackets. The API returns the same id in the `X-Request-Id` header.
+- Alloy ships every container's output to Loki; Grafana (http://localhost:3001) opens on the **Hold'em logs** dashboard: volume per service, warnings and errors, sign-ups and logins, and a searchable list.
+- Query examples (Explore, LogQL): `{service=~"backend.*", level="ERROR"}`, `{service="backend"} |= "Login failed"`, `{service="backend"} | request_id="3f9c2a1b"`.
+- Loki keeps 14 days. The backend also writes `/var/log/holdem/holdem.log` on the `backend-logs` volume, rotated daily and at 10 MB, 14 days and 200 MB at most.
+- `./scripts/check-logs.sh [username]` checks that every service reaches Loki.
+- Make a logger louder or quieter with an environment variable, for example `LOGGING_LEVEL_COM_POKER_HOLDEM=DEBUG`.
+
+The root [README](../README.md#logs) has the full list of what is logged and more commands.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and pull request. Jobs run only when their files changed:
+
+| Job | Runs when | What it does |
+|---|---|---|
+| `backend` | `backend/**`, training fixtures | `./mvnw verify` with Testcontainers (real Postgres) |
+| `frontend` | `frontend/**` | Prettier, oxlint, type check, Vitest, production build |
+| `training` | `training/**`, the Java engine | ruff, pytest (parity with the Java engine, small training runs) |
+| `docker-stack` | backend, frontend, infra, compose | Builds and starts the whole stack, then: registers a user through Mailpit, plays across two backends, checks public tables open as they fill, kills a backend mid-hand and checks the hand carries on, resets a password, deletes an account, and checks the logs reach Loki and Grafana |
+| `ci-ok` | always | Passes if every job that ran passed. **The only required check on `master`** |
+
+Other workflows:
+
+- `auto-pr.yml`: pushing any branch other than `master` opens a pull request to `master` if there isn't one.
+- `train-model.yml`: **Train bot model**, started by hand (see [Bots › The Train bot model workflow](bots-and-training.md#the-train-bot-model-workflow)).
+
+## Backups and restarts
+
+There are none yet: no database backups, no restart policies, no memory limits and no alerts. Losing the `holdem-pgdata` volume loses every account. See [Roadmap](roadmap.md#before-real-production).
+
+Until then, a manual backup:
+
+```bash
+docker compose exec -T db pg_dump -U holdem -d holdem -Fc > holdem-$(date +%F).dump
+```
