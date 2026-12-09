@@ -88,6 +88,39 @@ class SmartBotPolicyTest {
         }
     }
 
+    /** Heads-up after the flop: the bot (seat 0, button) has {@code myBet} in, the other {@code theirBet}. */
+    private static TableView headsUp(BettingRound street, String hole, String board, long pot, long myBet,
+                                     long theirBet) {
+        List<SeatView> seats = List.of(
+                new SeatView(0, "bot", "Bot", 1_000, false, PlayerStatus.ACTIVE, myBet, Card.fromCodes(hole)),
+                new SeatView(1, "p0", "P0", 1_000, false, PlayerStatus.ACTIVE, theirBet, List.of()));
+        return new TableView(7, 0, street, board.isEmpty() ? List.of() : Card.fromCodes(board), pot,
+                Math.max(myBet, theirBet), 0, seats, Optional.empty(), false);
+    }
+
+    @Test
+    void hardCallsSmallBetsWithAHandThatOftenWins() {
+        // Bottom pair on the river. A bet of a fifth of the pot is cheap to make with anything, so
+        // it says little about the bettor's hand (Hard used to fold this every time).
+        TableView small = headsUp(BettingRound.RIVER, "4h3h", "Kd8s4c2c7s", 120, 0, 20);
+        TableView big = headsUp(BettingRound.RIVER, "4h3h", "Kd8s4c2c7s", 200, 0, 100);
+        int callsSmall = count(new SmartBotPolicy(Skill.HARD, 50), small, facing(20, 40), ActionType.CALL);
+        int callsBig = count(new SmartBotPolicy(Skill.HARD, 50), big, facing(100, 200), ActionType.CALL);
+        assertThat(callsSmall).isEqualTo(200);
+        assertThat(callsBig).isLessThan(callsSmall);
+    }
+
+    @Test
+    void hardFoldsMoreToARaiseOverItsOwnBetThanToABetAtTheSamePrice() {
+        // Second pair on the turn; either way calling costs 100 into a pot of 300.
+        TableView bet = headsUp(BettingRound.TURN, "8h7h", "Kd8s4c2h", 300, 0, 100);
+        TableView raised = headsUp(BettingRound.TURN, "8h7h", "Kd8s4c2h", 300, 50, 150);
+        int foldsToBet = count(new SmartBotPolicy(Skill.HARD, 50), bet, facing(100, 200), ActionType.FOLD);
+        int foldsToRaise = count(new SmartBotPolicy(Skill.HARD, 50), raised, new LegalActions(0, false, 100, true,
+                250, 1_000), ActionType.FOLD);
+        assertThat(foldsToRaise).isGreaterThan(foldsToBet);
+    }
+
     @Test
     void raisesStayWithinTheLegalRange() {
         SmartBotPolicy bot = new SmartBotPolicy(Skill.HARD, 100);
