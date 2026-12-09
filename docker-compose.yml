@@ -20,7 +20,8 @@
 # Every long-running service restarts after a crash or a reboot of Docker (`restart:
 # unless-stopped`) and has a memory limit. The limits add up to about 6.4 GB in production, which
 # leaves the rest of an 8 GB server to the system and Postgres' file cache. After a reboot, run
-# `docker compose up -d` once: OpenBao comes back sealed and only openbao-init unseals it.
+# `docker compose up -d` once (in production: scripts/deploy.sh with the running commit): OpenBao
+# comes back sealed and only openbao-init unseals it.
 #
 # Production adds docker-compose.prod.yml on top of this file (see the top of that file).
 

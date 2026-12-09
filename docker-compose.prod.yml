@@ -23,6 +23,14 @@
 #                          (required); its credentials are in /etc/holdem/rclone.conf, or the
 #                          file named by BACKUP_RCLONE_CONFIG (see infra/backup/rclone.conf.example)
 #   BACKUP_AT              when the nightly backup runs, HH:MM UTC (default 03:30)
+#   HOLDEM_VERSION         which released images to run: sha-<7-character commit> (required;
+#                          scripts/deploy.sh sets it). Images come from the "Release images"
+#                          workflow, nothing is built on the server.
+#   HOLDEM_IMAGES          image name prefix (default ghcr.io/sanath-upadhya/holdem)
+#
+# scripts/deploy.sh reads these from /etc/holdem/holdem.env (settings, not secrets).
+
+x-backend-image: &backend-image ${HOLDEM_IMAGES:-ghcr.io/sanath-upadhya/holdem}-backend:${HOLDEM_VERSION:?Set HOLDEM_VERSION (sha-<commit>), or use scripts/deploy.sh}
 
 x-prod-backend-env: &prod-backend-env
   SPRING_PROFILES_ACTIVE: prod
@@ -32,6 +40,8 @@ x-prod-backend-env: &prod-backend-env
 
 services:
   backend:
+    image: *backend-image
+    build: !reset null
     environment: *prod-backend-env
     ports: !reset []
     # Same as docker-compose.yml without Mailpit.
@@ -44,6 +54,8 @@ services:
         condition: service_completed_successfully
 
   backend-2:
+    image: *backend-image
+    build: !reset null
     environment: *prod-backend-env
     ports: !reset []
 
@@ -54,8 +66,14 @@ services:
   db:
     ports: !reset []
 
+  frontend:
+    image: ${HOLDEM_IMAGES:-ghcr.io/sanath-upadhya/holdem}-frontend:${HOLDEM_VERSION:?Set HOLDEM_VERSION}
+    build: !reset null
+
   # Always on in production, and every backup goes off the machine.
   backup:
+    image: ${HOLDEM_IMAGES:-ghcr.io/sanath-upadhya/holdem}-backup:${HOLDEM_VERSION:?Set HOLDEM_VERSION}
+    build: !reset null
     profiles: !reset []
     environment:
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT to the age public key for backups}

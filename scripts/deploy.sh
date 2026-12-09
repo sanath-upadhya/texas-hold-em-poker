@@ -1,0 +1,90 @@
+#!/bin/bash
+# Deploys a released version on the production server. Run from the repository checkout on the
+# server (for example /opt/holdem):
+#
+#   ./scripts/deploy.sh               the newest master commit that has released images
+#   ./scripts/deploy.sh <commit>      a given commit (also how to go back to an earlier one)
+#
+# Settings come from /etc/holdem/holdem.env (or HOLDEM_ENV_FILE): MAIL_HOST, BACKUP_REMOTE,
+# BACKUP_AGE_RECIPIENT and the other variables listed at the top of docker-compose.prod.yml.
+# They're settings, not secrets; secrets stay in OpenBao and /etc/holdem/rclone.conf.
+#
+# Steps:
+#   1. Check out the commit (the compose files and infra/ configs come from the checkout; the app
+#      itself from the images the "Release images" workflow pushed after CI passed).
+#   2. Pull its images. A commit without images stops here: its CI failed or hasn't finished.
+#   3. Back up the database (before any migration runs), if the backup service is running.
+#   4. Start or update OpenBao, Postgres, Valkey and the log services.
+#   5. Replace backend, wait until it's healthy, then backend-2, then the frontend. A stopping
+#      backend lets running hands finish and hands its tables to the other one, and nginx sends
+#      requests to whichever is up, so players stay connected.
+#
+# Going back to an earlier commit only works if no migration since then has to be undone:
+# database migrations only go forward. Restore a backup (scripts/restore-backup.sh) if one does.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+ENV_FILE="${HOLDEM_ENV_FILE:-/etc/holdem/holdem.env}"
+if [ -f "$ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+else
+  echo "Note: $ENV_FILE not found; using the current environment." >&2
+fi
+export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml:docker-compose.prod.yml}"
+
+log() { echo "$(date -u +%H:%M:%S) $*"; }
+
+# ---- 1. The commit --------------------------------------------------------------------------
+if [ "${SKIP_GIT:-}" != 1 ]; then
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "The checkout has local changes; commit or discard them first (git status)." >&2
+    exit 1
+  fi
+  log "Fetching ..."
+  git fetch --quiet origin master
+  target="${1:-origin/master}"
+  commit=$(git rev-parse --verify --quiet "$target^{commit}") \
+    || { echo "Unknown commit: $target" >&2; exit 1; }
+  git checkout --quiet --detach "$commit"
+  export HOLDEM_VERSION="sha-$(git rev-parse --short=7 "$commit")"
+else
+  # Tests: the checkout as it is, and HOLDEM_VERSION as given (default: this commit).
+  commit=$(git rev-parse HEAD)
+  export HOLDEM_VERSION="${HOLDEM_VERSION:-sha-$(git rev-parse --short=7 "$commit")}"
+fi
+log "Deploying $HOLDEM_VERSION: $(git log -1 --format=%s "$commit")"
+
+# ---- 2. Images ------------------------------------------------------------------------------
+log "Pulling images ..."
+if ! docker compose pull --quiet backend frontend backup; then
+  echo "No released images for $HOLDEM_VERSION. Its CI may have failed or still be running;" >&2
+  echo "see the \"Release images\" workflow on GitHub." >&2
+  exit 1
+fi
+docker compose pull --quiet openbao db valkey loki alloy grafana \
+  || log "Warning: could not pull the other images; using the ones already here."
+
+# ---- 3. Backup ------------------------------------------------------------------------------
+if [ -n "$(docker compose ps --status running --quiet backup 2>/dev/null)" ]; then
+  log "Backing up the database ..."
+  docker compose exec -T backup backup.sh
+else
+  log "No backup service running yet (first deploy?): skipping the backup."
+fi
+
+# ---- 4. Everything but the app --------------------------------------------------------------
+log "Updating OpenBao, Postgres, Valkey and logs ..."
+docker compose up -d --wait openbao db valkey loki alloy grafana
+
+# ---- 5. The app, one server at a time -------------------------------------------------------
+for service in backend backend-2 frontend backup; do
+  log "Updating $service ..."
+  docker compose up -d --no-deps --wait "$service"
+done
+
+log "Deployed $HOLDEM_VERSION."
+docker compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'

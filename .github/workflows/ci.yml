@@ -49,6 +49,7 @@ jobs:
               - 'infra/**'
               - 'scripts/check-logs.sh'
               - 'scripts/restore-backup.sh'
+              - 'scripts/deploy.sh'
               - 'docker-compose*.yml'
 
   backend:
@@ -154,7 +155,7 @@ jobs:
 
       - name: Production override is valid
         run: |
-          MAIL_HOST=smtp.example.com BACKUP_AGE_RECIPIENT=age1example BACKUP_REMOTE=storagebox:holdem \
+          MAIL_HOST=smtp.example.com BACKUP_AGE_RECIPIENT=age1example BACKUP_REMOTE=storagebox:holdem HOLDEM_VERSION=sha-0000000 \
             docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
 
       - name: Build and start the stack
