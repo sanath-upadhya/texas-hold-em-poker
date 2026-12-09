@@ -26,7 +26,7 @@ flowchart LR
 ## The rules bots
 
 - **Easy** (`SimpleBotPolicy`): plain hand-strength rules.
-- **Medium and Hard** (`table/bots/SmartBotPolicy`): Monte Carlo equity (`Equity`, with a fast `HandScore`) weighed against pot odds. Hard also reads ranges (what starting hands an opponent plays, and after the flop what a bettor or caller likely holds on this board), position and initiative, and uses traps, continuation bets, semi-bluffs and bet sizing.
+- **Medium and Hard** (`table/bots/SmartBotPolicy`): Monte Carlo equity (`Equity`, with a fast `HandScore`) weighed against pot odds. Hard also reads ranges (what starting hands an opponent plays, and after the flop what a bettor or caller likely holds on this board; small bets count for less than big ones, a raise over Hard's own bet for more, and it remembers who raised before the flop or bet an earlier street), position and initiative, and uses traps, continuation bets, semi-bluffs and bet sizing.
 - Each bot also has a **style** from 0 (cautious) to 100 (aggressive), picked when the practice table is set up.
 - Every number they decide with (thresholds, rates, bet sizes) is a `BotParam` with a safe range, for example `OPEN_SIZE` (opening raise, 2–4 big blinds) or `BLUFF_RATE` (2–25%). A set of them is a `BotParams` version; version 0 is the Rules numbers. A bot reads its numbers once per hand.
 - `BotStrengthSimulationTest` plays duplicate bot-vs-bot matches on the real engine and checks Hard > Medium > Easy. Rerun it after changing a bot.
