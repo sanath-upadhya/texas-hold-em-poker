@@ -54,7 +54,8 @@ Unlocking restores everything.
 - The backend logs in to OpenBao with an AppRole credential that can only read `secret/holdem`, issued fresh on every `docker compose up` (the old one is revoked). Spring Cloud Vault loads the values at startup.
 - Postgres reads its password from a file on a Docker volume.
 - Nothing secret is in the repository or in `.env` files. Tests set their own signing key.
-- Locally, OpenBao's unseal key and root token are kept in the `openbao-bootstrap` volume so the stack starts unattended. This is **not** fine for production (see [Roadmap](roadmap.md#before-real-production)).
+- No OpenBao root token is kept: the first start sets everything up with it and revokes it. After that `openbao-init` logs in with its own `holdem-init` AppRole, which can only read or create the app's secrets and issue the backend's login.
+- The unseal key and that login are kept so the stack starts unattended: locally in the `openbao-bootstrap` volume, in production in a root-only host folder (`/etc/holdem/openbao`). The key is still on the same machine (see [Roadmap](roadmap.md#before-real-production) and [Operations › OpenBao keys](operations.md#openbao-keys)).
 
 ## Web protections
 
@@ -74,4 +75,4 @@ Unlocking restores everything.
 Swagger UI and `/v3/api-docs` are off in production (the `prod` Spring profile, `application-prod.yml`); local runs keep them.
 
 
-Plain HTTP and the OpenBao keys stored next to it: see [Roadmap › Before real production](roadmap.md#before-real-production).
+Plain HTTP and the OpenBao unseal key stored on the same machine: see [Roadmap › Before real production](roadmap.md#before-real-production).

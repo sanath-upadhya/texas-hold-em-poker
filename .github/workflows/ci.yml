@@ -50,6 +50,7 @@ jobs:
               - 'scripts/check-logs.sh'
               - 'scripts/restore-backup.sh'
               - 'scripts/deploy.sh'
+              - 'scripts/openbao-token.sh'
               - 'docker-compose*.yml'
 
   backend:
@@ -192,6 +193,26 @@ jobs:
             -d '{"login":"ci_user","password":"ci-password-123"}' \
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/users/me | jq .
+
+      # No root token is kept; openbao-init's own login can read the secrets but change nothing,
+      # and it unseals OpenBao again after a restart.
+      - name: OpenBao keeps no root token
+        run: |
+          set -euo pipefail
+          FILES=$(docker compose run --rm --no-deps -T --entrypoint ls openbao-init /bootstrap)
+          echo "$FILES"
+          ! echo "$FILES" | grep -q root-token
+          T=$(./scripts/openbao-token.sh)
+          bao() { docker compose exec -T -e BAO_ADDR=http://127.0.0.1:8200 -e BAO_TOKEN="$T" openbao bao "$@"; }
+          bao kv get -field=app.auth.jwt-secret secret/holdem > /dev/null
+          if bao policy list > /dev/null 2>&1; then echo "holdem-init can list policies"; exit 1; fi
+          if bao write auth/approle/role/holdem-backend token_policies=root > /dev/null 2>&1; then
+            echo "holdem-init can change the backend's role"; exit 1
+          fi
+          docker compose restart openbao
+          docker compose up -d --wait openbao-init backend
+          docker compose logs openbao-init | tail -3
+          curl -fsS http://localhost:8080/actuator/health
 
       # Two backends share the tables (leases in Postgres, commands and changes over Valkey):
       # a player can use a table through either one, and a stopped backend's tables move over.

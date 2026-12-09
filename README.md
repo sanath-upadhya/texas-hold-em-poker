@@ -112,8 +112,8 @@ Secrets are kept in [OpenBao](https://openbao.org), an open-source secrets manag
 - The backend logs in to OpenBao with an AppRole credential that can only **read** `secret/holdem`. Spring Cloud Vault loads the values as Spring properties at startup.
 - Postgres receives its password as a file on a Docker volume.
 - Every `docker compose up` issues the backend a new credential and revokes the old one.
-- Locally, OpenBao's unseal key and root token are kept in the `openbao-bootstrap` Docker volume so the stack starts unattended. A production setup would use auto-unseal (cloud KMS), TLS, and platform identity instead of a stored credential.
-- OpenBao's web UI is at http://localhost:8200. The root token for local use: `docker compose run --rm --no-deps --entrypoint cat openbao-init /bootstrap/root-token`
+- No root token is kept: the first start sets OpenBao up with it and revokes it. Later starts log in with a limited `holdem-init` AppRole. The unseal key and that login are in the `openbao-bootstrap` Docker volume locally, and in a root-only host folder in production ([Operations › OpenBao keys](docs/operations.md#openbao-keys)).
+- OpenBao's web UI is at http://localhost:8200. Sign in (method Token) with a 10-minute token from `./scripts/openbao-token.sh`.
 - Deleting the OpenBao and Postgres volumes must happen together (`docker compose down -v`); otherwise the regenerated database password won't match the existing database.
 
 ### Configuration
