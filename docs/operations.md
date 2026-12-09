@@ -120,7 +120,7 @@ What's in the keys folder (`openbao-bootstrap` volume locally, `/etc/holdem/open
 - **Keep an offline copy of `unseal-key`** (a password manager). Without it a sealed OpenBao can't be opened; with it, anyone who also has OpenBao's data can read every secret. That is still the main gap: the key is on the same machine, only out of Docker's volumes and readable by root alone. Auto-unseal from a cloud KMS would remove it.
 - To look at the secrets (OpenBao UI at `:8200` over an SSH tunnel, method Token, or the `bao` CLI): `sudo ./scripts/openbao-token.sh` prints a `holdem-init` token valid for 10 minutes.
 - If the keys folder is lost but OpenBao's data isn't, put `unseal-key` back from the offline copy. If the `init-*` files are lost too, the simplest way back is a fresh OpenBao: stop the stack, delete the `openbao-data` volume and the keys folder, and start again. New secrets are generated: the database password changes (set the new one in Postgres with `ALTER USER holdem PASSWORD '...'` from `docker compose exec db psql -U holdem`, reading it with `openbao-token.sh` and `bao kv get secret/holdem`), and everyone signs in again because the token signing key changed.
-- Changing what `holdem-init` or the backend may do needs a root token, which OpenBao 2.5+ only gives out to someone holding the unseal key after `disable_unauthed_generate_root_endpoints = false` is set on its listener; switch it back off afterwards and revoke the token.
+- Changing what `holdem-init` or the backend may do (a new policy rule, a new AppRole) needs a root token, which isn't kept, and OpenBao 2.5+ won't mint one from the unseal key alone. Do it with a fresh OpenBao, as above: the first start writes the policies from `infra/openbao/policies/`.
 
 ## Deploying
 
