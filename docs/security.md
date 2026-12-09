@@ -71,4 +71,7 @@ Unlocking restores everything.
 
 ## Known gaps
 
-No limit on failed logins, public Swagger, plain HTTP and the OpenBao keys stored next to it: see [Roadmap › Before real production](roadmap.md#before-real-production).
+Swagger UI and `/v3/api-docs` are off in production (the `prod` Spring profile, `application-prod.yml`); local runs keep them.
+
+
+No limit on failed logins, plain HTTP and the OpenBao keys stored next to it: see [Roadmap › Before real production](roadmap.md#before-real-production).

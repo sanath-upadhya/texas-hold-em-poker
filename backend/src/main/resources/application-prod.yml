@@ -1,0 +1,10 @@
+# Production settings, on top of application.yml. Turned on with SPRING_PROFILES_ACTIVE=prod
+# (docker-compose.prod.yml does this).
+
+# No API browser or API description on a public server. Local runs and tests keep both, and the
+# frontend's types are generated from a local stack.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

@@ -48,7 +48,7 @@ jobs:
               - 'frontend/**'
               - 'infra/**'
               - 'scripts/check-logs.sh'
-              - 'docker-compose.yml'
+              - 'docker-compose*.yml'
 
   backend:
     needs: changes
@@ -150,6 +150,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Production override is valid
+        run: MAIL_HOST=smtp.example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
 
       - name: Build and start the stack
         run: docker compose up --build -d --wait --wait-timeout 300

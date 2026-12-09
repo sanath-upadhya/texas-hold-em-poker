@@ -15,7 +15,7 @@ Today the app runs as one Docker Compose stack on one machine. This page covers 
 | `frontend` | built from `frontend/` (nginx) | The app on `:3000`; forwards `/api` and `/ws` to both backends in turn |
 | `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001` |
 
-Every port listens on `127.0.0.1` only. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
+Every port listens on `127.0.0.1` only. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 256 MB for Alloy, 128 MB for the rest. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
 
 ### Volumes
 
@@ -93,9 +93,27 @@ Other workflows:
 - `auto-pr.yml`: pushing any branch other than `master` opens a pull request to `master` if there isn't one.
 - `train-model.yml`: **Train bot model**, started by hand (see [Bots › The Train bot model workflow](bots-and-training.md#the-train-bot-model-workflow)).
 
+## Production settings
+
+`docker-compose.prod.yml` goes on top of `docker-compose.yml` on a real server:
+
+```bash
+export MAIL_HOST=smtp.example.com   # the SMTP server; MAIL_PORT defaults to 587
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+It changes this from the local stack:
+
+- The backends run with the `prod` Spring profile (`application-prod.yml`): no Swagger UI and no `/v3/api-docs`.
+- Mailpit isn't started; email goes to `MAIL_HOST`/`MAIL_PORT`, which must be set.
+- Postgres, the backends and Loki publish no ports. Grafana (`:3001`) and OpenBao (`:8200`) stay on `127.0.0.1`, to reach over an SSH tunnel. The app stays on `127.0.0.1:3000` until HTTPS puts a proxy on ports 80 and 443 in front of it.
+- `CORS_ALLOWED_ORIGINS` is `PUBLIC_ORIGIN`, by default `https://poker.sanathupadhya.com`.
+
+After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run the `up -d` command above once.
+
 ## Backups and restarts
 
-There are none yet: no database backups, no restart policies, no memory limits and no alerts. Losing the `holdem-pgdata` volume loses every account. See [Roadmap](roadmap.md#before-real-production).
+There are no database backups and no alerts yet. Losing the `holdem-pgdata` volume loses every account. See [Roadmap](roadmap.md#before-real-production).
 
 Until then, a manual backup:
 
