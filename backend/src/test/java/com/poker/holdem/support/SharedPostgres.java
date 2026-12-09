@@ -12,7 +12,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 public final class SharedPostgres {
 
-    public static final PostgreSQLContainer INSTANCE = new PostgreSQLContainer("postgres:16");
+    /**
+     * Spring keeps one context per test configuration for the whole run, each with its own pool
+     * of up to 10 connections, so the default limit of 100 connections runs out as test classes
+     * with their own settings are added.
+     */
+    public static final PostgreSQLContainer INSTANCE = new PostgreSQLContainer("postgres:16")
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
 
     static {
         INSTANCE.start();

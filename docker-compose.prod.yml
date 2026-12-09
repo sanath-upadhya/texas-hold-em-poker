@@ -1,0 +1,53 @@
+# Production settings, on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# (or `export COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` once, then plain
+# `docker compose ...`). What changes from the local stack:
+#
+# - The backends run with the `prod` Spring profile: no Swagger UI and no /v3/api-docs.
+# - No Mailpit: the backends send email to the SMTP server in MAIL_HOST / MAIL_PORT, which must be
+#   set (in the shell or the deploy script, never in a file in the repository).
+# - The database, the backends and Loki publish no ports at all; they're reached only inside the
+#   Compose network. Grafana (:3001) and OpenBao (:8200) stay on 127.0.0.1, for an SSH tunnel.
+# - The app itself stays on 127.0.0.1:3000 until HTTPS is set up; the HTTPS step puts a proxy on
+#   ports 80 and 443 in front of it.
+#
+# Settings read from the environment:
+#
+#   MAIL_HOST       SMTP server (required)
+#   MAIL_PORT       SMTP port (default 587)
+#   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com)
+
+x-prod-backend-env: &prod-backend-env
+  SPRING_PROFILES_ACTIVE: prod
+  MAIL_HOST: ${MAIL_HOST:?Set MAIL_HOST to the SMTP server that sends the app's emails}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}
+
+services:
+  backend:
+    environment: *prod-backend-env
+    ports: !reset []
+    # Same as docker-compose.yml without Mailpit.
+    depends_on: !override
+      db:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      openbao-init:
+        condition: service_completed_successfully
+
+  backend-2:
+    environment: *prod-backend-env
+    ports: !reset []
+
+  # Not started in production (only with `--profile local-mail`).
+  mailpit:
+    profiles: ["local-mail"]
+
+  db:
+    ports: !reset []
+
+  loki:
+    ports: !reset []

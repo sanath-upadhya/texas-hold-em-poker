@@ -24,6 +24,9 @@ spring:
         application-name: holdem
         # Only read secret/holdem, not the shared secret/application path.
         default-context: ""
+        # ...and not secret/holdem/<profile> for the active Spring profiles (prod), which the
+        # backend's OpenBao policy doesn't allow.
+        profiles: ""
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/holdem}
     username: ${DB_USERNAME:holdem}

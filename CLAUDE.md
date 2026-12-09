@@ -33,7 +33,8 @@ A mobile app (Capacitor wrapping the same SPA) is planned, so keep `frontend/src
 | `infra/openbao/` | Secrets server config, policy, and `init.sh` (generates secrets on first run) |
 | `infra/loki/`, `infra/alloy/`, `infra/grafana/` | Centralised logs: Alloy ships every container's output to Loki; Grafana (provisioned data source + "Hold'em logs" dashboard) |
 | `docs/` | Project documentation for people (index `docs/README.md`: getting started, architecture, features and rules, API, data model, bots and training, security, operations, contributing, roadmap) and `game-engine-plan.md` (the original engine design). Update it when a change makes it wrong |
-| `docker-compose.yml` | openbao, openbao-init, db (Postgres 16), valkey, mailpit, backend + backend-2 (NODE_ID backend-1/2), frontend (nginx, round-robin over both backends), loki, alloy, grafana |
+| `docker-compose.yml` | openbao, openbao-init, db (Postgres 16), valkey, mailpit, backend + backend-2 (NODE_ID backend-1/2), frontend (nginx, round-robin over both backends), loki, alloy, grafana; every long-running service has `restart: unless-stopped` and a memory limit |
+| `docker-compose.prod.yml` | Production override (`-f docker-compose.yml -f docker-compose.prod.yml`): `prod` Spring profile (`application-prod.yml`: no Swagger/api-docs), no Mailpit (`MAIL_HOST` required), no published ports for db/backends/loki, `PUBLIC_ORIGIN` (default `https://poker.sanathupadhya.com`). After a reboot run `up -d` once so openbao-init unseals OpenBao |
 
 ## Running
 
