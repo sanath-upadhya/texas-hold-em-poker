@@ -14,14 +14,16 @@ Today the app runs as one Docker Compose stack on one machine. This page covers 
 | `backend`, `backend-2` | built from `backend/` | The API, `NODE_ID` `backend-1` and `backend-2` (`:8080`, `:8081`) |
 | `frontend` | built from `frontend/` (nginx) | The app on `:3000`; forwards `/api` and `/ws` to both backends in turn |
 | `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001` |
+| `backup` | built from `infra/backup/` | Nightly encrypted database backups, copied off the machine (always on in production; locally only with `--profile backup`). See [Backups](#backups) |
 
-Every port listens on `127.0.0.1` only. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 256 MB for Alloy, 128 MB for the rest. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
+Every port listens on `127.0.0.1` only. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 256 MB for Alloy and the backup service, 128 MB for the rest. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
 
 ### Volumes
 
 | Volume | Holds |
 |---|---|
 | `holdem-pgdata` | The database |
+| `backups` | The newest 3 encrypted backups (and, locally, any plain-path backup destination) |
 | `openbao-data`, `openbao-bootstrap` | OpenBao's storage; its unseal key and root token |
 | `backend-credentials`, `db-secrets`, `grafana-secrets` | Credentials handed to the services |
 | `backend-logs` | The backend's log files |
@@ -112,12 +114,31 @@ It changes this from the local stack:
 
 After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run the `up -d` command above once.
 
-## Backups and restarts
+## Backups
 
-There are no database backups and no alerts yet. Losing the `holdem-pgdata` volume loses every account. See [Roadmap](roadmap.md#before-real-production).
+The `backup` service (`infra/backup/`) dumps the database every night at `BACKUP_AT` (03:30 UTC by default) with `pg_dump`, encrypts the dump with [age](https://age-encryption.org) to `BACKUP_AGE_RECIPIENT`, keeps the newest 3 in the `backups` volume and copies each one off the machine with [rclone](https://rclone.org) to `BACKUP_REMOTE`. Off the machine, every backup goes to `daily/`, Sunday's also to `weekly/` and the 1st of the month's also to `monthly/`, keeping 7, 4 and 6 (`BACKUP_KEEP_DAILY`, `_WEEKLY`, `_MONTHLY`). A failed backup is tried again an hour later; the container turns unhealthy when the last good backup is more than 26 hours old.
 
-Until then, a manual backup:
+What's in a backup: the whole database (accounts, chips, hands, settings). Not in it: OpenBao's secrets, which a new server generates afresh (everyone just signs in again), downloaded bot models (fetched again) and logs.
+
+### Setting it up on the server
+
+1. On your own computer (not the server), make the key pair and keep the file somewhere safe, such as a password manager; without it no backup can be read:
+   ```bash
+   docker compose run --rm --no-deps --entrypoint age-keygen backup > holdem-backup-key.txt
+   grep 'public key' holdem-backup-key.txt   # the age1... value is BACKUP_AGE_RECIPIENT
+   ```
+2. Create the destination, for example a Hetzner Storage Box (SFTP) or an S3-compatible bucket, and write its rclone settings to `/etc/holdem/rclone.conf` on the server (`chmod 600`), starting from `infra/backup/rclone.conf.example`.
+3. Set `BACKUP_AGE_RECIPIENT` and `BACKUP_REMOTE` (for example `storagebox:holdem-backups`) where the stack is started. `docker-compose.prod.yml` refuses to start without them.
+4. Check it: `docker compose exec backup backup.sh` makes one now, and `docker compose exec backup rclone lsf "$BACKUP_REMOTE/daily"` lists what is off the machine.
+
+### Restoring
 
 ```bash
-docker compose exec -T db pg_dump -U holdem -d holdem -Fc > holdem-$(date +%F).dump
+./scripts/restore-backup.sh holdem-2026-12-09T0330Z.dump.age holdem-backup-key.txt
 ```
+
+It stops both backends, empties the database and loads the backup in one transaction (if anything fails, the database is left as it was; nothing is decrypted to disk), then starts the backends again. The script's header shows how to fetch a backup from off the machine first. CI runs this as a drill on every stack change: a backup, a change to the database, a restore, and a check that the data is back.
+
+## Restarts
+
+Every long-running service restarts on its own (see [Services](#services)). There are no alerts yet.
