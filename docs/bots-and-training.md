@@ -65,17 +65,18 @@ The code is in `training/` (Python) and `backend/.../table/bots/model/` (Java). 
 
 ### What the model sees and does
 
-- **Inputs:** 42 numbers from the player's own view (`holdem/features.py`, `FEATURE_VERSION` 1): the hole cards, the best made hand and draws, the board's texture, the street, the betting in pot and stack terms (pot odds, stack-to-pot, bet sizes), and the other players (how many are in, all-in, still to act, position).
+- **Inputs:** 54 numbers from the player's own view (`holdem/features.py`, `FEATURE_VERSION` 2): the hole cards, the best made hand and draws, the board's texture, the street, the betting in pot and stack terms (pot odds, stack-to-pot, bet sizes), the other players (how many are in, all-in, still to act, position), and since version 2 how the hand has gone (raises before the flop and who made the last one, whether the flop and turn were bet and by whom, bets this street, where the pot came from, and who bet or raised last and whether they act after). The history comes from `TableView.history` (per street: bets and raises, chips put in, last bettor), which only the bots read.
+- **Feature versions:** a model only runs on servers built for its feature version (`BotModel` refuses others). The workflow writes "Feature version: N" in the release notes, and servers only download releases for their own version (`GitHubModelReleases`; notes without it are version 1).
 - **Outputs:** a score for each of 7 actions (fold, check/call, raise minimum, raise half the pot, raise the pot, raise two pots, all-in) and an estimate of what the hand is worth. Illegal actions are masked out.
 - **Network:** a small MLP (two layers of 256). It picks among the legal actions at random in proportion to the scores (softmax), so it mixes its play.
-- The backend builds the same 42 numbers in `ModelFeatures`; `ModelFeaturesParityTest` checks them against `fixtures/features.jsonl`.
+- The backend builds the same 54 numbers in `ModelFeatures`; `ModelFeaturesParityTest` checks them against `fixtures/features.jsonl`.
 
 ### Training
 
 `python -m scripts.train` (`holdem/train.py`) works in two stages:
 
 1. **Head start (imitation).** The model copies the moves in recorded hands, so it starts out playing roughly like the bots and people instead of at random. Hard bots' and people's moves count fully, Medium half, Easy a fifth. On GitHub there is no database, so the head start uses bot-vs-bot hands the backend plays (`BotHandsExport`, 50,000 by default).
-2. **Self-play with PPO.** Rounds of 20,000 hands on 2 to 6-handed tables against the current model, a pool of 8 earlier versions and, with `--hard-bot`, the backend's real Hard bots in half the opponent seats (40% of tables heads-up). After each round the model is nudged toward the moves that won chips (PPO: learning rate 3e-4, clip 0.2, 4 epochs, entropy bonus 0.01). Every 10 rounds it plays Hard heads-up and six-handed, and the version that did best in the weaker of the two is the one saved.
+2. **Self-play with PPO.** Rounds of 20,000 hands on 2 to 6-handed tables against the current model, a pool of 8 earlier versions and, with `--hard-bot`, the backend's real Hard bots in half the opponent seats (40% of tables heads-up). After each round the model is nudged toward the moves that won chips (PPO: learning rate 3e-4, clip 0.2, 4 epochs, entropy bonus 0.01). Every 10 rounds it plays Hard heads-up and six-handed, on the same deals each time so versions are compared fairly. A version that beats the best so far in the weaker of the two is checked again on 10 times as many fresh deals (`confirm_scale`) and kept only if it still wins there, so one lucky check can't pick it. When the kept version isn't the last one, the last is saved as `last.onnx` too.
 
 The Hard bots aren't copied into Python: `holdem/hard_bots.py` starts the backend's `HardBotServer` (a test class) in one Java process per worker and sends it decisions as JSON lines, so training plays exactly the bots the acceptance match plays.
 
@@ -84,7 +85,7 @@ Progress is checkpointed after every round, so a stopped run carries on with `--
 ### Export and acceptance
 
 - `holdem/onnx_export.py` saves the model as `model.onnx`, which records the feature version it reads.
-- **Acceptance match** (`ModelAcceptanceTest`): 200,000 duplicate hands on the real Java engine against the Hard bots, half heads-up and half six-handed. Duplicate means each deal is replayed once per seating, so the cards even out and only the decisions differ. The model must win **at least 10 big blinds per 100 hands in both**, or it isn't published.
+- **Acceptance match** (`ModelAcceptanceTest`): 200,000 duplicate hands on the real Java engine against the Hard bots, half heads-up and half six-handed. Duplicate means each deal is replayed once per seating, so the cards even out and only the decisions differ. The model must win **at least 10 big blinds per 100 hands in both**, or it isn't published. When training saved `last.onnx`, the workflow plays the acceptance match with both and publishes the one with the better weaker result.
 
 ### The Train bot model workflow
 
@@ -121,4 +122,4 @@ Then run the acceptance match from `backend/` with `-Dmodel.path=../training/mod
 
 ### Status
 
-The first run (6 December 2026) trained without facing the Hard bots and failed acceptance (−59 bb/100 heads-up, +20 six-handed), so no model was published. Training against the real Hard bots was added in PR 76; the second run, started from scratch on 8 December, was still going when this was written. Until a `bot-model-v*` release exists, the Model brain can't be picked.
+The first run (6 December 2026) trained without facing the Hard bots and failed acceptance (−59 bb/100 heads-up, +20 six-handed), so no model was published. Training against the real Hard bots was added in PR 76 (and the bar raised to +10 bb/100); the second run, from scratch on 8 December, passed with +97.5 bb/100 heads-up and +130.3 six-handed and is published as `bot-model-v2` (feature version 1). The hand-history inputs (feature version 2) came next: servers built with them don't load `bot-model-v2`, so until a version 2 model passes, Model bots play Tuned.

@@ -25,8 +25,8 @@ import java.util.TreeSet;
  */
 public final class ModelFeatures {
 
-    public static final int VERSION = 1;
-    public static final int COUNT = 42;
+    public static final int VERSION = 2;
+    public static final int COUNT = 54;
 
     public static final int FOLD = 0;
     public static final int CHECK_CALL = 1;
@@ -116,6 +116,9 @@ public final class ModelFeatures {
         f[i++] = actingAfter(view, mySeat) / 9.0;
         f[i++] = mySeat == view.buttonSeat() ? 1 : 0;
         f[i++] = betThisStreet / 9.0;
+        for (double v : history(view, mySeat, pot)) {
+            f[i++] = v;
+        }
         if (i != COUNT) {
             throw new IllegalStateException("Built " + i + " features, expected " + COUNT);
         }
@@ -155,6 +158,41 @@ public final class ModelFeatures {
             default -> new BotPolicy.Move(view.currentBet() == 0 ? ActionType.BET : ActionType.RAISE,
                     raiseTo(view, legal, action));
         };
+    }
+
+    /** How the hand has gone (version 2); earlier streets only count once they're over. */
+    private static double[] history(TableView view, int mySeat, long pot) {
+        List<TableView.StreetHistory> h = view.history();
+        double[] out = new double[12];
+        if (h.isEmpty()) {
+            return out;
+        }
+        int current = h.size() - 1;
+        Set<Integer> inHand = new HashSet<>();
+        for (SeatView s : view.seats()) {
+            if (s.status() == PlayerStatus.ACTIVE || s.status() == PlayerStatus.ALL_IN) {
+                inHand.add(s.seat());
+            }
+        }
+        int last = -1;
+        for (int k = current; k >= 0 && last < 0; k--) {
+            last = h.get(k).lastAggressor();
+        }
+        int preflopRaiser = h.get(0).lastAggressor();
+        out[0] = Math.min(h.get(0).raises(), 4) / 4.0;
+        out[1] = preflopRaiser == mySeat ? 1 : 0;
+        out[2] = preflopRaiser >= 0 && preflopRaiser != mySeat && inHand.contains(preflopRaiser) ? 1 : 0;
+        out[3] = current > 1 && h.get(1).raises() > 0 ? 1 : 0;
+        out[4] = current > 1 && h.get(1).lastAggressor() == mySeat ? 1 : 0;
+        out[5] = current > 2 && h.get(2).raises() > 0 ? 1 : 0;
+        out[6] = current > 2 && h.get(2).lastAggressor() == mySeat ? 1 : 0;
+        out[7] = Math.min(h.get(current).raises(), 4) / 4.0;
+        out[8] = (double) h.get(0).chipsIn() / pot;
+        out[9] = current >= 1 ? (double) h.get(1).chipsIn() / pot : 0;
+        out[10] = last >= 0 && last != mySeat && inHand.contains(last)
+                && order(last, view.buttonSeat()) > order(mySeat, view.buttonSeat()) ? 1 : 0;
+        out[11] = last == mySeat ? 1 : 0;
+        return out;
     }
 
     private static SeatView seat(TableView view, int seat) {

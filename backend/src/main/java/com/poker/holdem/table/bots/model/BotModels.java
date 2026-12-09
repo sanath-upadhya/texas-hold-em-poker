@@ -116,12 +116,17 @@ public class BotModels implements ModelBotPolicy.Fallbacks {
         }
     }
 
-    /** Loads the newest model in {@code dir}, if any (at startup: no download needed). */
+    /**
+     * Loads the newest model in {@code dir} that this server can use, if any (at startup: no
+     * download needed). One built for other features is skipped.
+     */
     void loadDownloaded() {
         try {
-            Optional<Path> newest = downloaded().stream().findFirst();
-            if (newest.isPresent()) {
-                load(newest.get(), null);
+            for (Path dir : downloaded()) {
+                load(dir, null);
+                if (current.get() != null) {
+                    break;
+                }
             }
         } catch (RuntimeException | IOException e) {
             failed("Loading the downloaded model failed: " + e.getMessage());

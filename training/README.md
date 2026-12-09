@@ -7,8 +7,8 @@ Python code that teaches the practice bots a strategy by playing ("Model" in Adm
   Java engine. `tests/` replays fixtures made by the real engine and checks every event matches.
 - `holdem/records.py` reads recorded hands, replays each one on the engine, and lists every
   decision a player made along with what they could see at the time.
-- `holdem/features.py` is what the model sees (42 numbers per decision, from the player's own
-  view only) and what it can do (fold, check/call, raise min / half pot / pot / two pots, all in).
+- `holdem/features.py` is what the model sees (54 numbers per decision, from the player's own
+  view only, including how the hand has gone so far) and what it can do (fold, check/call, raise min / half pot / pot / two pots, all in).
   The backend builds the same numbers (`ModelFeatures`, checked against `fixtures/features.jsonl`).
 - `holdem/model.py` is the model: a small network (two layers of 256) with a score per action and
   a guess of what the hand is worth. It picks among the legal actions at random in proportion to
@@ -20,8 +20,9 @@ Python code that teaches the practice bots a strategy by playing ("Model" in Adm
      on 2 to 6 handed tables and learn from what won chips (PPO). Progress is saved after every
      round, so a stopped run carries on with `--resume`. With `--hard-bot` (below) half the
      opponent seats are the backend's real Hard bots, 40% of tables are heads-up, every 10 rounds
-     it plays Hard heads-up and six-handed, and the version that did best in the weaker of the
-     two is the one saved.
+     it plays Hard heads-up and six-handed on the same deals each time, and a version that does
+     best in the weaker of the two is confirmed on 10x as many fresh hands before it is kept.
+     When the kept version isn't the last, `last.onnx` is saved too.
 - `holdem/onnx_export.py` saves the model as `model.onnx`, the file the backend runs.
 - `scripts/export-hands.sh` exports recorded hands from Postgres. It takes practice hands from
   `bot_hands` and public-table hands from the hand history. Private tables are left out, and no

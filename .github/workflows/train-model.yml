@@ -137,12 +137,39 @@ jobs:
           ./mvnw --batch-mode -q test -Dtest=ModelAcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false
           -Dmodel.path=../training/models/model.onnx -Dmodel.report=../training/models/acceptance.json
 
+      # Training keeps the version that did best in its checks; when that isn't the last one, the
+      # last one gets the acceptance match too and the better of the two is published.
+      - name: Acceptance match for the last version
+        if: ${{ hashFiles('training/models/last.onnx') != '' }}
+        working-directory: backend
+        continue-on-error: true
+        run: >-
+          ./mvnw --batch-mode -q test -Dtest=ModelAcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false
+          -Dmodel.path=../training/models/last.onnx -Dmodel.report=../training/models/acceptance-last.json
+
+      - name: Pick the better model
+        id: pick
+        run: |
+          cd training/models
+          score() { jq '[.matches[].modelBbPer100] | min' "$1"; }
+          if [ -f acceptance-last.json ] && { [ ! -f acceptance.json ] || \
+               awk -v a="$(score acceptance-last.json)" -v b="$(score acceptance.json)" 'BEGIN { exit !(a > b) }'; }; then
+            echo "The last version did better than the kept one: publishing it"
+            mv last.onnx model.onnx
+            mv acceptance-last.json acceptance.json
+          fi
+          passed=false
+          [ -f acceptance.json ] && passed=$(jq -r .passed acceptance.json)
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
       - name: Publish the model
-        if: ${{ steps.acceptance.outcome == 'success' }}
+        if: ${{ steps.pick.outputs.passed == 'true' }}
         run: |
           tag="bot-model-v${{ github.run_number }}"
           {
             echo "Trained by run ${{ github.run_id }} from ${GITHUB_SHA::7}."
+            # The backend only loads models built for its own features (GitHubModelReleases).
+            echo "Feature version: $(jq -r .featureVersion training/models/training.json)."
             echo
             echo "Acceptance against the Hard bots (big blinds per 100 hands, needs at least 10):"
             jq -r '.matches[] | "- \(.name): \(.modelBbPer100) over \(.hands) hands"' training/models/acceptance.json
@@ -157,14 +184,14 @@ jobs:
             echo "## Train bot model"
             if [ -f training/models/training.json ]; then
               jq -r '"Rounds so far: \(.rounds), self-play hands: \(.hands), training time: \(.trainingSeconds / 3600 * 10 | floor / 10) h"' training/models/training.json
-              jq -r 'select(.kept) | "Kept round \(.kept.round): \(.kept.hu) bb/100 heads-up, \(.kept.six) six-handed in the quick check against Hard"' training/models/training.json
+              jq -r 'select(.kept) | "Kept round \(.kept.round): \(.kept.hu) bb/100 heads-up, \(.kept.six) six-handed in the confirmed check against Hard"' training/models/training.json
             fi
             if [ -f training/models/acceptance.json ]; then
               echo
               jq -r '.matches[] | "- \(.name): \(.modelBbPer100) bb/100 over \(.hands) hands"' training/models/acceptance.json
             fi
             echo
-            if [ "${{ steps.acceptance.outcome }}" = "success" ]; then
+            if [ "${{ steps.pick.outputs.passed }}" = "true" ]; then
               echo "Published as release bot-model-v${{ github.run_number }}."
             else
               echo "Not published: the model didn't beat the Hard bots by enough yet. Run the workflow again to train it longer."
