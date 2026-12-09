@@ -24,7 +24,7 @@ Every port listens on `127.0.0.1` only. Every long-running service has `restart:
 |---|---|
 | `holdem-pgdata` | The database |
 | `backups` | The newest 3 encrypted backups (and, locally, any plain-path backup destination) |
-| `openbao-data`, `openbao-bootstrap` | OpenBao's storage; its unseal key and root token |
+| `openbao-data`, `openbao-bootstrap` | OpenBao's storage; its unseal key and `openbao-init`'s own limited login (in production a host folder instead, see [OpenBao keys](#openbao-keys)) |
 | `backend-credentials`, `db-secrets`, `grafana-secrets` | Credentials handed to the services |
 | `backend-logs` | The backend's log files |
 | `bot-models` | Downloaded bot models, shared by both backends |
@@ -107,8 +107,20 @@ Other workflows:
 - Mailpit isn't started; email goes to `MAIL_HOST`/`MAIL_PORT`, which must be set.
 - Postgres, the backends and Loki publish no ports. Grafana (`:3001`) and OpenBao (`:8200`) stay on `127.0.0.1`, to reach over an SSH tunnel. The app stays on `127.0.0.1:3000` until HTTPS puts a proxy on ports 80 and 443 in front of it.
 - `CORS_ALLOWED_ORIGINS` is `PUBLIC_ORIGIN`, by default `https://poker.sanathupadhya.com`.
+- OpenBao's unseal key and `openbao-init`'s login live in `OPENBAO_KEYS_DIR` (default `/etc/holdem/openbao`), a host folder only root can read, instead of the `openbao-bootstrap` volume (see [OpenBao keys](#openbao-keys)).
 
 After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run `./scripts/deploy.sh` with the running commit (`git rev-parse --short HEAD`) once.
+
+### OpenBao keys
+
+No root token is kept anywhere. On the very first start `openbao-init` initialises OpenBao, uses the initial root token to set everything up (the secrets engine, the backend's read-only policy and AppRole, and a `holdem-init` AppRole for itself), then revokes it. On every later start it unseals OpenBao with the unseal key and logs in as `holdem-init` (`infra/openbao/policies/holdem-init.hcl`), which can read or create `secret/holdem` and `secret/grafana` and issue the backend a fresh login, but can't change a policy, an AppRole, a mount or an auth method. A stack set up before this change still has `root-token` in its keys folder: the next start uses it once for the same setup, revokes it and deletes the file.
+
+What's in the keys folder (`openbao-bootstrap` volume locally, `/etc/holdem/openbao` in production, mode 700, owner root): `unseal-key`, `init-role-id`, `init-secret-id`.
+
+- **Keep an offline copy of `unseal-key`** (a password manager). Without it a sealed OpenBao can't be opened; with it, anyone who also has OpenBao's data can read every secret. That is still the main gap: the key is on the same machine, only out of Docker's volumes and readable by root alone. Auto-unseal from a cloud KMS would remove it.
+- To look at the secrets (OpenBao UI at `:8200` over an SSH tunnel, method Token, or the `bao` CLI): `sudo ./scripts/openbao-token.sh` prints a `holdem-init` token valid for 10 minutes.
+- If the keys folder is lost but OpenBao's data isn't, put `unseal-key` back from the offline copy. If the `init-*` files are lost too, the simplest way back is a fresh OpenBao: stop the stack, delete the `openbao-data` volume and the keys folder, and start again. New secrets are generated: the database password changes (set the new one in Postgres with `ALTER USER holdem PASSWORD '...'` from `docker compose exec db psql -U holdem`, reading it with `openbao-token.sh` and `bao kv get secret/holdem`), and everyone signs in again because the token signing key changed.
+- Changing what `holdem-init` or the backend may do (a new policy rule, a new AppRole) needs a root token, which isn't kept, and OpenBao 2.5+ won't mint one from the unseal key alone. Do it with a fresh OpenBao, as above: the first start writes the policies from `infra/openbao/policies/`.
 
 ## Deploying
 
@@ -126,8 +138,8 @@ Nothing is built on the server. After CI passes on `master`, the **Release image
    BACKUP_AGE_RECIPIENT=age1...
    BACKUP_REMOTE=storagebox:holdem-backups
    ```
-   and `/etc/holdem/rclone.conf` for the backups (see [Backups](#backups)).
-4. Run `./scripts/deploy.sh`.
+   and `/etc/holdem/rclone.conf` for the backups (see [Backups](#backups)). Create the OpenBao keys folder: `sudo install -d -m 700 -o root /etc/holdem/openbao`.
+4. Run `./scripts/deploy.sh`, then copy `/etc/holdem/openbao/unseal-key` somewhere safe off the server (see [OpenBao keys](#openbao-keys)).
 
 ### Every deploy
 

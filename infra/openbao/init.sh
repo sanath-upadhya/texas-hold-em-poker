@@ -2,14 +2,17 @@
 # One-shot setup for the local OpenBao server, run by the "openbao-init" Compose service.
 # Safe to run repeatedly: existing secrets are kept, and the backend gets a fresh login credential.
 #
-#   First run:  initialise OpenBao, generate random secrets, create the backend's policy and AppRole
-#   Every run:  unseal OpenBao, (re)write the backend credential and the Postgres password file
+#   First run:  initialise OpenBao, generate random secrets, create the policies and AppRoles,
+#               then revoke the root token (it is never kept)
+#   Every run:  unseal OpenBao, log in with the limited "holdem-init" AppRole, (re)write the
+#               backend credential and the Postgres and Grafana password files
 #
 # Volumes (never inside the repository):
-#   /bootstrap            unseal key + root token          (only this container mounts it)
-#   /backend-credentials  AppRole role-id + secret-id      (mounted read-only into backend)
-#   /db-secrets           Postgres password file           (mounted read-only into db)
-#   /grafana-secrets      Grafana admin password file      (mounted read-only into grafana)
+#   /bootstrap            unseal key + holdem-init login       (only this container mounts it;
+#                         in production a root-only host folder, see docker-compose.prod.yml)
+#   /backend-credentials  AppRole role-id + secret-id          (mounted read-only into backend)
+#   /db-secrets           Postgres password file               (mounted read-only into db)
+#   /grafana-secrets      Grafana admin password file          (mounted read-only into grafana)
 set -eu
 
 export BAO_ADDR="${BAO_ADDR:-http://openbao:8200}"
@@ -18,6 +21,7 @@ CREDS=/backend-credentials
 DB_SECRETS=/db-secrets
 GRAFANA_SECRETS=/grafana-secrets
 ROLE=holdem-backend
+INIT_ROLE=holdem-init
 BACKEND_UID=10001   # user in backend/Dockerfile
 POSTGRES_UID=999    # user in the postgres image
 GRAFANA_UID=472     # user in the grafana image
@@ -40,12 +44,21 @@ until bao status >/dev/null 2>&1 || [ $? -eq 2 ]; do
   sleep 1
 done
 
+chmod 700 "$BOOTSTRAP"
+
 if bao status 2>/dev/null | grep -Eq '^Initialized[[:space:]]+false'; then
   echo "Initialising OpenBao (first run) ..."
   bao operator init -key-shares=1 -key-threshold=1 > /tmp/init.out
   awk '/^Unseal Key 1:/ {print $NF}' /tmp/init.out > "$BOOTSTRAP/unseal-key"
+  # Kept only until this run finishes, so a first run that fails half-way can be run again.
   awk '/^Initial Root Token:/ {print $NF}' /tmp/init.out > "$BOOTSTRAP/root-token"
   rm -f /tmp/init.out
+fi
+
+if [ ! -s "$BOOTSTRAP/unseal-key" ]; then
+  echo "ERROR: OpenBao is initialised but $BOOTSTRAP/unseal-key is missing." >&2
+  echo "Put the unseal key there (see docs/operations.md, OpenBao keys)." >&2
+  exit 1
 fi
 
 if bao status 2>/dev/null | grep -Eq '^Sealed[[:space:]]+true'; then
@@ -53,12 +66,44 @@ if bao status 2>/dev/null | grep -Eq '^Sealed[[:space:]]+true'; then
   bao operator unseal "$(cat "$BOOTSTRAP/unseal-key")" >/dev/null
 fi
 
-BAO_TOKEN="$(cat "$BOOTSTRAP/root-token")"
-export BAO_TOKEN
+if [ -s "$BOOTSTRAP/root-token" ]; then
+  # First run, or a stack set up before the root token was given up: set up everything that
+  # needs root once, then revoke the root token at the end.
+  BAO_TOKEN="$(cat "$BOOTSTRAP/root-token")"
+  export BAO_TOKEN
+  echo "Setting up policies and AppRoles with the root token (once) ..."
 
-# KV v2 secrets engine at secret/
-if ! bao secrets list | grep -q '^secret/'; then
-  bao secrets enable -path=secret kv-v2 >/dev/null
+  if ! bao secrets list | grep -q '^secret/'; then
+    bao secrets enable -path=secret kv-v2 >/dev/null
+  fi
+  if ! bao auth list | grep -q '^approle/'; then
+    bao auth enable approle >/dev/null
+  fi
+
+  # The backend: read-only on its own secrets.
+  bao policy write "$ROLE" /policies/holdem-backend.hcl >/dev/null
+  bao write "auth/approle/role/$ROLE" \
+    token_policies="$ROLE" token_ttl=1h token_max_ttl=24h secret_id_ttl=720h >/dev/null
+
+  # This script from now on: secrets and the backend's login, nothing else.
+  bao policy write "$INIT_ROLE" /policies/holdem-init.hcl >/dev/null
+  bao write "auth/approle/role/$INIT_ROLE" \
+    token_policies="$INIT_ROLE" token_ttl=10m token_max_ttl=30m secret_id_ttl=0 >/dev/null
+  for accessor in $(bao list -format=table "auth/approle/role/$INIT_ROLE/secret-id" 2>/dev/null | tail -n +3); do
+    bao write "auth/approle/role/$INIT_ROLE/secret-id-accessor/destroy" secret_id_accessor="$accessor" >/dev/null
+  done
+  bao read -field=role_id "auth/approle/role/$INIT_ROLE/role-id" > "$BOOTSTRAP/init-role-id"
+  bao write -f -field=secret_id "auth/approle/role/$INIT_ROLE/secret-id" > "$BOOTSTRAP/init-secret-id"
+  ROOT_RUN=1
+elif [ -s "$BOOTSTRAP/init-role-id" ] && [ -s "$BOOTSTRAP/init-secret-id" ]; then
+  BAO_TOKEN="$(bao write -field=token auth/approle/login \
+    role_id="$(cat "$BOOTSTRAP/init-role-id")" secret_id="$(cat "$BOOTSTRAP/init-secret-id")")"
+  export BAO_TOKEN
+  ROOT_RUN=0
+else
+  echo "ERROR: no OpenBao login in $BOOTSTRAP (init-role-id and init-secret-id are missing)." >&2
+  echo "See docs/operations.md, OpenBao keys." >&2
+  exit 1
 fi
 
 # Application secrets: generated once, then kept. Keys are Spring property names.
@@ -83,14 +128,7 @@ bao kv get -field=admin-password secret/grafana > "$GRAFANA_SECRETS/admin-passwo
 chown "$GRAFANA_UID" "$GRAFANA_SECRETS/admin-password"
 chmod 400 "$GRAFANA_SECRETS/admin-password"
 
-# Backend login: AppRole bound to a read-only policy.
-bao policy write "$ROLE" /policies/holdem-backend.hcl >/dev/null
-if ! bao auth list | grep -q '^approle/'; then
-  bao auth enable approle >/dev/null
-fi
-bao write "auth/approle/role/$ROLE" \
-  token_policies="$ROLE" token_ttl=1h token_max_ttl=24h secret_id_ttl=720h >/dev/null
-
+# Backend login: a fresh secret-id for its read-only AppRole.
 # Revoke previously issued secret-ids, then issue a new one.
 for accessor in $(bao list -format=table "auth/approle/role/$ROLE/secret-id" 2>/dev/null | tail -n +3); do
   bao write "auth/approle/role/$ROLE/secret-id-accessor/destroy" secret_id_accessor="$accessor" >/dev/null
@@ -99,5 +137,12 @@ bao read -field=role_id "auth/approle/role/$ROLE/role-id" > "$CREDS/spring.cloud
 bao write -f -field=secret_id "auth/approle/role/$ROLE/secret-id" > "$CREDS/spring.cloud.vault.app-role.secret-id"
 chown "$BACKEND_UID" "$CREDS"/spring.cloud.vault.app-role.*
 chmod 400 "$CREDS"/spring.cloud.vault.app-role.*
+
+# Give the token up: the root token for good, the holdem-init one until the next run.
+bao token revoke -self >/dev/null
+if [ "$ROOT_RUN" -eq 1 ]; then
+  rm -f "$BOOTSTRAP/root-token"
+  echo "Root token revoked; it is not stored anywhere."
+fi
 
 echo "OpenBao ready."

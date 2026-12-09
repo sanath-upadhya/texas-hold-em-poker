@@ -25,7 +25,7 @@ The first start takes a few minutes: OpenBao (the secrets server) is set up and 
 | Swagger UI (browse and try the API; off in production) | http://localhost:8080/swagger-ui.html |
 | Emails (registration and reset codes) | http://localhost:8025 (Mailpit) |
 | Logs | http://localhost:3001 (Grafana, user `admin`; password: `docker compose exec grafana cat /run/secrets/grafana/admin-password`) |
-| Secrets UI | http://localhost:8200 (OpenBao; root token: `docker compose run --rm --no-deps --entrypoint cat openbao-init /bootstrap/root-token`) |
+| Secrets UI | http://localhost:8200 (OpenBao; sign in with a 10-minute token from `./scripts/openbao-token.sh`) |
 
 All ports listen on `127.0.0.1` only.
 
