@@ -94,25 +94,52 @@ The root [README](../README.md#logs) has the full list of what is logged and mor
 Other workflows:
 
 - `auto-pr.yml`: pushing any branch other than `master` opens a pull request to `master` if there isn't one.
+- `release.yml`: **Release images**, after CI passes on `master` (see [Deploying](#deploying)).
 - `train-model.yml`: **Train bot model**, started by hand (see [Bots › The Train bot model workflow](bots-and-training.md#the-train-bot-model-workflow)).
 
 ## Production settings
 
-`docker-compose.prod.yml` goes on top of `docker-compose.yml` on a real server:
+`docker-compose.prod.yml` goes on top of `docker-compose.yml` on a real server. `scripts/deploy.sh` uses both (see [Deploying](#deploying)); for other commands on the server, `export COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` and load `/etc/holdem/holdem.env` plus `HOLDEM_VERSION` first. It changes this from the local stack:
 
-```bash
-export MAIL_HOST=smtp.example.com   # the SMTP server; MAIL_PORT defaults to 587
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-```
-
-It changes this from the local stack:
+- The app runs the released images (`HOLDEM_VERSION`), nothing is built on the server, and the backup service always runs.
 
 - The backends run with the `prod` Spring profile (`application-prod.yml`): no Swagger UI and no `/v3/api-docs`.
 - Mailpit isn't started; email goes to `MAIL_HOST`/`MAIL_PORT`, which must be set.
 - Postgres, the backends and Loki publish no ports. Grafana (`:3001`) and OpenBao (`:8200`) stay on `127.0.0.1`, to reach over an SSH tunnel. The app stays on `127.0.0.1:3000` until HTTPS puts a proxy on ports 80 and 443 in front of it.
 - `CORS_ALLOWED_ORIGINS` is `PUBLIC_ORIGIN`, by default `https://poker.sanathupadhya.com`.
 
-After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run the `up -d` command above once.
+After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run `./scripts/deploy.sh` with the running commit (`git rev-parse --short HEAD`) once.
+
+## Deploying
+
+Nothing is built on the server. After CI passes on `master`, the **Release images** workflow (`.github/workflows/release.yml`) pushes `ghcr.io/sanath-upadhya/holdem-backend`, `holdem-frontend` and `holdem-backup`, tagged `sha-<7-character commit>` and `master`. A commit without images had red CI (or it is still running). The workflow can also be started by hand for the newest master commit.
+
+### First time on a new server
+
+1. Install Docker with the Compose plugin, and clone the repository to, for example, `/opt/holdem`.
+2. Make the images readable: on GitHub, under the repository's **Packages**, set each `holdem-*` package to public once; or run `docker login ghcr.io` on the server with a token that only has `read:packages`.
+3. Write `/etc/holdem/holdem.env` (settings, not secrets; `chmod 600`):
+   ```bash
+   MAIL_HOST=smtp.example.com
+   MAIL_PORT=587
+   PUBLIC_ORIGIN=https://poker.sanathupadhya.com
+   BACKUP_AGE_RECIPIENT=age1...
+   BACKUP_REMOTE=storagebox:holdem-backups
+   ```
+   and `/etc/holdem/rclone.conf` for the backups (see [Backups](#backups)).
+4. Run `./scripts/deploy.sh`.
+
+### Every deploy
+
+```bash
+cd /opt/holdem
+./scripts/deploy.sh              # the newest master commit
+./scripts/deploy.sh 1a2b3c4      # a given commit, also how to go back to an earlier one
+```
+
+The script checks out the commit (the Compose files and `infra/` configs come from the checkout), pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend. A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
+
+Old images stay on the server; `docker image prune -a --filter until=720h` removes those over 30 days old.
 
 ## Backups
 
