@@ -5,9 +5,9 @@ import { alice, json, mockFetch, renderApp, validSession, withLobby } from '../t
 const EXPECTED_LINKS = [
   ['Facebook', 'https://www.facebook.com/'],
   ['Instagram', 'https://www.instagram.com/'],
-  ['X', 'https://x.com/'],
-  ['LinkedIn', 'https://www.linkedin.com/'],
-  ['GitHub', 'https://github.com/'],
+  ['X', 'https://x.com/sanathupadhya'],
+  ['LinkedIn', 'https://www.linkedin.com/in/sanath-upadhya'],
+  ['GitHub', 'https://github.com/sanath-upadhya'],
 ];
 
 function footer() {

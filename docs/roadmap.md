@@ -10,7 +10,6 @@ Accounts with emailed codes, forgot password and account deletion; profiles and 
 
 | Item | Status |
 |---|---|
-| Point the footer's social links at the real profiles | Open |
 | Mobile app (Capacitor wrapping the same app) | Later. Keep `frontend/src/core/` free of React so it can be reused |
 | A trained bot model that passes acceptance | The Train bot model workflow is being run until a model wins at least 10 bb/100 against Hard both heads-up and six-handed ([Bots › Status](bots-and-training.md#status)) |
 | Hand-history inputs for the model | Planned: about 12 more inputs on what happened earlier in the hand (feature version 2) |

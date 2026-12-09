@@ -5,9 +5,9 @@ import { SocialIcon, type SocialNetwork } from '../ui/SocialIcons';
 const SOCIAL_LINKS: { network: SocialNetwork; label: string; href: string }[] = [
   { network: 'facebook', label: 'Facebook', href: 'https://www.facebook.com/' },
   { network: 'instagram', label: 'Instagram', href: 'https://www.instagram.com/' },
-  { network: 'x', label: 'X', href: 'https://x.com/' },
-  { network: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/' },
-  { network: 'github', label: 'GitHub', href: 'https://github.com/' },
+  { network: 'x', label: 'X', href: 'https://x.com/sanathupadhya' },
+  { network: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/in/sanath-upadhya' },
+  { network: 'github', label: 'GitHub', href: 'https://github.com/sanath-upadhya' },
 ];
 
 /** Read once at load: the copyright year doesn't need to update mid-session. */
