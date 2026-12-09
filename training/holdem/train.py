@@ -60,6 +60,7 @@ class Config:
     hard_share: float = 0.5  # of the opponent seats, when hard_bot is set
     hard_table_sizes: tuple[int, ...] = (2, 2, 2, 2, 3, 4, 5, 6, 6, 6)  # 40% heads-up, like the exam's half
     eval_six_deals: int = 300  # six-handed deals (each played 6 times) per check against Hard
+    confirm_scale: int = 10  # a version that beats the best is checked again on this many times the deals
 
 
 @dataclass
@@ -226,14 +227,15 @@ def evaluate(net: PolicyNet, opponent: PolicyNet, deals: int, seed: int, tables:
     return round(result.bb_per_100(0), 2)
 
 
-def evaluate_hard(net: PolicyNet, hard: HardBots, cfg: Config, seed: int, tables: int = 64) -> dict:
+def evaluate_hard(net: PolicyNet, hard: HardBots, cfg: Config, seed: int, scale: int = 1, tables: int = 64) -> dict:
     """The net's big blinds per 100 hands against the Hard bots, as in the acceptance match:
-    heads-up against style 50, and six-handed against five of mixed styles."""
+    heads-up against style 50, and six-handed against five of mixed styles. The same seed deals
+    the same cards, so versions checked with one seed are compared on the same luck."""
     rng = random.Random(seed)
-    hu = play([net, hard], duplicate_deals(cfg.eval_deals, [0, 1], rng, styles=[50, 50]), rng, None, tables)
+    hu = play([net, hard], duplicate_deals(cfg.eval_deals * scale, [0, 1], rng, styles=[50, 50]), rng, None, tables)
     six = play(
         [net, hard],
-        duplicate_deals(cfg.eval_six_deals, [0, 1, 1, 1, 1, 1], rng, styles=[50, *STYLES]),
+        duplicate_deals(cfg.eval_six_deals * scale, [0, 1, 1, 1, 1, 1], rng, styles=[50, *STYLES]),
         rng,
         None,
         tables,
@@ -312,13 +314,20 @@ def train(
                 pool = [head_start, *[*pool[1:], _snapshot(net)][-(cfg.pool_size - 1) :]]
             if state.rounds % cfg.eval_every == 0:
                 if hard is not None:
-                    vs = evaluate_hard(net, hard, cfg, cfg.seed + state.rounds)
+                    # Every quick check deals the same cards, so versions meet the same luck.
+                    vs = evaluate_hard(net, hard, cfg, cfg.seed)
                     entry["bb_per_100_vs_hard_heads_up"] = vs["hu"]
                     entry["bb_per_100_vs_hard_six_handed"] = vs["six"]
-                    # The exam needs both, so the weaker of the two decides.
+                    # The exam needs both, so the weaker of the two decides. A quick check is still
+                    # a small sample: a version that looks better than the best is played again on
+                    # confirm_scale times the deals (the same for every candidate) before it's kept.
                     if best is None or min(vs["hu"], vs["six"]) > min(best["hu"], best["six"]):
-                        best = {**_snapshot(net), "round": state.rounds, **vs}
-                        entry["best_so_far"] = True
+                        sure = evaluate_hard(net, hard, cfg, cfg.seed + 1, scale=cfg.confirm_scale)
+                        entry["confirmed_heads_up"] = sure["hu"]
+                        entry["confirmed_six_handed"] = sure["six"]
+                        if best is None or min(sure["hu"], sure["six"]) > min(best["hu"], best["six"]):
+                            best = {**_snapshot(net), "round": state.rounds, **sure}
+                            entry["best_so_far"] = True
                 else:
                     opponent = PolicyNet(head_start["hidden"])
                     opponent.load_state_dict(head_start["state"])
@@ -330,12 +339,22 @@ def train(
         hard.close()
     _save(checkpoint, net, opt, state, pool, head_start, best)
     if best is not None:
-        log(f"Keeping round {best['round']}: {best['hu']} bb/100 heads-up, {best['six']} six-handed vs Hard")
+        log(
+            f"Keeping round {best['round']}: {best['hu']} bb/100 heads-up, {best['six']} six-handed vs Hard (confirmed)"
+        )
         state.best = {k: best[k] for k in ("round", "hu", "six")}
         kept = PolicyNet(best["hidden"])
         kept.load_state_dict(best["state"])
         return kept, state
     return net, state
+
+
+def last_net(checkpoint: Path) -> PolicyNet:
+    """The version training stopped at (train() returns the kept one)."""
+    data = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    net = PolicyNet(data["hidden"])
+    net.load_state_dict(data["state"])
+    return net
 
 
 def _save(path: Path, net, opt, state: State, pool, head_start, best=None) -> None:

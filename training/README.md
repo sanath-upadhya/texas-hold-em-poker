@@ -20,8 +20,9 @@ Python code that teaches the practice bots a strategy by playing ("Model" in Adm
      on 2 to 6 handed tables and learn from what won chips (PPO). Progress is saved after every
      round, so a stopped run carries on with `--resume`. With `--hard-bot` (below) half the
      opponent seats are the backend's real Hard bots, 40% of tables are heads-up, every 10 rounds
-     it plays Hard heads-up and six-handed, and the version that did best in the weaker of the
-     two is the one saved.
+     it plays Hard heads-up and six-handed on the same deals each time, and a version that does
+     best in the weaker of the two is confirmed on 10x as many fresh hands before it is kept.
+     When the kept version isn't the last, `last.onnx` is saved too.
 - `holdem/onnx_export.py` saves the model as `model.onnx`, the file the backend runs.
 - `scripts/export-hands.sh` exports recorded hands from Postgres. It takes practice hands from
   `bot_hands` and public-table hands from the hand history. Private tables are left out, and no

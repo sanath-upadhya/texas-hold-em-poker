@@ -76,7 +76,7 @@ The code is in `training/` (Python) and `backend/.../table/bots/model/` (Java). 
 `python -m scripts.train` (`holdem/train.py`) works in two stages:
 
 1. **Head start (imitation).** The model copies the moves in recorded hands, so it starts out playing roughly like the bots and people instead of at random. Hard bots' and people's moves count fully, Medium half, Easy a fifth. On GitHub there is no database, so the head start uses bot-vs-bot hands the backend plays (`BotHandsExport`, 50,000 by default).
-2. **Self-play with PPO.** Rounds of 20,000 hands on 2 to 6-handed tables against the current model, a pool of 8 earlier versions and, with `--hard-bot`, the backend's real Hard bots in half the opponent seats (40% of tables heads-up). After each round the model is nudged toward the moves that won chips (PPO: learning rate 3e-4, clip 0.2, 4 epochs, entropy bonus 0.01). Every 10 rounds it plays Hard heads-up and six-handed, and the version that did best in the weaker of the two is the one saved.
+2. **Self-play with PPO.** Rounds of 20,000 hands on 2 to 6-handed tables against the current model, a pool of 8 earlier versions and, with `--hard-bot`, the backend's real Hard bots in half the opponent seats (40% of tables heads-up). After each round the model is nudged toward the moves that won chips (PPO: learning rate 3e-4, clip 0.2, 4 epochs, entropy bonus 0.01). Every 10 rounds it plays Hard heads-up and six-handed, on the same deals each time so versions are compared fairly. A version that beats the best so far in the weaker of the two is checked again on 10 times as many fresh deals (`confirm_scale`) and kept only if it still wins there, so one lucky check can't pick it. When the kept version isn't the last one, the last is saved as `last.onnx` too.
 
 The Hard bots aren't copied into Python: `holdem/hard_bots.py` starts the backend's `HardBotServer` (a test class) in one Java process per worker and sends it decisions as JSON lines, so training plays exactly the bots the acceptance match plays.
 
@@ -85,7 +85,7 @@ Progress is checkpointed after every round, so a stopped run carries on with `--
 ### Export and acceptance
 
 - `holdem/onnx_export.py` saves the model as `model.onnx`, which records the feature version it reads.
-- **Acceptance match** (`ModelAcceptanceTest`): 200,000 duplicate hands on the real Java engine against the Hard bots, half heads-up and half six-handed. Duplicate means each deal is replayed once per seating, so the cards even out and only the decisions differ. The model must win **at least 10 big blinds per 100 hands in both**, or it isn't published.
+- **Acceptance match** (`ModelAcceptanceTest`): 200,000 duplicate hands on the real Java engine against the Hard bots, half heads-up and half six-handed. Duplicate means each deal is replayed once per seating, so the cards even out and only the decisions differ. The model must win **at least 10 big blinds per 100 hands in both**, or it isn't published. When training saved `last.onnx`, the workflow plays the acceptance match with both and publishes the one with the better weaker result.
 
 ### The Train bot model workflow
 

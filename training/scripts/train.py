@@ -25,7 +25,7 @@ from pathlib import Path
 from holdem.features import FEATURE_VERSION
 from holdem.onnx_export import check, export
 from holdem.records import read, replay_all
-from holdem.train import Config, train
+from holdem.train import Config, last_net, train
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
 
@@ -71,6 +71,16 @@ def main(argv: list[str]) -> int:
     if diff > 1e-4:
         print(f"ONNX output differs from PyTorch by {diff}", file=sys.stderr)
         return 1
+    # When an earlier version was kept, also save the last one: the workflow gives both the
+    # acceptance match and publishes the better.
+    last_path = args.out / "last.onnx"
+    last_path.unlink(missing_ok=True)
+    if state.best is not None and state.best["round"] != state.rounds:
+        last = last_net(checkpoint)
+        export(last, last_path, {"rounds": str(state.rounds), "hands": str(state.hands)})
+        if check(last, last_path) > 1e-4:
+            print("ONNX output of the last version differs from PyTorch", file=sys.stderr)
+            return 1
     report = {
         "featureVersion": FEATURE_VERSION,
         "config": asdict(cfg),
