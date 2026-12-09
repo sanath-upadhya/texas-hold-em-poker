@@ -3,6 +3,7 @@ package com.poker.holdem.auth;
 import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.LoginRequest;
 import com.poker.holdem.auth.dto.UserResponse;
+import com.poker.holdem.auth.limit.LoginLimiter;
 import com.poker.holdem.config.AuthProperties;
 import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.Avatar;
@@ -34,6 +35,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokens;
     private final AuthProperties props;
+    private final LoginLimiter loginLimiter;
 
     /**
      * Hash compared against when the user doesn't exist, so a login for an unknown user takes as
@@ -42,12 +44,14 @@ public class AuthService {
     private final String dummyHash;
 
     public AuthService(UserRepository users, ChipTransactionRepository transactions,
-                       PasswordEncoder passwordEncoder, TokenService tokens, AuthProperties props) {
+                       PasswordEncoder passwordEncoder, TokenService tokens, AuthProperties props,
+                       LoginLimiter loginLimiter) {
         this.users = users;
         this.transactions = transactions;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
         this.props = props;
+        this.loginLimiter = loginLimiter;
         this.dummyHash = passwordEncoder.encode("timing-equalisation-dummy-password");
     }
 
@@ -91,28 +95,37 @@ public class AuthService {
         return authResponse(user);
     }
 
-    /** Logs in by username or email. */
+    /**
+     * Logs in by username or email. Too many failures for the account or from {@code ip} answer 429
+     * before the password is checked ({@link LoginLimiter}).
+     */
     @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, String ip) {
         String login = request.login().trim();
-        if (passwordBytes(request.password()) > MAX_PASSWORD_BYTES) {
-            log.info("Login failed: login={} reason=password-too-long", LogValues.loginName(login));
-            throw new InvalidCredentialsException();
-        }
         // Usernames can't contain '@', so this tells the two apart.
         Optional<UserEntity> user = login.contains("@")
                 ? users.findByEmailIgnoreCase(login)
                 : users.findByUsernameIgnoreCase(login);
+        String limitKey = LoginLimiter.accountKey(user.map(u -> u.getId().toString()).orElse(null), login);
+        loginLimiter.check(limitKey, LogValues.loginName(login), ip);
 
+        if (passwordBytes(request.password()) > MAX_PASSWORD_BYTES) {
+            log.info("Login failed: login={} reason=password-too-long", LogValues.loginName(login));
+            loginLimiter.recordFailure(limitKey, ip);
+            throw new InvalidCredentialsException();
+        }
         if (user.isEmpty()) {
             passwordEncoder.matches(request.password(), dummyHash);
             log.info("Login failed: login={} reason=unknown-user", LogValues.loginName(login));
+            loginLimiter.recordFailure(limitKey, ip);
             throw new InvalidCredentialsException();
         }
         if (!passwordEncoder.matches(request.password(), user.get().getPasswordHash())) {
             log.info("Login failed: user={} reason=wrong-password", user.get().getUsername());
+            loginLimiter.recordFailure(limitKey, ip);
             throw new InvalidCredentialsException();
         }
+        loginLimiter.recordSuccess(limitKey);
         if (user.get().getLockedAt() != null) {
             log.info("Login refused: user={} reason=locked", user.get().getUsername());
             throw new AccountLockedException();

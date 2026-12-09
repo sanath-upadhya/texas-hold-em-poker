@@ -19,7 +19,7 @@ The backend serves a JSON REST API under `/api` and one WebSocket at `/ws`. This
 | `POST /register` | Step 1 of sign-up: `username` (3–32 letters, digits or `_`), `email`, `password` (8–72 characters). Emails a 6-digit code; `202` with `registrationId` |
 | `POST /register/verify` | Step 2: `registrationId` and `code`. Creates the account (50,000 chips, random avatar) and logs in; `201` with the token and user |
 | `POST /register/resend` | A new code (at most one per 60 s and 5 per hour per address) |
-| `POST /login` | `login` (username or email) and `password`; `401` for any wrong combination, `403` if the account is locked |
+| `POST /login` | `login` (username or email) and `password`; `401` for any wrong combination, `403` if the account is locked, `429` with `retryAfterSeconds` after 10 failures for the account or 30 from the address in 15 minutes |
 | `POST /password-reset` | Emails a reset code. Unknown addresses get the same answer and no email |
 | `POST /password-reset/confirm` | Code and new password |
 | `POST /password-reset/resend` | A new reset code, same limits as registration |

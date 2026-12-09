@@ -12,6 +12,7 @@ import com.poker.holdem.auth.dto.ResendResetCodeRequest;
 import com.poker.holdem.auth.dto.ResetPasswordRequest;
 import com.poker.holdem.auth.registration.RegistrationService;
 import com.poker.holdem.auth.reset.PasswordResetService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -79,8 +80,12 @@ public class AuthController {
         return passwordResetService.resend(request.resetId());
     }
 
+    /**
+     * 429 with {@code retryAfterSeconds} after too many failed logins for the account or from this
+     * address ({@code app.login-limit}).
+     */
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        return authService.login(request, http.getRemoteAddr());
     }
 }

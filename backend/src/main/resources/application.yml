@@ -56,6 +56,15 @@ app:
     jwt-secret: ${JWT_SECRET:}
     token-ttl: 4h
     signup-bonus-chips: 50000
+  login-limit:
+    # After this many failed logins for one account, or from one address, within `window`, login
+    # answers 429 until the window (counted from the first failure) ends. Counts are kept in Valkey
+    # when app.bus.valkey-url is set, so every server shares them. A correct password clears the
+    # account's count.
+    enabled: true
+    account-failures: 10
+    ip-failures: 30
+    window: 15m
   top-up:
     # Free chips for players who run low: under `threshold` chips in all (balance plus chips at
     # tables), they can top back up to `top-up-to`, once per `cooldown` from the last top-up.
