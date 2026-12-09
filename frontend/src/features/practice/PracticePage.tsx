@@ -100,7 +100,11 @@ function Setup({ options, replacing }: { options: PracticeOptionsResponse; repla
     <>
       <div className="grid gap-6 md:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-6">
-          <Field label="Bots" hint={`Up to ${options.maxBots}, for a table of ${count + 1}`}>
+          <Field
+            label="Bots"
+            tour="practice-bots"
+            hint={`Up to ${options.maxBots}, for a table of ${count + 1}`}
+          >
             <div className="inline-flex items-center gap-2">
               <StepButton
                 label="Fewer bots"
@@ -122,7 +126,7 @@ function Setup({ options, replacing }: { options: PracticeOptionsResponse; repla
             </div>
           </Field>
 
-          <Field label="Difficulty">
+          <Field label="Difficulty" tour="practice-difficulty">
             <Segmented
               label="Difficulty"
               options={options.difficulties.map((d) => ({
@@ -139,7 +143,7 @@ function Setup({ options, replacing }: { options: PracticeOptionsResponse; repla
             />
           </Field>
 
-          <Field label="Style" hint="How often bots bet, raise and bluff">
+          <Field label="Style" tour="practice-style" hint="How often bots bet, raise and bluff">
             <StyleSlider
               value={style}
               mixed={!!mixed}
@@ -152,6 +156,7 @@ function Setup({ options, replacing }: { options: PracticeOptionsResponse; repla
 
           <Field
             label="Blinds"
+            tour="practice-blinds"
             hint={
               blinds &&
               `Everyone starts with ${formatChips(blinds.bigBlind * options.startingBigBlinds)} practice chips (${options.startingBigBlinds} big blinds)`
@@ -170,6 +175,7 @@ function Setup({ options, replacing }: { options: PracticeOptionsResponse; repla
 
           <Field
             label="Clock"
+            tour="practice-clock"
             hint={
               clock &&
               (clock.actionSeconds === 0
@@ -188,6 +194,7 @@ function Setup({ options, replacing }: { options: PracticeOptionsResponse; repla
 
         <section
           aria-labelledby="lineup-heading"
+          data-tour="practice-lineup"
           className="flex flex-col gap-3 self-start rounded-2xl border border-border bg-surface p-4"
         >
           <div className="flex items-center justify-between gap-3">
@@ -238,6 +245,7 @@ function Setup({ options, replacing }: { options: PracticeOptionsResponse; repla
       <div className="flex flex-col items-center gap-2 md:items-end">
         <Button
           className="w-full px-8 text-base md:w-auto"
+          data-tour="practice-start"
           loading={start.isPending}
           disabled={!blinds || !clock}
           onClick={() => start.mutate()}

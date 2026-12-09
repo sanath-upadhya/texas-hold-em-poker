@@ -19,6 +19,8 @@ export interface TourValues {
   topUp?: { threshold: number; topUpTo: number };
   /** The first stake level in the lobby (the first Play button). */
   level?: { smallBlind: number; bigBlind: number; maxBuyIn: number };
+  /** At a table: whether the player has a seat there, and whether it's a practice table. */
+  table?: { seated: boolean; practice: boolean };
   /** From `sm` up; phones have no ? button in the header. */
   wide: boolean;
 }
@@ -32,12 +34,17 @@ export interface TourStep {
 
 export interface TourDefinition {
   id: TourId;
-  /** The page it belongs to (the ? button shows there). */
-  path: string;
+  /** The page it belongs to (the ? button shows there): a path, or a pattern for tables. */
+  path: string | RegExp;
   /** Name on the profile's Help card. */
   name: string;
-  /** Text of the welcome card offered before the first step, when the tour starts by itself. */
-  welcome: (v: TourValues) => string;
+  /** The welcome card offered before the first step when the tour starts by itself. */
+  welcome?: {
+    eyebrow: (v: TourValues) => string;
+    body: (v: TourValues) => string;
+    /** How to take the tour again, under the buttons. */
+    again: (v: TourValues) => string;
+  };
   steps: TourStep[];
 }
 
@@ -48,8 +55,15 @@ const LOBBY: TourDefinition = {
   id: 'lobby',
   path: '/lobby',
   name: 'Lobby tour',
-  welcome: (v) =>
-    `${v.balance === undefined ? 'You have free play chips' : `You have ${chips(v.balance)} play chips`} to start with. Want a quick look around? It takes about a minute, and you can stop at any step.`,
+  welcome: {
+    eyebrow: (v) => (v.username ? `Welcome, ${v.username}` : 'Welcome'),
+    body: (v) =>
+      `${v.balance === undefined ? 'You have free play chips' : `You have ${chips(v.balance)} play chips`} to start with. Want a quick look around? It takes about a minute, and you can stop at any step.`,
+    again: (v) =>
+      v.wide
+        ? 'You can start it again from ? at the top.'
+        : 'You can start it again from Help on your profile.',
+  },
   steps: [
     {
       targets: ['balance'],
@@ -118,20 +132,221 @@ const LOBBY: TourDefinition = {
       title: 'Need this again?',
       body: (v) =>
         v.wide
-          ? 'Press ? at the top of the lobby to take this tour again.'
+          ? 'Press ? at the top of any page for a tour of that page.'
           : 'Open your profile and tap Lobby tour under Help to take this tour again.',
     },
   ],
 };
 
-export const TOURS: Partial<Record<TourId, TourDefinition>> = { lobby: LOBBY };
+const TABLE: TourDefinition = {
+  id: 'table',
+  path: /^\/tables\/-?\d+$/,
+  name: 'Table tour',
+  welcome: {
+    eyebrow: () => 'First time at a table?',
+    body: () =>
+      "Want a quick look at what's what? It takes under a minute. If it's your turn meanwhile, the tour steps aside until you've moved.",
+    again: () => 'You can start it again from ? at the top.',
+  },
+  steps: [
+    {
+      targets: ['felt'],
+      title: 'The table',
+      body: (v) =>
+        'Everyone at the table with their chips, the cards in the middle and the pot. The seat with the ring is the player to act, with their clock.' +
+        (v.table && !v.table.seated
+          ? ' Tap an empty seat to sit down and choose how much to buy in with.'
+          : ''),
+    },
+    {
+      targets: ['hero-cards'],
+      title: 'Your cards',
+      body: () =>
+        'Only you see these two cards. Make your best five-card hand with the ones in the middle.',
+    },
+    {
+      targets: ['your-move'],
+      title: 'Your move',
+      body: () =>
+        "When it's your turn your clock starts and the buttons appear: Fold gives up the hand, Check or Call stays in, Bet or Raise puts in more. When the clock runs out your time bank takes over; when that runs out too, you check if you can, or fold.",
+    },
+    {
+      targets: ['chat'],
+      title: 'Table chat',
+      body: () =>
+        'Talk to the table. Tap a name to mute someone; only you stop seeing their messages.',
+    },
+    {
+      targets: ['last-hand'],
+      title: 'Last hand',
+      body: () =>
+        'Look back at the hand that just finished, in a new tab, without leaving your seat.',
+    },
+    {
+      targets: ['seat-buttons'],
+      title: 'Taking a break',
+      body: (v) =>
+        v.table?.practice
+          ? 'Sit out to skip hands and keep your seat. End practice closes this table.'
+          : 'Sit out to skip hands and keep your seat. Leave after this hand stands you up when the hand ends, and your chips go back to your balance.',
+    },
+    {
+      targets: ['back'],
+      title: 'Leaving',
+      body: (v) =>
+        v.table?.practice
+          ? 'Back to the practice page. Your practice table keeps running for a while, so you can come back to it.'
+          : "Back to the lobby. If you're in a hand, you're asked first, so you never leave by accident.",
+    },
+  ],
+};
+
+const PRACTICE: TourDefinition = {
+  id: 'practice',
+  path: '/practice',
+  name: 'Practice tour',
+  steps: [
+    {
+      targets: ['practice-bots'],
+      title: 'Bots',
+      body: () => 'How many bots sit with you. More bots means more hands to beat.',
+    },
+    {
+      targets: ['practice-difficulty'],
+      title: 'Difficulty',
+      body: () =>
+        'Easy bots play by simple rules. Medium and Hard work out their odds, and Hard also thinks about what you might be holding.',
+    },
+    {
+      targets: ['practice-style'],
+      title: 'Style',
+      body: () => 'From cautious to aggressive: how often the bots bet, raise and bluff.',
+    },
+    {
+      targets: ['practice-blinds'],
+      title: 'Blinds',
+      body: () =>
+        'The stakes. Everyone starts with the same stack of practice chips, and you can rebuy for free if you run out.',
+    },
+    {
+      targets: ['practice-clock'],
+      title: 'Clock',
+      body: () => 'How long each move may take. With no clock you can take as long as you like.',
+    },
+    {
+      targets: ['practice-lineup'],
+      title: 'Your opponents',
+      body: () => 'The bots you will play. Mix em up gives each one its own difficulty and style.',
+    },
+    {
+      targets: ['practice-start'],
+      title: 'Start practice',
+      body: () =>
+        'Deals you in with practice chips. Your real chip balance is never touched, and these hands stay out of your history and the leaderboard.',
+    },
+  ],
+};
+
+const PROFILE: TourDefinition = {
+  id: 'profile',
+  path: '/profile',
+  name: 'Profile tour',
+  steps: [
+    {
+      targets: ['profile-details'],
+      title: 'Your details',
+      body: () => 'Your name, email, chips and when you joined. Change your password here.',
+    },
+    {
+      targets: ['profile-friends'],
+      title: 'Friends',
+      body: () =>
+        'Find players by name, send friend requests and see who is online. Appear offline hides your status from your friends.',
+    },
+    {
+      targets: ['profile-chat'],
+      title: 'Table chat',
+      body: () => "Turn table chat on or off, and manage the players you've muted.",
+    },
+    {
+      targets: ['profile-avatar'],
+      title: 'Avatar',
+      body: () => 'Pick how other players see you at the table.',
+    },
+    {
+      targets: ['profile-help'],
+      title: 'Help',
+      body: () => 'Take any tour again.',
+    },
+    {
+      targets: ['profile-delete'],
+      title: 'Delete account',
+      body: () => 'Deletes your account for good. It asks for your password first.',
+    },
+  ],
+};
+
+const HISTORY: TourDefinition = {
+  id: 'history',
+  path: '/history',
+  name: 'History tour',
+  steps: [
+    {
+      targets: ['history-stats'],
+      title: 'Your totals',
+      body: () => 'Hands played, hands won and chips won or lost, across all your table hands.',
+    },
+    {
+      targets: ['history-hand', 'history-empty'],
+      title: 'Your hands',
+      body: () =>
+        'Newest first, with your cards and what you won or lost. Open a hand to replay it street by street. Practice hands are not saved.',
+    },
+  ],
+};
+
+const LEADERBOARD: TourDefinition = {
+  id: 'leaderboard',
+  path: '/leaderboard',
+  name: 'Leaderboard tour',
+  steps: [
+    {
+      targets: ['leaderboard-period'],
+      title: 'Period',
+      body: () =>
+        'This week, this month or all time. The line beside it says when the period starts over.',
+    },
+    {
+      targets: ['leaderboard-you'],
+      title: 'Your spot',
+      body: () => "Where you rank and how many chips you've won or lost in this period.",
+    },
+    {
+      targets: ['leaderboard-ranks'],
+      title: 'The rankings',
+      body: () =>
+        'Players ranked by chips won at the public tables. Practice and private-table hands do not count.',
+    },
+  ],
+};
+
+export const TOURS: Partial<Record<TourId, TourDefinition>> = {
+  lobby: LOBBY,
+  table: TABLE,
+  practice: PRACTICE,
+  profile: PROFILE,
+  history: HISTORY,
+  leaderboard: LEADERBOARD,
+};
 
 /** The tours the app has, in the order the profile's Help card lists them. */
-export const TOUR_LIST: TourDefinition[] = [LOBBY];
+export const TOUR_LIST: TourDefinition[] = [LOBBY, TABLE, PRACTICE, PROFILE, HISTORY, LEADERBOARD];
 
 /** The tour of the page at `pathname`, if it has one. */
 export function tourForPath(pathname: string): TourDefinition | undefined {
-  return TOUR_LIST.find((t) => t.path === pathname);
+  return TOUR_LIST.find((t) =>
+    typeof t.path === 'string' ? t.path === pathname : t.path.test(pathname),
+  );
 }
 
 /**

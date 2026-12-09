@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { alice, json, mockFetch, renderApp, validSession, withLobby } from '../../test/helpers';
 
@@ -103,7 +103,7 @@ describe('guided tour', () => {
 
   it('has no ? button on pages without a tour', async () => {
     mockServer(alice);
-    renderApp('/leaderboard', validSession());
+    renderApp('/rules', validSession());
 
     expect((await screen.findAllByRole('link', { name: 'Lobby' })).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Tour this page' })).not.toBeInTheDocument();
@@ -129,5 +129,48 @@ describe('guided tour', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(markedSeen(fetch)).toBe(1));
+  });
+
+  it('has a tour of the profile, history and leaderboard pages', async () => {
+    mockFetch((url) => {
+      if (url === '/api/hands/stats')
+        return json(200, { handsPlayed: 0, handsWon: 0, netResult: 0, biggestPot: 0 });
+      if (url.startsWith('/api/hands')) return json(200, { hands: [], nextBefore: null });
+      if (url === '/api/friends')
+        return json(200, { pollSeconds: 30, friends: [], received: [], sent: [] });
+      if (url === '/api/private-tables/invitations')
+        return json(200, { pollSeconds: 30, invites: [] });
+      return json(200, alice);
+    });
+    const { user } = renderApp('/profile', validSession());
+
+    await user.click(await screen.findByRole('button', { name: 'Tour this page' }));
+    expect(await screen.findByRole('dialog', { name: 'Your details' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('dialog', { name: 'Friends' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('button', { name: 'History tour' }));
+    expect(await screen.findByRole('dialog', { name: 'Your totals' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    // No hands yet: it points at the empty list instead.
+    expect(await screen.findByRole('dialog', { name: 'Your hands' })).toBeInTheDocument();
+  });
+
+  it("lists every page's tour on the profile's Help card", async () => {
+    mockServer(alice);
+    renderApp('/profile', validSession());
+
+    const help = await screen.findByRole('region', { name: 'Help' });
+    for (const name of [
+      'Lobby tour',
+      'Practice tour',
+      'Profile tour',
+      'History tour',
+      'Leaderboard tour',
+    ]) {
+      expect(within(help).getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(help).toHaveTextContent('The table tour: press ? at the top of any table.');
   });
 });

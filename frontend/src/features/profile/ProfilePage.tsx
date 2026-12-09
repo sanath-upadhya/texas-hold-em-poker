@@ -125,6 +125,7 @@ function ProfileContent({ user }: { user: UserResponse }) {
     <>
       <section
         aria-label="Your details"
+        data-tour="profile-details"
         className="flex flex-col items-center gap-5 rounded-2xl border border-border bg-surface p-5 text-center sm:flex-row sm:text-left md:p-6"
       >
         <Avatar avatar={selected} username={user.username} className="size-24" />
@@ -189,7 +190,7 @@ function ProfileContent({ user }: { user: UserResponse }) {
 
       <ProfileChatSection me={user} />
 
-      <form onSubmit={onSubmit} className="flex flex-col gap-5">
+      <form onSubmit={onSubmit} className="flex flex-col gap-5" data-tour="profile-avatar">
         <div>
           <h2 className="text-xl font-semibold">Avatar</h2>
           <p className="text-[15px] text-muted">Pick how other players see you at the table.</p>
@@ -391,7 +392,11 @@ function DeleteAccountSection({ chipBalance }: { chipBalance: number }) {
       : undefined;
 
   return (
-    <section aria-labelledby="delete-account-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="delete-account-heading"
+      data-tour="profile-delete"
+      className="flex flex-col gap-3"
+    >
       <p className="text-[13px] font-semibold uppercase tracking-[.08em] text-danger-text">
         Danger zone
       </p>

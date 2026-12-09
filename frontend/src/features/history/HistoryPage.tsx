@@ -26,7 +26,7 @@ function Stats() {
   if (!stats.data) return null;
   const { handsPlayed, handsWon, netResult } = stats.data;
   return (
-    <dl className="flex gap-2 md:gap-3">
+    <dl className="flex gap-2 md:gap-3" data-tour="history-stats">
       <Stat label="Hands played" value={formatChips(handsPlayed)} />
       <Stat label="Hands won" value={formatChips(handsWon)} />
       <Stat label="Net chips" value={signedChips(netResult)} tone={resultColor(netResult)} />
@@ -105,7 +105,10 @@ export function HistoryPage() {
       {hands.isError && <Alert tone="error">{hands.error.message}</Alert>}
       {hands.isPending && <p className="text-muted">Loading your hands…</p>}
       {hands.isSuccess && all.length === 0 && (
-        <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface p-5">
+        <div
+          data-tour="history-empty"
+          className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface p-5"
+        >
           <p className="text-text-2">
             No hands yet. Hands you play at the lobby&apos;s tables show up here.
           </p>
@@ -125,7 +128,7 @@ export function HistoryPage() {
           </h2>
           <ul className="flex flex-col gap-2">
             {g.hands.map((h) => (
-              <li key={h.id}>
+              <li key={h.id} data-tour="history-hand">
                 <HandRow hand={h} />
               </li>
             ))}
