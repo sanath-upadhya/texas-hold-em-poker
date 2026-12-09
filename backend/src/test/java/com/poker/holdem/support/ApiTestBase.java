@@ -1,5 +1,7 @@
 package com.poker.holdem.support;
 
+import com.poker.holdem.auth.limit.FailureCounter;
+import com.poker.holdem.auth.limit.LocalFailureCounter;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,10 +30,15 @@ public abstract class ApiTestBase {
 
     @Autowired protected RecordingEmailSender emails;
     @Autowired protected MutableClock clock;
+    @Autowired private FailureCounter loginFailures;
 
     @BeforeEach
     void resetTestDoubles() {
         emails.reset();
         clock.reset();
+        // Failed logins aren't rolled back with the transaction; start each test with none.
+        if (loginFailures instanceof LocalFailureCounter local) {
+            local.clear();
+        }
     }
 }

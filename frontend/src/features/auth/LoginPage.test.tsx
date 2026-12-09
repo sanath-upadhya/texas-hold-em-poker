@@ -36,6 +36,26 @@ describe('LoginPage', () => {
     expect(router.state.location.pathname).toBe('/login');
   });
 
+  it('shows how long to wait after too many failed attempts', async () => {
+    mockFetch(() =>
+      json(429, {
+        status: 429,
+        detail: 'Too many failed sign-in attempts. Try again in 15 minutes.',
+        retryAfterSeconds: 900,
+      }),
+    );
+    const { user, router } = renderApp('/login');
+
+    await user.type(screen.getByLabelText('Username or email'), 'alice');
+    await user.type(screen.getByLabelText('Password'), 'correct-horse');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many failed sign-in attempts. Try again in 15 minutes.',
+    );
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
   it('checks for empty fields before calling the server', async () => {
     const fetch = mockFetch(() => json(500, {}));
     const { user } = renderApp('/login');
