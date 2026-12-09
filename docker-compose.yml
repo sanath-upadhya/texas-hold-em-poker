@@ -18,7 +18,7 @@
 # stored in OpenBao. Containers receive them through Docker volumes.
 
 # Every long-running service restarts after a crash or a reboot of Docker (`restart:
-# unless-stopped`) and has a memory limit. The limits add up to about 6.1 GB in production, which
+# unless-stopped`) and has a memory limit. The limits add up to about 6.4 GB in production, which
 # leaves the rest of an 8 GB server to the system and Postgres' file cache. After a reboot, run
 # `docker compose up -d` once: OpenBao comes back sealed and only openbao-init unseals it.
 #
@@ -200,6 +200,29 @@ services:
       backend-2:
         condition: service_healthy
 
+  # Nightly database backups, encrypted with age (infra/backup/backup.sh). Locally only with
+  # `--profile backup` (and BACKUP_AGE_RECIPIENT set); docker-compose.prod.yml always runs it and
+  # copies every backup off the machine. Make one now: docker compose exec backup backup.sh
+  backup:
+    build: ./infra/backup
+    profiles: ["backup"]
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    environment:
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_AT: ${BACKUP_AT:-03:30}
+    volumes:
+      - db-secrets:/run/secrets/db:ro
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
   # ---- Centralised logs: Alloy (shipper) -> Loki (store) -> Grafana (search, dashboards) --------
   # All three are open source (Loki and Grafana: AGPL-3.0, Alloy: Apache-2.0) and free.
 
@@ -279,6 +302,7 @@ volumes:
   backend-credentials:
   db-secrets:
   holdem-pgdata:
+  backups:
   backend-logs:
   bot-models:
   grafana-secrets:

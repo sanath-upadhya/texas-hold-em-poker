@@ -1,0 +1,25 @@
+# Example rclone configuration for the off-machine copies. Copy it to /etc/holdem/rclone.conf on
+# the server (chmod 600, owned by root), fill in your details, and set BACKUP_REMOTE to the
+# section name plus a folder, e.g. BACKUP_REMOTE=storagebox:holdem-backups.
+# Never commit the filled-in file. Passwords must be in rclone's obscured form:
+#   docker compose run --rm --no-deps --entrypoint rclone backup obscure 'the-password'
+
+# Hetzner Storage Box over SFTP (port 23). An SSH key is better than a password: put the private
+# key at /etc/holdem/storagebox-key and mount it next to this file, or use pass = below.
+[storagebox]
+type = sftp
+host = uXXXXXX.your-storagebox.de
+port = 23
+user = uXXXXXX
+pass = OBSCURED-PASSWORD
+shell_type = unix
+md5sum_command = none
+sha1sum_command = none
+
+# Any S3-compatible storage (Hetzner Object Storage, Backblaze B2, AWS S3, ...).
+[s3]
+type = s3
+provider = Other
+endpoint = https://fsn1.your-objectstorage.com
+access_key_id = ACCESS-KEY
+secret_access_key = SECRET-KEY

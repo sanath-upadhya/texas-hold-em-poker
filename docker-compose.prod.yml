@@ -18,6 +18,11 @@
 #   MAIL_HOST       SMTP server (required)
 #   MAIL_PORT       SMTP port (default 587)
 #   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com)
+#   BACKUP_AGE_RECIPIENT   age public key the nightly backups are encrypted to (required)
+#   BACKUP_REMOTE          rclone destination off the machine, e.g. storagebox:holdem-backups
+#                          (required); its credentials are in /etc/holdem/rclone.conf, or the
+#                          file named by BACKUP_RCLONE_CONFIG (see infra/backup/rclone.conf.example)
+#   BACKUP_AT              when the nightly backup runs, HH:MM UTC (default 03:30)
 
 x-prod-backend-env: &prod-backend-env
   SPRING_PROFILES_ACTIVE: prod
@@ -48,6 +53,16 @@ services:
 
   db:
     ports: !reset []
+
+  # Always on in production, and every backup goes off the machine.
+  backup:
+    profiles: !reset []
+    environment:
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT to the age public key for backups}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:?Set BACKUP_REMOTE to the rclone destination for backups}
+      RCLONE_CONFIG: /config/rclone.conf
+    volumes:
+      - ${BACKUP_RCLONE_CONFIG:-/etc/holdem/rclone.conf}:/config/rclone.conf:ro
 
   loki:
     ports: !reset []
