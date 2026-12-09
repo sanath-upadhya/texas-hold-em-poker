@@ -24,7 +24,11 @@ export function PrivateTablesSection() {
   const hosting = mine.data?.some((t) => t.host) ?? false;
 
   return (
-    <section aria-labelledby="private-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="private-heading"
+      data-tour="private-tables"
+      className="flex flex-col gap-3"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2
           id="private-heading"

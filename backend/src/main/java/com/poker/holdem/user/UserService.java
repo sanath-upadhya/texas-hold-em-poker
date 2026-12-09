@@ -13,6 +13,7 @@ import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,6 +78,20 @@ public class UserService {
             log.info("Appear offline changed: user={} appearOffline={}", user.getUsername(), appearOffline);
         }
         return UserResponse.from(user);
+    }
+
+    /**
+     * Remembers that the user finished or closed a guided tour, so the app doesn't start it by
+     * itself again. 404 for an unknown tour id; marking one twice is fine.
+     */
+    @Transactional
+    public UserResponse markTourSeen(UUID userId, String tourId) {
+        Tour tour = Tour.fromId(tourId).orElseThrow(() -> new NoSuchElementException("No such tour."));
+        String username = find(userId).getUsername();
+        if (users.markTourSeen(userId, tour.id()) > 0) {
+            log.info("Tour seen: user={} tour={}", username, tour.id());
+        }
+        return UserResponse.from(find(userId));
     }
 
     /** Shows or hides table chat for the user. */

@@ -39,7 +39,7 @@ erDiagram
 
 | Table | What it holds |
 |---|---|
-| `users` | Username, email, BCrypt password hash, `chip_balance`, `avatar`, `role` (`PLAYER`, `ANALYTICS`, `ADMIN`), `last_top_up_at`, `last_seen_at`, `appear_offline_since`, `show_table_chat`, `locked_at`, `deleted_at`. A deleted account keeps its row with its name and email anonymised, so hand history and the leaderboard stay whole |
+| `users` | Username, email, BCrypt password hash, `chip_balance`, `avatar`, `role` (`PLAYER`, `ANALYTICS`, `ADMIN`), `last_top_up_at`, `last_seen_at`, `appear_offline_since`, `show_table_chat`, `tours_seen` (guided tours finished or closed), `locked_at`, `deleted_at`. A deleted account keeps its row with its name and email anonymised, so hand history and the leaderboard stay whole |
 | `pending_registrations` | Sign-ups waiting for their emailed code (the code hashed, its expiry, wrong attempts, sends this hour). Removed when verified or expired |
 | `password_resets` | Password reset codes, same shape |
 | `chip_transactions` | Every change to a balance: `DEPOSIT`, `BUY_IN`, `CASH_OUT`, `BONUS` (sign-up), `TOP_UP`, `ADJUSTMENT` (by an admin, with a `note`), with `balance_after` |

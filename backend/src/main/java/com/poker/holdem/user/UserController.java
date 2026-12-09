@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -61,6 +62,16 @@ public class UserController {
     public UserResponse tableChat(@AuthenticationPrincipal Jwt jwt,
                                   @Valid @RequestBody TableChatSettingRequest request) {
         return userService.setShowTableChat(userId(jwt), request.showTableChat());
+    }
+
+    /**
+     * Remembers that the user finished or closed a guided tour ({@code lobby}, {@code table},
+     * {@code practice}, {@code profile}, {@code history}, {@code leaderboard}), so the app doesn't
+     * start it by itself again on any device. 404 for another id.
+     */
+    @PutMapping("/me/tours/{tour}")
+    public UserResponse tourSeen(@AuthenticationPrincipal Jwt jwt, @PathVariable String tour) {
+        return userService.markTourSeen(userId(jwt), tour);
     }
 
     /**

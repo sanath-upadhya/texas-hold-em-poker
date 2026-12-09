@@ -92,6 +92,12 @@ export function createEndpoints(api: ApiClient) {
         method: 'PUT',
         json: { appearOffline },
       }),
+    /**
+     * Remembers that the user finished or closed a guided tour, so it doesn't start by itself
+     * again on any device; returns the updated user.
+     */
+    markTourSeen: (tour: string) =>
+      api<UserResponse>(`/api/users/me/tours/${encodeURIComponent(tour)}`, { method: 'PUT' }),
     /** Needs the current password; a wrong one is a 400 field error on `currentPassword`. */
     changePassword: (body: ChangePasswordRequest) =>
       api<void>('/api/users/me/password', { method: 'PUT', json: body }),

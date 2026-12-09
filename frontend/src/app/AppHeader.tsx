@@ -40,6 +40,7 @@ function Tabs({
           >
             <NavLink
               to={tab.to}
+              data-tour={`tab-${tab.to.slice(1)}`}
               className={({ isActive }) =>
                 `flex h-full min-h-11 items-center justify-center border-b-2 px-2 text-[15px] sm:px-4 font-semibold transition-colors ${
                   isActive
@@ -90,6 +91,7 @@ export function AppHeader({
   friendRequests = 0,
   staff = false,
   admin = false,
+  onTour,
   onLogout,
 }: {
   username?: string;
@@ -103,6 +105,8 @@ export function AppHeader({
   staff?: boolean;
   /** Admin: adds the Admin tab from `lg` up. */
   admin?: boolean;
+  /** Starts this page's guided tour: a ? button from `sm` up, on pages that have a tour. */
+  onTour?: () => void;
   onLogout: () => void;
 }) {
   return (
@@ -115,6 +119,7 @@ export function AppHeader({
         <div className="flex items-center gap-2 md:gap-3.5">
           {balance !== undefined && (
             <div
+              data-tour="balance"
               className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 md:gap-2 md:px-3"
               title="Chip balance"
             >
@@ -128,6 +133,7 @@ export function AppHeader({
           {username && (
             <NavLink
               to="/profile"
+              data-tour="profile"
               aria-label={
                 friendRequests > 0
                   ? `Your profile, ${friendRequests === 1 ? '1 friend request' : `${friendRequests} friend requests`}`
@@ -150,6 +156,18 @@ export function AppHeader({
               </span>
               <span className="hidden text-[15px] font-medium md:inline">{username}</span>
             </NavLink>
+          )}
+          {onTour && (
+            <button
+              type="button"
+              onClick={onTour}
+              data-tour="tour-button"
+              aria-label="Tour this page"
+              title="Tour this page"
+              className="hidden size-11 shrink-0 place-items-center rounded-full border border-border text-[17px] font-bold text-text-2 hover:bg-surface hover:text-text sm:grid"
+            >
+              ?
+            </button>
           )}
           <button
             type="button"

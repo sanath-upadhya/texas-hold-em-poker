@@ -20,6 +20,7 @@ import { formatChips, formatDate } from '../../ui/format';
 import { TextField } from '../../ui/TextField';
 import { ProfileChatSection } from '../chat/ProfileChatSection';
 import { FriendsSection } from '../friends/FriendsSection';
+import { HelpCard } from '../tour/HelpCard';
 
 /** After a successful save, the page goes back to the lobby after this long. */
 export const REDIRECT_AFTER_SAVE_MS = 3000;
@@ -41,6 +42,7 @@ export function ProfilePage() {
       {!user && me.isPending && <p className="text-muted">Loading…</p>}
       {/* Keyed so the picker starts from the saved avatar once the user arrives. */}
       {user && <ProfileContent key={user.id} user={user} />}
+      {user && <HelpCard />}
       {user && isStaff(user.role) && <StaffTools admin={user.role === 'ADMIN'} />}
       {user && <DeleteAccountSection chipBalance={user.chipBalance} />}
     </main>

@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { useAuth, useServices } from '../../app/services';
+import { useAuth, useServices, useTour } from '../../app/services';
+import { hasSeen } from '../../core/tour/tours';
 import { Alert } from '../../ui/Alert';
 import type {
   StakeLevelResponse,
@@ -40,6 +41,15 @@ export function LobbyPage() {
     const invite = takePendingInvite();
     if (invite) void navigate(`/join/${encodeURIComponent(invite)}`, { replace: true });
   }, [navigate]);
+
+  // New players get the lobby tour's welcome card once (the server remembers they saw it).
+  const startTour = useTour((s) => s.start);
+  const tourOffered = useRef(false);
+  useEffect(() => {
+    if (!me.data || tourOffered.current || hasSeen(me.data, 'lobby')) return;
+    tourOffered.current = true;
+    startTour('lobby', '/lobby', { welcome: true });
+  }, [me.data, startTour]);
 
   useEffect(() => {
     if (!showWelcome) return;
@@ -178,6 +188,7 @@ function SpeedToggle({
       <div
         role="group"
         aria-label="Table speed"
+        data-tour="speed"
         className="inline-flex rounded-[12px] border border-border bg-surface p-1"
       >
         {speeds.map((s) => (
@@ -250,6 +261,7 @@ function StakeLevel({
           type="button"
           onClick={() => play.mutate()}
           disabled={play.isPending}
+          data-tour="play"
           aria-label={`${topUpFirst ? 'Top up and play' : 'Play'} at blinds ${formatChips(level.smallBlind)}/${formatChips(level.bigBlind)}`}
           className="inline-flex min-h-11 items-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60"
         >
@@ -260,7 +272,7 @@ function StakeLevel({
       {level.tables.length > 0 && (
         <ul className="grid gap-3 md:grid-cols-2">
           {level.tables.map((table) => (
-            <li key={table.id}>
+            <li key={table.id} data-tour="table">
               <TableCard table={table} />
             </li>
           ))}

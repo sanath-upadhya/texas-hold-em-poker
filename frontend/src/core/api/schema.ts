@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+  '/api/users/me/tours/{tour}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['tourSeen'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/table-chat': {
     parameters: {
       query?: never;
@@ -1176,9 +1192,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    TableChatSettingRequest: {
-      showTableChat: boolean;
-    };
     /** @enum {string} */
     Avatar:
       | 'SPADE'
@@ -1210,6 +1223,10 @@ export interface components {
       /** @enum {string} */
       role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
       appearOffline: boolean;
+      showTableChat: boolean;
+      toursSeen: string[];
+    };
+    TableChatSettingRequest: {
       showTableChat: boolean;
     };
     ChangePasswordRequest: {
@@ -2121,6 +2138,28 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  tourSeen: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tour: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
   tableChat: {
     parameters: {
       query?: never;

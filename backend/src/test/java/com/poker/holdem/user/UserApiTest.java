@@ -157,6 +157,48 @@ class UserApiTest extends ApiTestBase {
     }
 
     /** Full two-step registration with the emailed code. */
+    @Test
+    void newAccountHasSeenNoTours() throws Exception {
+        String body = register("alice", "alice@example.com").andReturn().getResponse().getContentAsString();
+
+        List<String> seen = JsonPath.read(body, "$.user.toursSeen");
+        assertThat(seen).isEmpty();
+    }
+
+    @Test
+    void remembersEachTourOnce() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+        long version = users.findByUsernameIgnoreCase("alice").orElseThrow().getVersion();
+
+        tourSeen(token, "lobby").andExpect(status().isOk()).andExpect(jsonPath("$.toursSeen[0]").value("lobby"));
+        tourSeen(token, "lobby").andExpect(status().isOk()).andExpect(jsonPath("$.toursSeen.length()").value(1));
+        tourSeen(token, "table").andExpect(status().isOk());
+
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.toursSeen[0]").value("lobby"))
+                .andExpect(jsonPath("$.toursSeen[1]").value("table"));
+        // Leaves the version alone, so it can't clash with a chip balance change.
+        assertThat(users.findByUsernameIgnoreCase("alice").orElseThrow().getVersion()).isEqualTo(version);
+    }
+
+    @Test
+    void unknownTourIsNotFound() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+
+        tourSeen(token, "casino").andExpect(status().isNotFound());
+        tourSeen(token, "LOBBY").andExpect(status().isNotFound());
+        assertThat(users.findByUsernameIgnoreCase("alice").orElseThrow().getToursSeen()).isEmpty();
+    }
+
+    @Test
+    void markingATourNeedsALogin() throws Exception {
+        mvc.perform(put("/api/users/me/tours/lobby")).andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions tourSeen(String token, String tour) throws Exception {
+        return mvc.perform(put("/api/users/me/tours/" + tour).header("Authorization", "Bearer " + token));
+    }
+
     private ResultActions register(String username, String email) throws Exception {
         String started = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
                 {"username": "%s", "email": "%s", "password": "correct-horse"}""".formatted(username, email)))
