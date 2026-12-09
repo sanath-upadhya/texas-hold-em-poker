@@ -26,7 +26,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .features import ACTIONS, FEATURES, action_for, features, legal_mask
+from .features import ACTIONS, FEATURE_VERSION, FEATURES, action_for, features, legal_mask
 from .hard_bots import STYLES, HardBots
 from .model import VALUE_SCALE, PolicyNet, masked_logits
 from .records import Replay
@@ -265,6 +265,12 @@ def train(
     best: dict | None = None  # the version that did best against Hard: snapshot, round, results
     if resume and checkpoint.exists():
         data = torch.load(checkpoint, map_location="cpu", weights_only=False)
+        saved_version = data.get("feature_version", 1)
+        if saved_version != FEATURE_VERSION:
+            raise ValueError(
+                f"{checkpoint} was trained on feature version {saved_version}, this code uses "
+                f"{FEATURE_VERSION}: start over instead of resuming"
+            )
         net = PolicyNet(data["hidden"])
         net.load_state_dict(data["state"])
         opt = torch.optim.Adam(net.parameters(), lr=cfg.lr)
@@ -357,6 +363,13 @@ def last_net(checkpoint: Path) -> PolicyNet:
     return net
 
 
+def checkpoint_feature_version(path: Path) -> int:
+    """The feature version a checkpoint was trained on (checkpoints from before it was saved
+    are version 1)."""
+    data = torch.load(path, map_location="cpu", weights_only=False)
+    return data.get("feature_version", 1)
+
+
 def _save(path: Path, net, opt, state: State, pool, head_start, best=None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -369,6 +382,7 @@ def _save(path: Path, net, opt, state: State, pool, head_start, best=None) -> No
             "pool": pool,
             "head_start": head_start,
             "best": best,
+            "feature_version": FEATURE_VERSION,
         },
         tmp,
     )

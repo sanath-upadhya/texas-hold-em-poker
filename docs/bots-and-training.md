@@ -80,7 +80,7 @@ The code is in `training/` (Python) and `backend/.../table/bots/model/` (Java). 
 
 The Hard bots aren't copied into Python: `holdem/hard_bots.py` starts the backend's `HardBotServer` (a test class) in one Java process per worker and sends it decisions as JSON lines, so training plays exactly the bots the acceptance match plays.
 
-Progress is checkpointed after every round, so a stopped run carries on with `--resume`.
+Progress is checkpointed after every round, so a stopped run carries on with `--resume`. A checkpoint from before the model's inputs changed (`FEATURE_VERSION`) can't be resumed: `--resume` refuses it, and the workflow starts over with a fresh head start instead.
 
 ### Export and acceptance
 

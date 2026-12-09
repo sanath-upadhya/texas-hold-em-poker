@@ -88,8 +88,15 @@ jobs:
         run: |
           mkdir -p training/models
           if gh release download "$CHECKPOINT_TAG" --pattern checkpoint.pt --dir training/models 2>/dev/null; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "Carrying on from the last run's checkpoint"
+            # A checkpoint from before the model's inputs changed (FEATURE_VERSION) can't be
+            # resumed: start over with a fresh head start instead of failing.
+            if (cd training && python -m scripts.checkpoint_usable models/checkpoint.pt); then
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              echo "Carrying on from the last run's checkpoint"
+            else
+              rm training/models/checkpoint.pt
+              echo "The last run's checkpoint is for older features: starting over"
+            fi
           else
             echo "No checkpoint yet: starting over"
           fi

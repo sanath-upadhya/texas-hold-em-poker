@@ -18,7 +18,7 @@ from holdem.model import PolicyNet, choose  # noqa: E402
 from holdem.onnx_export import check, export  # noqa: E402
 from holdem.records import read, replay_all  # noqa: E402
 from holdem.selfplay import duplicate_deals, play, training_deals  # noqa: E402
-from holdem.train import Config, imitate, imitation_data, train  # noqa: E402
+from holdem.train import Config, checkpoint_feature_version, imitate, imitation_data, train  # noqa: E402
 from tests.test_records import SAMPLE  # noqa: E402
 
 
@@ -96,6 +96,17 @@ def test_training_saves_progress_and_resumes(tmp_path: Path, replays):
     assert len(resumed.history) == len(state.history) + 1
     saved = torch.load(checkpoint, weights_only=False)
     assert len(saved["pool"]) >= 2 and saved["pool"][0] is not None
+    assert checkpoint_feature_version(checkpoint) == FEATURE_VERSION
+
+    # A checkpoint from before the features changed can't be resumed: say so plainly.
+    saved["feature_version"] = FEATURE_VERSION - 1
+    torch.save(saved, checkpoint)
+    assert checkpoint_feature_version(checkpoint) == FEATURE_VERSION - 1
+    with pytest.raises(ValueError, match="start over"):
+        train(cfg, checkpoint, None, resume=True, log=lambda *_: None)
+    del saved["feature_version"]
+    torch.save(saved, checkpoint)
+    assert checkpoint_feature_version(checkpoint) == 1
 
 
 def test_onnx_export_answers_like_pytorch(tmp_path: Path):
