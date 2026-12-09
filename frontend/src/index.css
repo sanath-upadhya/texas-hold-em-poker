@@ -28,6 +28,8 @@
 
   --color-felt-light: #1f7a45;
   --color-felt-dark: #14532d;
+  /* Dims the page around a guided tour's spotlight. */
+  --color-tour-scrim: rgb(4 9 7 / 0.74);
   --color-felt-rail: #0b2e1a;
 
   --color-suit-black: #111827;

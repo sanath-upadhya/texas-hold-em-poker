@@ -13,7 +13,9 @@ import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 /**
  * A player account. {@code passwordHash} must hold a one-way hash (e.g. BCrypt), never the raw
@@ -79,6 +81,16 @@ public class UserEntity {
     /** False when the user turned table chat off (the app hides it). */
     @Column(name = "show_table_chat", nullable = false)
     private boolean showTableChat = true;
+
+    /**
+     * The guided tours ({@code user/Tour} ids) the user has finished or closed. Read only here:
+     * {@link com.poker.holdem.persistence.repository.UserRepository#markTourSeen} adds to it
+     * without touching {@code version}, so it can't clash with a chip balance change.
+     */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "tours_seen", nullable = false, insertable = false, updatable = false,
+            columnDefinition = "text[]")
+    private String[] toursSeen = new String[0];
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -163,6 +175,10 @@ public class UserEntity {
 
     public boolean isShowTableChat() {
         return showTableChat;
+    }
+
+    public java.util.List<String> getToursSeen() {
+        return toursSeen == null ? java.util.List.of() : java.util.List.of(toursSeen);
     }
 
     public void setShowTableChat(boolean showTableChat) {

@@ -6,6 +6,7 @@ import { createEndpoints, type Endpoints } from '../core/api/endpoints';
 import { ApiError } from '../core/api/errors';
 import { createAuthStore, type AuthState, type AuthStore } from '../core/auth/authStore';
 import { browserTokenStorage, type TokenStorage } from '../core/auth/tokenStorage';
+import { createTourStore, type TourState, type TourStore } from '../core/tour/tourStore';
 import {
   createTableConnection,
   sameOriginSocketUrl,
@@ -19,6 +20,8 @@ export interface Services {
   queryClient: QueryClient;
   /** Live table updates over one WebSocket. */
   tables: TableConnection;
+  /** The guided tour running now, if any. */
+  tour: TourStore;
 }
 
 export function createServices(storage: TokenStorage = browserTokenStorage): Services {
@@ -42,14 +45,16 @@ export function createServices(storage: TokenStorage = browserTokenStorage): Ser
     getTicket: async () => (await api.socketTicket()).ticket,
     socketUrl: sameOriginSocketUrl,
   });
-  // Drop cached data and the table socket of the previous user on sign-out.
+  const tour = createTourStore();
+  // Drop cached data, the table socket and any tour of the previous user on sign-out.
   auth.subscribe((state, prev) => {
     if (!state.token && prev.token) {
       queryClient.clear();
       tables.close();
+      tour.getState().close();
     }
   });
-  return { auth, api, queryClient, tables };
+  return { auth, api, queryClient, tables, tour };
 }
 
 export const ServicesContext = createContext<Services | null>(null);
@@ -62,4 +67,8 @@ export function useServices(): Services {
 
 export function useAuth<T>(selector: (state: AuthState) => T): T {
   return useStore(useServices().auth, selector);
+}
+
+export function useTour<T>(selector: (state: TourState) => T): T {
+  return useStore(useServices().tour, selector);
 }

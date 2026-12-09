@@ -35,6 +35,7 @@ Codes last 10 minutes and allow 5 wrong tries.
 | `PUT /me/password` | `currentPassword` and `newPassword` |
 | `PUT /me/appear-offline` | Hide or show online status to friends |
 | `PUT /me/table-chat` | Show or hide table chat |
+| `PUT /me/tours/{tour}` | Remember that a guided tour (`lobby`, `table`, `practice`, `profile`, `history`, `leaderboard`) was finished or closed; `toursSeen` on the profile lists them. 404 for another id |
 | `POST /me/delete` | Delete the account (needs `password`). The row is anonymised and kept so history stays whole |
 | `GET /me/top-up`, `POST /me/top-up` | Whether a free top-up is available (and when the next one is), and take it |
 

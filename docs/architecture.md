@@ -101,7 +101,7 @@ frontend/src/
 | `/private/new`, `/join/:code` | Open a private table; join one from an invite link |
 | `/history`, `/history/hands/:handId` | Hand history and replay |
 | `/leaderboard` | Weekly, monthly and all-time rankings |
-| `/profile` | Avatar, password, friends, table chat settings, appear offline, delete account, staff tools |
+| `/profile` | Avatar, password, friends, table chat settings, appear offline, Help (guided tours), delete account, staff tools |
 | `/analytics` | Site numbers (Analytics and Admin roles) |
 | `/admin`, `/admin/users/:username` | Players, Bots and Activity log tabs (Admin role) |
 | `/rules`, `/terms` | How to play; terms and conditions |
@@ -111,5 +111,6 @@ frontend/src/
 - Mobile first: every screen is built for a phone and widened for larger screens. Touch targets are at least 44 px, and every control is a real button or labelled field.
 - Colours, the table felt and surfaces are design tokens in `src/index.css` (`bg-surface`, `text-muted`, `bg-accent`, the felt colours); components use the tokens, not raw colours.
 - Some screens show less on phones: the Analytics tab is in the header from `sm` up and the Admin tab from `lg` up; on smaller screens both are reached from the profile's Staff tools card. Table chat is a side panel on `lg` and a strip with a bottom sheet on phones.
+- Guided tours (`core/tour/`: steps, card placement and the running-tour store; `features/tour/TourOverlay`, mounted in the signed-in layout) point at elements by their `data-tour` name and leave out steps whose element isn't on the page. Step text uses live values. The ? button is in the header from `sm` up on pages with a tour; phones use the profile's Help card.
 - Charts on the Analytics page are hand-drawn SVG, with no chart library.
 - New screens start from a mockup reviewed before building; the visual reference is the "Hold'em UI Mockup" design canvas.
