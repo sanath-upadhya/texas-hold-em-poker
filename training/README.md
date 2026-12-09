@@ -49,7 +49,8 @@ GitHub's free runners (4 CPUs, no GPU, at most 6 hours a run):
 1. The first run gets its head start from bot-vs-bot hands the backend plays
    (`BotHandsExport`), since GitHub can't see your database.
 2. Self-play for up to 5 hours. Where it stopped is saved to the `bot-model-training`
-   pre-release; the next run carries on from there (tick "Start over" to begin again).
+   pre-release; the next run carries on from there (tick "Start over" to begin again; a
+   checkpoint for older features, an earlier `FEATURE_VERSION`, starts over by itself).
 3. The acceptance match: 200,000 duplicate hands on the real engine against the Hard bots
    (`ModelAcceptanceTest`). Only if the model wins at least 10 big blinds per 100 hands both
    heads-up and at a six-handed table is it published, as release `bot-model-v<run>` with
