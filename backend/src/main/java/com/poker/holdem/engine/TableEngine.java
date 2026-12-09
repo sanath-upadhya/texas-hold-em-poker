@@ -222,9 +222,25 @@ public final class TableEngine {
             return new TableView(handNumber, buttonSeat, null, List.of(), 0, 0, -1, seatViews, legal,
                     viewerId != null && canShowCards(viewerId));
         }
-        long pot = hand.players.values().stream().mapToLong(p -> p.committed).sum();
+        long pot = committed();
         return new TableView(handNumber, buttonSeat, hand.street, List.copyOf(hand.board), pot,
-                hand.currentBet, hand.toAct, seatViews, legal, false);
+                hand.currentBet, hand.toAct, seatViews, legal, false, history(pot));
+    }
+
+    private long committed() {
+        return hand.players.values().stream().mapToLong(p -> p.committed).sum();
+    }
+
+    /** The streets so far, the current one included, with its chips counted up to now. */
+    private List<TableView.StreetHistory> history(long pot) {
+        int current = Math.min(hand.street.ordinal(), BettingRound.RIVER.ordinal());
+        List<TableView.StreetHistory> out = new ArrayList<>(current + 1);
+        for (int i = 0; i <= current; i++) {
+            long end = i < current ? hand.committedBefore[i + 1] : pot;
+            out.add(new TableView.StreetHistory(BettingRound.values()[i], hand.raises[i],
+                    end - hand.committedBefore[i], hand.aggressors[i]));
+        }
+        return List.copyOf(out);
     }
 
     /** True if the player may show the cards they kept hidden in the hand that just ended. */
@@ -427,6 +443,8 @@ public final class TableEngine {
                 }
                 hand.currentBet = amount;
                 hand.lastAggressor = seat;
+                hand.raises[hand.street.ordinal()]++;
+                hand.aggressors[hand.street.ordinal()] = seat;
                 added = amount - hs.streetBet;
             }
             default -> throw new IllegalStateException("Unhandled action " + type);
@@ -482,6 +500,7 @@ public final class TableEngine {
             hand.fullRaises = 0;
             hand.lastAggressor = -1;
             hand.street = hand.street.next();
+            hand.committedBefore[hand.street.ordinal()] = committed();
             hand.draw(); // burn
             int count = hand.street == BettingRound.FLOP ? 3 : 1;
             List<Card> dealt = new ArrayList<>();
@@ -790,6 +809,11 @@ public final class TableEngine {
         long lastRaiseSize;
         int fullRaises;
         int lastAggressor = -1;
+        /** Per street (pre-flop to river): bets and raises, the last seat to bet or raise (or -1), and
+         * the chips in the pot when the street began. For the bots' view of the hand so far. */
+        final int[] raises = new int[4];
+        final int[] aggressors = {-1, -1, -1, -1};
+        final long[] committedBefore = new long[4];
 
         Hand(List<Card> deck, List<Integer> order) {
             this.deck = deck;

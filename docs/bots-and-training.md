@@ -65,10 +65,11 @@ The code is in `training/` (Python) and `backend/.../table/bots/model/` (Java). 
 
 ### What the model sees and does
 
-- **Inputs:** 42 numbers from the player's own view (`holdem/features.py`, `FEATURE_VERSION` 1): the hole cards, the best made hand and draws, the board's texture, the street, the betting in pot and stack terms (pot odds, stack-to-pot, bet sizes), and the other players (how many are in, all-in, still to act, position).
+- **Inputs:** 54 numbers from the player's own view (`holdem/features.py`, `FEATURE_VERSION` 2): the hole cards, the best made hand and draws, the board's texture, the street, the betting in pot and stack terms (pot odds, stack-to-pot, bet sizes), the other players (how many are in, all-in, still to act, position), and since version 2 how the hand has gone (raises before the flop and who made the last one, whether the flop and turn were bet and by whom, bets this street, where the pot came from, and who bet or raised last and whether they act after). The history comes from `TableView.history` (per street: bets and raises, chips put in, last bettor), which only the bots read.
+- **Feature versions:** a model only runs on servers built for its feature version (`BotModel` refuses others). The workflow writes "Feature version: N" in the release notes, and servers only download releases for their own version (`GitHubModelReleases`; notes without it are version 1).
 - **Outputs:** a score for each of 7 actions (fold, check/call, raise minimum, raise half the pot, raise the pot, raise two pots, all-in) and an estimate of what the hand is worth. Illegal actions are masked out.
 - **Network:** a small MLP (two layers of 256). It picks among the legal actions at random in proportion to the scores (softmax), so it mixes its play.
-- The backend builds the same 42 numbers in `ModelFeatures`; `ModelFeaturesParityTest` checks them against `fixtures/features.jsonl`.
+- The backend builds the same 54 numbers in `ModelFeatures`; `ModelFeaturesParityTest` checks them against `fixtures/features.jsonl`.
 
 ### Training
 
@@ -121,4 +122,4 @@ Then run the acceptance match from `backend/` with `-Dmodel.path=../training/mod
 
 ### Status
 
-The first run (6 December 2026) trained without facing the Hard bots and failed acceptance (−59 bb/100 heads-up, +20 six-handed), so no model was published. Training against the real Hard bots was added in PR 76; the second run, started from scratch on 8 December, was still going when this was written. Until a `bot-model-v*` release exists, the Model brain can't be picked.
+The first run (6 December 2026) trained without facing the Hard bots and failed acceptance (−59 bb/100 heads-up, +20 six-handed), so no model was published. Training against the real Hard bots was added in PR 76 (and the bar raised to +10 bb/100); the second run, from scratch on 8 December, passed with +97.5 bb/100 heads-up and +130.3 six-handed and is published as `bot-model-v2` (feature version 1). The hand-history inputs (feature version 2) came next: servers built with them don't load `bot-model-v2`, so until a version 2 model passes, Model bots play Tuned.

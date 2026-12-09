@@ -86,6 +86,11 @@ class _Hand:
     last_raise_size: int = 0
     full_raises: int = 0
     last_aggressor: int = -1
+    # Per street (pre-flop to river): bets and raises, the last seat to bet or raise (or -1), and
+    # the chips in the pot when the street began. For the bots' view of the hand so far.
+    raises: list[int] = field(default_factory=lambda: [0, 0, 0, 0])
+    aggressors: list[int] = field(default_factory=lambda: [-1, -1, -1, -1])
+    committed_before: list[int] = field(default_factory=lambda: [0, 0, 0, 0])
 
     def draw(self) -> Card:
         c = self.deck[self.next_card]
@@ -357,6 +362,8 @@ class TableEngine:
                 h.full_raises += 1  # type: ignore[union-attr]
             h.current_bet = amount  # type: ignore[union-attr]
             h.last_aggressor = seat  # type: ignore[union-attr]
+            h.raises[STREETS.index(h.street)] += 1  # type: ignore[union-attr]
+            h.aggressors[STREETS.index(h.street)] = seat  # type: ignore[union-attr]
             added = amount - hs.street_bet
         else:
             raise ValueError(f"Unhandled action {kind}")
@@ -421,11 +428,29 @@ class TableEngine:
             h.full_raises = 0
             h.last_aggressor = -1
             h.street = STREETS[STREETS.index(h.street) + 1]
+            h.committed_before[STREETS.index(h.street)] = self._committed()
             h.draw()  # burn
             dealt = [h.draw() for _ in range(3 if h.street == "FLOP" else 1)]
             h.board.extend(dealt)
             events.append({"type": "StreetDealt", "street": h.street, "cards": _codes(dealt), "board": _codes(h.board)})
             last_seat = self.button_seat
+
+    def _committed(self) -> int:
+        return sum(p.committed for p in self.hand.players.values())  # type: ignore[union-attr]
+
+    def street_history(self) -> list[tuple[str, int, int, int]]:
+        """The running hand's streets so far, the current one included (as TableView.history):
+        (street, bets and raises, chips put in, last seat to bet or raise or -1)."""
+        h = self.hand
+        if h is None:
+            return []
+        current = min(STREETS.index(h.street), 3)
+        pot = self._committed()
+        out = []
+        for i in range(current + 1):
+            end = h.committed_before[i + 1] if i < current else pot
+            out.append((STREETS[i], h.raises[i], end - h.committed_before[i], h.aggressors[i]))
+        return out
 
     def _next_to_act(self, after_seat: int) -> int:
         h = self.hand

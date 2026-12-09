@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from .cards import Card
 from .evaluator import HandRank, evaluate
 
-FEATURE_VERSION = 1
+FEATURE_VERSION = 2
 
 STREETS = ("PRE_FLOP", "FLOP", "TURN", "RIVER")
 ACTIVE, FOLDED, ALL_IN = "ACTIVE", "FOLDED", "ALL_IN"
@@ -65,6 +65,19 @@ FEATURE_NAMES = (
     "opponents_act_after",
     "on_button",
     "opponents_bet_this_street",
+    # The hand so far (version 2)
+    "preflop_raises",
+    "i_raised_last_preflop",
+    "preflop_raiser_in_hand",
+    "flop_bet",
+    "i_bet_flop_last",
+    "turn_bet",
+    "i_bet_turn_last",
+    "raises_this_street",
+    "preflop_share",
+    "flop_share",
+    "aggressor_acts_after_me",
+    "i_am_last_aggressor",
 )
 FEATURES = len(FEATURE_NAMES)
 
@@ -94,6 +107,9 @@ class Observation:
     can_raise: bool
     min_raise_to: int
     max_raise_to: int
+    # The streets so far, the current one included: (street, bets and raises, chips put in, the
+    # last seat to bet or raise or -1). TableView.history in the backend.
+    history: tuple[tuple[str, int, int, int], ...] = ()
 
     def me(self) -> SeatView:
         return next(s for s in self.seats if s.seat == self.seat)
@@ -126,6 +142,7 @@ def observe(engine, player_id: str) -> Observation:
         can_raise=legal.can_raise,
         min_raise_to=legal.min_raise_to,
         max_raise_to=legal.max_raise_to,
+        history=tuple(engine.street_history()),
     )
 
 
@@ -177,7 +194,44 @@ def features(o: Observation) -> list[float]:
             sum(1 for s in in_hand if s.street_bet > 0) / 9,
         ]
     )
+    f.extend(_history(o, pot))
     return f
+
+
+def _history(o: Observation, pot: int) -> list[float]:
+    """How the hand has gone: who bet or raised last on each street, how much betting there was,
+    and where the pot came from. Earlier streets only count once they're over."""
+    h = o.history
+    if not h:
+        return [0.0] * 12
+    current = len(h) - 1
+    raises = [r for _, r, _, _ in h]
+    chips = [c for _, _, c, _ in h]
+    aggressors = [a for _, _, _, a in h]
+    in_hand = {s.seat for s in o.seats if s.status in (ACTIVE, ALL_IN)}
+
+    def done(street: int) -> bool:
+        return street < current
+
+    last = next((a for a in reversed(aggressors) if a >= 0), -1)
+
+    def order(seat: int) -> int:
+        return (seat - o.button - 1) % 10
+
+    return [
+        min(raises[0], 4) / 4,
+        1.0 if aggressors[0] == o.seat else 0.0,
+        1.0 if aggressors[0] >= 0 and aggressors[0] != o.seat and aggressors[0] in in_hand else 0.0,
+        1.0 if done(1) and raises[1] > 0 else 0.0,
+        1.0 if done(1) and aggressors[1] == o.seat else 0.0,
+        1.0 if done(2) and raises[2] > 0 else 0.0,
+        1.0 if done(2) and aggressors[2] == o.seat else 0.0,
+        min(raises[current], 4) / 4,
+        chips[0] / pot,
+        chips[1] / pot if current >= 1 else 0.0,
+        1.0 if last >= 0 and last != o.seat and last in in_hand and order(last) > order(o.seat) else 0.0,
+        1.0 if last == o.seat else 0.0,
+    ]
 
 
 def _acting_after(o: Observation) -> int:

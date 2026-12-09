@@ -143,6 +143,8 @@ jobs:
           tag="bot-model-v${{ github.run_number }}"
           {
             echo "Trained by run ${{ github.run_id }} from ${GITHUB_SHA::7}."
+            # The backend only loads models built for its own features (GitHubModelReleases).
+            echo "Feature version: $(jq -r .featureVersion training/models/training.json)."
             echo
             echo "Acceptance against the Hard bots (big blinds per 100 hands, needs at least 10):"
             jq -r '.matches[] | "- \(.name): \(.modelBbPer100) over \(.hands) hands"' training/models/acceptance.json

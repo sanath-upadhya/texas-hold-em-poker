@@ -120,3 +120,30 @@ def test_fixture_lines_are_compact_json():
     first = PATH.read_text(encoding="utf-8").splitlines()[0]
     hand = json.loads(first)
     assert {"deck", "seats", "button", "decisions"} <= hand.keys()
+
+
+def test_the_hand_so_far_shows_who_has_the_lead():
+    # Heads-up: the button (seat 0) raises to 30, the big blind calls; the big blind checks the
+    # flop, the button bets 40 and is called. On the turn the big blind is first to act.
+    e = _table([1000, 1000], DECK)
+    e.apply({"type": "Act", "playerId": "p0", "action": "RAISE", "amount": 30})
+    e.apply({"type": "Act", "playerId": "p1", "action": "CALL", "amount": 0})
+    e.apply({"type": "Act", "playerId": "p1", "action": "CHECK", "amount": 0})
+    e.apply({"type": "Act", "playerId": "p0", "action": "BET", "amount": 40})
+    e.apply({"type": "Act", "playerId": "p1", "action": "CALL", "amount": 0})
+    o = observe(e, "p1")
+    assert o.street == "TURN"
+    f = dict(zip(FEATURE_NAMES, features(o), strict=True))
+    assert f["preflop_raises"] == 0.25 and f["i_raised_last_preflop"] == 0 and f["preflop_raiser_in_hand"] == 1
+    assert f["flop_bet"] == 1 and f["i_bet_flop_last"] == 0 and f["turn_bet"] == 0
+    assert f["raises_this_street"] == 0
+    assert f["preflop_share"] == pytest.approx(60 / 140) and f["flop_share"] == pytest.approx(80 / 140)
+    # The button bet last and acts after the big blind after the flop.
+    assert f["aggressor_acts_after_me"] == 1 and f["i_am_last_aggressor"] == 0
+
+    mine = dict(zip(FEATURE_NAMES, features(observe(e, "p1")), strict=True))
+    e.apply({"type": "Act", "playerId": "p1", "action": "BET", "amount": 70})
+    seen_by_button = dict(zip(FEATURE_NAMES, features(observe(e, "p0")), strict=True))
+    assert mine["i_am_last_aggressor"] == 0
+    assert seen_by_button["i_raised_last_preflop"] == 1 and seen_by_button["i_bet_flop_last"] == 1
+    assert seen_by_button["raises_this_street"] == 0.25 and seen_by_button["i_am_last_aggressor"] == 0

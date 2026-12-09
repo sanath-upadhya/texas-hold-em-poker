@@ -7,8 +7,8 @@ Python code that teaches the practice bots a strategy by playing ("Model" in Adm
   Java engine. `tests/` replays fixtures made by the real engine and checks every event matches.
 - `holdem/records.py` reads recorded hands, replays each one on the engine, and lists every
   decision a player made along with what they could see at the time.
-- `holdem/features.py` is what the model sees (42 numbers per decision, from the player's own
-  view only) and what it can do (fold, check/call, raise min / half pot / pot / two pots, all in).
+- `holdem/features.py` is what the model sees (54 numbers per decision, from the player's own
+  view only, including how the hand has gone so far) and what it can do (fold, check/call, raise min / half pot / pot / two pots, all in).
   The backend builds the same numbers (`ModelFeatures`, checked against `fixtures/features.jsonl`).
 - `holdem/model.py` is the model: a small network (two layers of 256) with a score per action and
   a guess of what the hand is worth. It picks among the legal actions at random in proportion to
