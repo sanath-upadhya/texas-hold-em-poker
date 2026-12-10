@@ -2,11 +2,11 @@
 
 Step by step, from a freshly bought VPS to the app running on it. It follows what is in the repository today: `docker-compose.prod.yml`, the released images on GHCR, `scripts/deploy.sh`, the backup service and the OpenBao keys folder. The reasons behind each piece are in [Operations](operations.md).
 
-At the end, players open **https://poker.sanathupadhya.com**: Caddy, in front of the app, gets a Let's Encrypt certificate by itself and renews it ([Operations › HTTPS](operations.md#https)). Already set up a server before HTTPS existed? Go to [Adding HTTPS to a running server](#14-adding-https-to-a-running-server).
+At the end, players open **https://poker.sanathupadhya.com**: Caddy, in front of the app, gets a Let's Encrypt certificate by itself and renews it ([Operations › HTTPS](operations.md#https)). Already set up a server before HTTPS existed? See [Appendix A](#a-adding-https-to-a-running-server).
 
-Emails (registration and password reset codes) go out through **Brevo**'s SMTP relay, from `no-reply@poker.sanathupadhya.com` ([Operations › Email](operations.md#email)). Already running a server that sends to Mailpit? Go to [Switching a running server to real email](#15-switching-a-running-server-to-real-email).
+Emails (registration and password reset codes) go out through **Brevo**'s SMTP relay, from `no-reply@poker.sanathupadhya.com` ([Operations › Email](operations.md#email)). Already running a server that sends to Mailpit? See [Appendix B](#b-switching-a-running-server-to-real-email).
 
-**What isn't built yet**, and so isn't in these steps: alerts (see [step 16](#16-still-to-come-before-real-players)).
+**What isn't built yet**, and so isn't in these steps: alerts (see [step 15](#15-still-to-come-before-real-players)). Once the server runs, [step 14](#14-running-it-when-you-need-to-log-in-to-the-server) says when you need to log in to it and what to run.
 
 Commands are for **Debian 13 (trixie), minimal image**, as on a netcup VPS. On Ubuntu they're the same except `debian` becomes `ubuntu` in the Docker step. `you@mac$` means your own computer, `you@server$` the server as your normal user, and `root@server#` a root shell (`sudo -i`, or the first login as root).
 
@@ -26,7 +26,7 @@ Write down the server's **IPv4 address** (and IPv6, from the email or the SCP).
 
 ## 1. First login, your key, and a normal user
 
-Copy your key to root (it asks once for the root password from netcup's email), then log in with the key:
+Copy your key to root (it asks once for the root password from netcup's email), then log in with the key. If `ssh-copy-id` says permission denied even with the right password, the image doesn't allow root password logins over SSH: log in through the SCP console instead and paste the contents of your `~/.ssh/id_ed25519.pub` into `/root/.ssh/authorized_keys` (`mkdir -p /root/.ssh && nano /root/.ssh/authorized_keys`).
 
 ```bash
 you@mac$ ssh-copy-id root@SERVER_IP
@@ -252,6 +252,7 @@ then `source /root/.bashrc`. From now on, type `holdem` first in any root shell 
 ## 9. First deploy
 
 ```bash
+root@server# apt install -y tmux && tmux new -A -s holdem    # so a dropped connection doesn't stop the deploy (step 14)
 root@server# cd /opt/holdem
 root@server# ./scripts/deploy.sh
 ```
@@ -291,7 +292,7 @@ you@mac$ ssh -N -L 3001:127.0.0.1:3001 sanath@SERVER_IP
 
 and leave it running (it prints nothing). Then on your computer:
 
-- **https://poker.sanathupadhya.com**: the app, with the padlock. Register your own account; the 6-digit code arrives by email within a few seconds (check the spam folder the first time). If it doesn't, see [step 15's checks](#if-no-email-arrives).
+- **https://poker.sanathupadhya.com**: the app, with the padlock. Register your own account; the 6-digit code arrives by email within a few seconds (check the spam folder the first time). If it doesn't, see [If no email arrives](#if-no-email-arrives) below.
 - **http://localhost:3001**: Grafana, user `admin`, password from `holdem && docker compose exec grafana cat /run/secrets/grafana/admin-password` on the server. The **Hold'em logs** dashboard should show every service.
 
 Make your account an admin (on the server):
@@ -301,6 +302,12 @@ root@server# holdem && ./scripts/set-role.sh YOUR_USERNAME admin
 ```
 
 Play a practice hand and a public table hand to check the tables work. In Admin › Bots, the trained model shows once the server has downloaded one (it checks GitHub at startup and every 6 hours).
+
+### If no email arrives
+
+- **The app's side:** `holdem && docker compose logs --since 10m backend backend-2 | grep -i -A3 'email failed'`. A timeout ("Couldn't connect to host") means port 587 is still blocked (step 3). "535 Authentication failed" means the login or the key is wrong: check `MAIL_USERNAME` against Brevo's SMTP page and the key file (one line, the whole key), then deploy again. If the backends don't start at all and say the SMTP password is empty, the key file is missing.
+- **Brevo's side:** Brevo's **Transactional › Logs** (in the Brevo app) lists every email the server handed over and whether it was delivered, bounced or blocked.
+- **In the spam folder:** open the email, then **Show original** (Gmail) or the full headers: `SPF`, `DKIM` and `DMARC` should all say `PASS`. A fail means a DNS record for `poker.sanathupadhya.com` is missing or proxied in Cloudflare (Brevo's records must be **DNS only**); Brevo's **Senders, Domains & Dedicated IPs › Domains** page shows which.
 
 ## 12. Check the backups
 
@@ -312,47 +319,98 @@ root@server# docker compose exec backup rclone lsf "$BACKUP_REMOTE/daily"  # it 
 
 The file also shows in the B2 console under the bucket. From then on one runs every night at 03:30 UTC, and the deploy script makes one before every deploy. Once, try a restore on your own computer's local stack with a downloaded backup and your key ([Operations › Restoring](operations.md#restoring)), so you know it works before you need it.
 
-## 13. Day to day
+## 13. Install the deploy helper (deploys from the app)
 
-**Deploy a new version** (after a PR is merged and its "Release images" run is green):
-
-```bash
-you@mac$ ssh holdem
-you@server$ sudo -i
-root@server# cd /opt/holdem && ./scripts/deploy.sh               # the newest master commit
-root@server# cd /opt/holdem && ./scripts/deploy.sh 1a2b3c4       # a given commit, or going back
-```
-
-Or let the server do it from the app: install the deploy helper once (below), then use **Admin › Deploy › Deploy latest**.
+Once, as root, so you can deploy new versions from **Admin › Deploy** without logging in to the server:
 
 ```bash
 root@server# cd /opt/holdem && cp infra/deploy-helper/holdem-deploy.service infra/deploy-helper/holdem-deploy.timer /etc/systemd/system/
 root@server# systemctl daemon-reload && systemctl enable --now holdem-deploy.timer
-root@server# journalctl -u holdem-deploy -n 20      # a check-in every minute, and each deploy's output
+root@server# systemctl list-timers holdem-deploy.timer   # runs a minute after boot, then a minute after each run
+root@server# journalctl -u holdem-deploy -n 20            # what it did, including each deploy's output
 ```
 
-See [Operations › Deploy from Admin](operations.md#deploy-from-admin) for how it works.
+Admin › Deploy then shows what's live, the newest released version and the merges in between. If the tab warns that the helper hasn't checked in, the timer isn't running or the database is down. How it works: [Operations › Deploy from Admin](operations.md#deploy-from-admin).
 
-**After every reboot** (a kernel update, or netcup restarting the host): Docker starts the containers, but OpenBao comes back sealed and the backends wait. Run the deploy script once with the commit that is already running:
+## 14. Running it: when you need to log in to the server
+
+Most of the time you don't. The app keeps itself going, backups run every night, the bots fetch new models by themselves, and you deploy from Admin. The server only needs you for the things in the table below.
+
+### What needs the server, and what doesn't
+
+| Situation | Log in? | What to do |
+|---|---|---|
+| A PR was merged and you want it live | No | Wait for its **Release images** run on GitHub to go green, then **Admin › Deploy › Deploy latest**. |
+| Go back to an older version | **Yes** | `./scripts/deploy.sh <commit>` (see [Deploying by hand](#deploying-by-hand)). Admin can only deploy the newest release. If a database migration came in since then, going back needs a restore instead. |
+| **The server rebooted** (you rebooted it, a kernel update, netcup maintenance) | **Yes, right away** | The site is down until you do: OpenBao comes back sealed, so the backends can't start, and Admin can't be reached either. Run [the line after a reboot](#after-a-reboot). |
+| Docker itself was upgraded (`apt upgrade` updated `docker-ce` or `containerd.io`) | **Yes** | Upgrading Docker restarts every container, which is the same as a reboot for OpenBao: run [the line after a reboot](#after-a-reboot). Unattended upgrades never touch Docker (they only take Debian's own security updates), so this only happens when you upgrade by hand. |
+| A new kernel was installed | Yes, when it suits you | Unattended upgrades install it but don't reboot. Check now and then: `grep linux-image /var/log/unattended-upgrades/unattended-upgrades.log`. Reboot at a quiet time (`sudo reboot`), log in again and run [the line after a reboot](#after-a-reboot). |
+| Change a setting: `holdem.env`, the Brevo SMTP key, `rclone.conf` | **Yes** | Edit the file as root, then [redeploy the running version](#after-a-reboot) so every service picks it up (the SMTP key is only copied to the backends when `openbao-init` runs, which a deploy does). |
+| Make someone an admin or analyst | No | **Admin › Players** › the player › Change role. `scripts/set-role.sh` on the server is only for the very first admin (step 11). |
+| Look at the logs | Only a tunnel | `ssh -N -L 3001:127.0.0.1:3001 sanath@SERVER_IP`, then Grafana on http://localhost:3001. |
+| Check the backups | No | The B2 console lists `daily/`, `weekly/` and `monthly/` under the bucket; a new file in `daily/` every night. |
+| Restore a backup | **Yes** | `./scripts/restore-backup.sh` ([Operations › Restoring](operations.md#restoring)); its header shows how to fetch a backup from B2 first. |
+| Look at the secrets in OpenBao | Yes | `./scripts/openbao-token.sh` (after `holdem`), and the OpenBao UI through a tunnel: `ssh -N -L 8200:127.0.0.1:8200 sanath@SERVER_IP`, http://localhost:8200, method Token. |
+| The disk fills up | Yes | `df -h /` and `docker system df`; `docker image prune -a --filter until=720h` removes released images over 30 days old. |
+| You're locked out of SSH | No (browser) | The netcup SCP's console, as root with the root password. |
+
+**No alerts exist yet** ([step 15](#15-still-to-come-before-real-players)), so nothing tells you when the site is down. Until they do: open the site now and then, especially after netcup announces maintenance, and look at Admin › Deploy after each deploy.
+
+### Logging in
+
+```bash
+you@mac$ ssh holdem              # or: ssh sanath@SERVER_IP
+you@server$ sudo -i              # everything below runs as root
+root@server# holdem              # settings for docker compose and scripts/ (from step 8); also cd /opt/holdem
+```
+
+`scripts/deploy.sh` loads the settings itself and works without `holdem`. Everything else (`docker compose ...`, `set-role.sh`, `openbao-token.sh`, `restore-backup.sh`) needs `holdem` first in each new root shell, or Compose says `HOLDEM_VERSION` or `MAIL_HOST` isn't set.
+
+**Run long commands inside `tmux`.** If your SSH connection drops halfway through a deploy, the deploy stops halfway too. With tmux it carries on and you reattach:
+
+```bash
+root@server# apt install -y tmux     # once
+root@server# tmux new -A -s holdem   # start, or go back to, the session; leave it with Ctrl+B then D
+```
+
+### After a reboot
+
+Docker starts every container by itself, but OpenBao is sealed and only `openbao-init` opens it, which a deploy runs. Deploy the version that is already running:
 
 ```bash
 root@server# cd /opt/holdem && ./scripts/deploy.sh "$(git rev-parse --short HEAD)"
+root@server# holdem && docker compose ps     # everything "running" or "healthy"
 ```
 
-Unattended upgrades don't reboot the server. A new kernel only takes effect after a reboot: when `grep linux-image /var/log/unattended-upgrades/unattended-upgrades.log` shows a recent one, reboot when it suits you (`sudo reboot`), then run the line above.
+It takes a few minutes and makes a backup first. The same line is how to apply a changed setting without changing the version.
 
-**Other things you may need** (all after `holdem` in a root shell):
+### Deploying by hand
 
-| What | Command |
-|---|---|
-| What's running | `docker compose ps` |
-| A service's recent output | `docker compose logs --tail 100 backend` |
-| A token to look at the secrets in OpenBao (UI on `:8200` over an SSH tunnel, method Token) | `./scripts/openbao-token.sh` |
-| Restore a backup | `./scripts/restore-backup.sh <file> <key file>` ([Operations › Restoring](operations.md#restoring)) |
-| Free disk from old images | `docker image prune -a --filter until=720h` |
-| Disk space | `df -h /` and `docker system df` |
+```bash
+root@server# cd /opt/holdem && ./scripts/deploy.sh               # the newest master commit with released images
+root@server# cd /opt/holdem && ./scripts/deploy.sh 1a2b3c4       # a given commit, or going back to one
+```
 
-## 14. Adding HTTPS to a running server
+Only one deploy runs at a time; one started here waits for one started from Admin, and the other way round. Hand deploys show in Admin › Deploy's list as "Command line".
+
+### Leave the checkout to the deploy script
+
+`/opt/holdem` is on a detached commit after every deploy, on purpose: the deploy script checks out exactly the version it deploys. Don't `git pull` or edit files there. A changed file makes the next deploy (from Admin too) stop with "The checkout has local changes"; `git status` shows which, and `git checkout -- <file>` puts it back. Settings belong in `/etc/holdem/`, never in the checkout.
+
+## 15. Still to come before real players
+
+Each of these will be its own change in the repository, with its own steps; this page gets updated when they land.
+
+- **Alerts and metrics.** Today nothing tells you when something breaks; check `docker compose ps` and Grafana now and then. The backup container turns unhealthy when the last good backup is over 26 hours old.
+- **Terms, a privacy policy, and consent at sign-up.**
+
+See [Roadmap › Before real production](roadmap.md#before-real-production) for the full list.
+
+## Appendix: upgrading a server set up with an older version of this guide
+
+Only for a server that was running before HTTPS or real email existed. A server set up with the steps above already has both.
+
+### A. Adding HTTPS to a running server
 
 Only for a server set up with this guide before HTTPS was added (the app on `127.0.0.1:3000` only). After the HTTPS pull request is merged and its **Release images** run on GitHub is green:
 
@@ -364,7 +422,7 @@ Only for a server set up with this guide before HTTPS was added (the app on `127
 
 The SSH tunnel for the app (`-L 3000:...`) isn't needed any more; keep the one for Grafana.
 
-## 15. Switching a running server to real email
+### B. Switching a running server to real email
 
 Only for a server set up with this guide before real email was added (emails caught by Mailpit, `MAIL_HOST=mailpit` in `holdem.env`). After the email pull request is merged and its **Release images** run on GitHub is green, as root. Do all of it in one go: from that version on the app refuses to send without STARTTLS, which Mailpit doesn't offer, so deploying it with the old Mailpit settings stops emails (add `MAIL_STARTTLS=false` to `holdem.env` if you ever need Mailpit on the server again).
 
@@ -378,18 +436,3 @@ Only for a server set up with this guide before real email was added (emails cau
 4. **Deploy:** `cd /opt/holdem && ./scripts/deploy.sh`. `openbao-init`'s output (`docker compose logs openbao-init`) says "SMTP password handed to the backends."
 5. **Remove Mailpit**, which nothing uses any more: `holdem && docker compose --profile local-mail rm -sf mailpit`. Drop `-L 8025:...` from your SSH tunnel.
 6. **Try it:** on https://poker.sanathupadhya.com, log out, click **Forgot password?** and enter your own account's email. The code should arrive within a few seconds; you don't have to finish the reset.
-
-### If no email arrives
-
-- **The app's side:** `holdem && docker compose logs --since 10m backend backend-2 | grep -i -A3 'email failed'`. A timeout ("Couldn't connect to host") means port 587 is still blocked (step 1). "535 Authentication failed" means the login or the key is wrong: check `MAIL_USERNAME` against Brevo's SMTP page and the key file (one line, the whole key), then deploy again. If the backends don't start at all and say the SMTP password is empty, the key file is missing.
-- **Brevo's side:** Brevo's **Transactional › Logs** (in the Brevo app) lists every email the server handed over and whether it was delivered, bounced or blocked.
-- **In the spam folder:** open the email, then **Show original** (Gmail) or the full headers: `SPF`, `DKIM` and `DMARC` should all say `PASS`. A fail means a DNS record for `poker.sanathupadhya.com` is missing or proxied in Cloudflare (Brevo's records must be **DNS only**); Brevo's **Senders, Domains & Dedicated IPs › Domains** page shows which.
-
-## 16. Still to come before real players
-
-Each of these will be its own change in the repository, with its own steps; this page gets updated when they land.
-
-- **Alerts and metrics.** Today nothing tells you when something breaks; check `docker compose ps` and Grafana now and then. The backup container turns unhealthy when the last good backup is over 26 hours old.
-- **Terms, a privacy policy, and consent at sign-up.**
-
-See [Roadmap › Before real production](roadmap.md#before-real-production) for the full list.
