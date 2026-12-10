@@ -1,0 +1,31 @@
+# HTTPS in front of the app, in production only (docker-compose.prod.yml).
+#
+# Caddy gets a Let's Encrypt certificate for the host in PUBLIC_ORIGIN by itself, keeps it in the
+# caddy-data volume and renews it about 30 days before it expires. Plain HTTP on port 80 answers
+# Let's Encrypt's checks and sends everything else to HTTPS. WebSockets (/ws) pass through as
+# they are.
+#
+# It runs on the host's network (not Docker's), so it sees each player's real address, also over
+# IPv6, and reaches the frontend (nginx) on 127.0.0.1:3000. ufw decides who reaches ports 80/443.
+#
+# DNS must point straight at the server (Cloudflare "DNS only", grey cloud). Behind Cloudflare's
+# proxy every request would come from a Cloudflare address: see Operations › HTTPS before
+# switching it on.
+#
+# After changing this file: scripts/deploy.sh reloads it (or by hand, after `holdem`:
+#   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --address unix//config/admin.sock)
+{
+	# The admin API only on a socket inside the container (it's used for reloads), never on a port.
+	admin unix//config/admin.sock
+}
+
+{$PUBLIC_ORIGIN} {
+	# Browsers that have seen the site once use only HTTPS for a year. Not includeSubDomains:
+	# other names under the domain may still be plain HTTP.
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Caddy sets X-Forwarded-For to the player's address alone (it trusts no proxy in front of it,
+	# so whatever the browser sent in that header is dropped), and X-Forwarded-Proto to https.
+	# nginx trusts both from here (frontend/nginx.conf).
+	reverse_proxy 127.0.0.1:3000
+}

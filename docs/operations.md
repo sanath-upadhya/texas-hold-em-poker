@@ -15,8 +15,9 @@ Today the app runs as one Docker Compose stack on one machine. This page covers 
 | `frontend` | built from `frontend/` (nginx) | The app on `:3000`; forwards `/api` and `/ws` to both backends in turn |
 | `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001` |
 | `backup` | built from `infra/backup/` | Nightly encrypted database backups, copied off the machine (always on in production; locally only with `--profile backup`). See [Backups](#backups) |
+| `caddy` | `caddy` | Production only: HTTPS on ports 80 and 443 with a Let's Encrypt certificate, in front of the frontend. See [HTTPS](#https) |
 
-Every port listens on `127.0.0.1` only. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 256 MB for Alloy and the backup service, 128 MB for the rest. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
+Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 256 MB for Alloy and the backup service, 128 MB for the rest. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
 
 ### Volumes
 
@@ -29,6 +30,7 @@ Every port listens on `127.0.0.1` only. Every long-running service has `restart:
 | `backend-logs` | The backend's log files |
 | `bot-models` | Downloaded bot models, shared by both backends |
 | `loki-data`, `alloy-data`, `grafana-data` | Logs and Grafana's settings |
+| `caddy-data`, `caddy-config` | Production only: the HTTPS certificates and Caddy's own state |
 
 `docker compose down` keeps them all; `docker compose down -v` deletes them all. OpenBao's and Postgres's volumes must always go together.
 
@@ -105,9 +107,21 @@ Other workflows:
 
 - The backends run with the `prod` Spring profile (`application-prod.yml`): no Swagger UI and no `/v3/api-docs`.
 - Mailpit isn't started; email goes to `MAIL_HOST`/`MAIL_PORT`, which must be set.
-- Postgres, the backends and Loki publish no ports. Grafana (`:3001`) and OpenBao (`:8200`) stay on `127.0.0.1`, to reach over an SSH tunnel. The app stays on `127.0.0.1:3000` until HTTPS puts a proxy on ports 80 and 443 in front of it.
+- Postgres, the backends and Loki publish no ports. Grafana (`:3001`) and OpenBao (`:8200`) stay on `127.0.0.1`, to reach over an SSH tunnel. The frontend stays on `127.0.0.1:3000` too; players come in through Caddy on ports 80 and 443 (see [HTTPS](#https)).
 - `CORS_ALLOWED_ORIGINS` is `PUBLIC_ORIGIN`, by default `https://poker.sanathupadhya.com`.
 - OpenBao's unseal key and `openbao-init`'s login live in `OPENBAO_KEYS_DIR` (default `/etc/holdem/openbao`), a host folder only root can read, instead of the `openbao-bootstrap` volume (see [OpenBao keys](#openbao-keys)).
+
+### HTTPS
+
+The `caddy` service (production only, `infra/caddy/Caddyfile`) answers on ports 80 and 443 for the host in `PUBLIC_ORIGIN`:
+
+- It gets a [Let's Encrypt](https://letsencrypt.org) certificate by itself on its first start (Let's Encrypt checks over port 80 that the name points at this server) and renews it about 30 days before it expires. Certificates live in the `caddy-data` volume: keep it, or each new start asks Let's Encrypt again, which allows only 5 certificates per name per week.
+- Plain HTTP redirects to HTTPS, and every answer carries `Strict-Transport-Security: max-age=31536000` (not `includeSubDomains`, since other names under the domain may still be plain HTTP).
+- It forwards everything, `/ws` included, to the frontend on `127.0.0.1:3000`, with `X-Forwarded-For` set to the player's address alone and `X-Forwarded-Proto: https`. nginx trusts those two headers from Docker's own addresses (`set_real_ip_from`, `frontend/nginx.conf`), so the request log and the failed-login limit per address see the player.
+- It runs on the host's network rather than Docker's, so it sees real addresses over IPv6 as well (Docker's port publishing would hand it its own gateway's address for IPv6 connections) and ufw decides who reaches 80 and 443. Its admin API is only a socket inside the container; `scripts/deploy.sh` uses it to reload the Caddyfile on every deploy, which keeps open connections.
+- DNS must point straight at the server (Cloudflare's **DNS only**, grey cloud). With Cloudflare's proxy (orange cloud) every request would come from a Cloudflare address: the failed-login limit would count all players as one, and certificate checks would need Cloudflare's SSL mode set to Full (strict) and "Always Use HTTPS" off. Switching it on needs Caddy to trust Cloudflare's ranges (`trusted_proxies` with `client_ip_headers CF-Connecting-IP`) first.
+
+Check it from anywhere: `curl -sI https://poker.sanathupadhya.com` answers `200` with `strict-transport-security`, and `curl -sI http://poker.sanathupadhya.com` answers `308` to the `https://` address. Caddy's own messages (certificates obtained or renewed, errors) are in `docker compose logs caddy` and in Grafana like every container.
 
 After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run `./scripts/deploy.sh` with the running commit (`git rev-parse --short HEAD`) once.
 
@@ -128,6 +142,8 @@ Nothing is built on the server. After CI passes on `master`, the **Release image
 
 ### First time on a new server
 
+[Setting up the production server](vps-setup.md) has every step for a fresh VPS; the short version:
+
 1. Install Docker with the Compose plugin, and clone the repository to, for example, `/opt/holdem`.
 2. Make the images readable: on GitHub, under the repository's **Packages**, set each `holdem-*` package to public once; or run `docker login ghcr.io` on the server with a token that only has `read:packages`.
 3. Write `/etc/holdem/holdem.env` (settings, not secrets; `chmod 600`):
@@ -139,7 +155,8 @@ Nothing is built on the server. After CI passes on `master`, the **Release image
    BACKUP_REMOTE=storagebox:holdem-backups
    ```
    and `/etc/holdem/rclone.conf` for the backups (see [Backups](#backups)). Create the OpenBao keys folder: `sudo install -d -m 700 -o root /etc/holdem/openbao`.
-4. Run `./scripts/deploy.sh`, then copy `/etc/holdem/openbao/unseal-key` somewhere safe off the server (see [OpenBao keys](#openbao-keys)).
+4. Point the DNS name in `PUBLIC_ORIGIN` at the server and open ports 80 and 443 in the firewall (TCP, and UDP 443 for HTTP/3).
+5. Run `./scripts/deploy.sh`, then copy `/etc/holdem/openbao/unseal-key` somewhere safe off the server (see [OpenBao keys](#openbao-keys)).
 
 ### Every deploy
 
@@ -149,7 +166,7 @@ cd /opt/holdem
 ./scripts/deploy.sh 1a2b3c4      # a given commit, also how to go back to an earlier one
 ```
 
-The script checks out the commit (the Compose files and `infra/` configs come from the checkout), pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend. A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
+The script checks out the commit (the Compose files and `infra/` configs come from the checkout), pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend, and finally starts Caddy if it isn't running and reloads its Caddyfile. A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
 
 Old images stay on the server; `docker image prune -a --filter until=720h` removes those over 30 days old.
 

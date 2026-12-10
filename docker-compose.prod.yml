@@ -13,14 +13,16 @@
 # - OpenBao's unseal key and the limited login openbao-init uses on every start live in a host
 #   folder only root can read (OPENBAO_KEYS_DIR, default /etc/holdem/openbao), not in a Docker
 #   volume, and no root token is kept anywhere (infra/openbao/init.sh).
-# - The app itself stays on 127.0.0.1:3000 until HTTPS is set up; the HTTPS step puts a proxy on
-#   ports 80 and 443 in front of it.
+# - HTTPS: Caddy (infra/caddy/Caddyfile) on ports 80 and 443 gets and renews a Let's Encrypt
+#   certificate for PUBLIC_ORIGIN's host and forwards to the frontend on 127.0.0.1:3000, which
+#   stays published there only (for an SSH tunnel too). DNS must point straight at the server.
 #
 # Settings read from the environment:
 #
 #   MAIL_HOST       SMTP server (required)
 #   MAIL_PORT       SMTP port (default 587)
-#   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com)
+#   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com); Caddy
+#                   gets the certificate for its host
 #   BACKUP_AGE_RECIPIENT   age public key the nightly backups are encrypted to (required)
 #   BACKUP_REMOTE          rclone destination off the machine, e.g. storagebox:holdem-backups
 #                          (required); its credentials are in /etc/holdem/rclone.conf, or the
@@ -34,6 +36,12 @@
 #                          (default /etc/holdem/openbao; create it with mode 700, owner root)
 #
 # scripts/deploy.sh reads these from /etc/holdem/holdem.env (settings, not secrets).
+
+x-logging: &prod-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 x-backend-image: &backend-image ${HOLDEM_IMAGES:-ghcr.io/sanath-upadhya/holdem}-backend:${HOLDEM_VERSION:?Set HOLDEM_VERSION (sha-<commit>), or use scripts/deploy.sh}
 
@@ -94,3 +102,30 @@ services:
 
   loki:
     ports: !reset []
+
+  # HTTPS (infra/caddy/Caddyfile). On the host's network so it sees players' real addresses (also
+  # over IPv6, which Docker's port publishing would replace with its gateway's) and ufw applies.
+  caddy:
+    image: caddy:2.11.9-alpine
+    network_mode: host
+    logging: *prod-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}
+    volumes:
+      # The folder, not the file: a file mount would keep the old file after a git checkout.
+      - ./infra/caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+volumes:
+  # Certificates and the ACME account; keep it, or every redeploy asks Let's Encrypt again.
+  caddy-data:
+  caddy-config:
