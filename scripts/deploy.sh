@@ -18,6 +18,8 @@
 #   5. Replace backend, wait until it's healthy, then backend-2, then the frontend. A stopping
 #      backend lets running hands finish and hands its tables to the other one, and nginx sends
 #      requests to whichever is up, so players stay connected.
+#   6. Start Caddy (HTTPS) if it isn't running, and reload infra/caddy/Caddyfile, which
+#      keeps open connections.
 #
 # Going back to an earlier commit only works if no migration since then has to be undone:
 # database migrations only go forward. Restore a backup (scripts/restore-backup.sh) if one does.
@@ -65,7 +67,7 @@ if ! docker compose pull --quiet backend frontend backup; then
   echo "see the \"Release images\" workflow on GitHub." >&2
   exit 1
 fi
-docker compose pull --quiet openbao db valkey loki alloy grafana \
+docker compose pull --quiet openbao db valkey loki alloy grafana caddy \
   || log "Warning: could not pull the other images; using the ones already here."
 
 # ---- 3. Backup ------------------------------------------------------------------------------
@@ -85,6 +87,11 @@ for service in backend backend-2 frontend backup; do
   log "Updating $service ..."
   docker compose up -d --no-deps --wait "$service"
 done
+
+# ---- 6. HTTPS ------------------------------------------------------------------------------
+log "Updating Caddy (HTTPS) ..."
+docker compose up -d --no-deps --wait caddy
+docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --address unix//config/admin.sock
 
 log "Deployed $HOLDEM_VERSION."
 docker compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
