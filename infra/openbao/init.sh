@@ -13,6 +13,8 @@
 #   /backend-credentials  AppRole role-id + secret-id          (mounted read-only into backend)
 #   /db-secrets           Postgres password file               (mounted read-only into db)
 #   /grafana-secrets      Grafana admin password file          (mounted read-only into grafana)
+#   /monitoring-secrets   password of the read-only Postgres login for metrics (postgres-exporter;
+#                         db-monitor-init creates the login)
 #   /mail-secrets         production only: the SMTP key, put there by hand (a root-only host
 #                         folder, see docker-compose.prod.yml); copied for the backends as the
 #                         property spring.mail.password
@@ -23,11 +25,13 @@ BOOTSTRAP=/bootstrap
 CREDS=/backend-credentials
 DB_SECRETS=/db-secrets
 GRAFANA_SECRETS=/grafana-secrets
+MONITORING_SECRETS=/monitoring-secrets
 ROLE=holdem-backend
 INIT_ROLE=holdem-init
 BACKEND_UID=10001   # user in backend/Dockerfile
 POSTGRES_UID=999    # user in the postgres image
 GRAFANA_UID=472     # user in the grafana image
+EXPORTER_UID=65534  # user (nobody) in the postgres-exporter image
 
 umask 077
 
@@ -130,6 +134,17 @@ fi
 bao kv get -field=admin-password secret/grafana > "$GRAFANA_SECRETS/admin-password"
 chown "$GRAFANA_UID" "$GRAFANA_SECRETS/admin-password"
 chmod 400 "$GRAFANA_SECRETS/admin-password"
+
+# Read-only Postgres login for metrics (role holdem_monitor, pg_monitor only; db-monitor-init
+# creates it, postgres-exporter uses it). Its password is derived from the database password rather than stored: it stays
+# the same on every run, and nothing new is needed in OpenBao (this script's policy can't add
+# secrets to an existing stack). Knowing it doesn't reveal the database password.
+if [ -d "$MONITORING_SECRETS" ]; then
+  MONITOR_PASSWORD="$(printf 'holdem-monitor:%s' "$(cat "$DB_SECRETS/postgres-password")" | sha256sum | cut -c1-48)"
+  printf '%s' "$MONITOR_PASSWORD" > "$MONITORING_SECRETS/postgres-monitor-password"
+  chown "$EXPORTER_UID" "$MONITORING_SECRETS/postgres-monitor-password"
+  chmod 400 "$MONITORING_SECRETS/postgres-monitor-password"
+fi
 
 # Backend login: a fresh secret-id for its read-only AppRole.
 # Revoke previously issued secret-ids, then issue a new one.
