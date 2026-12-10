@@ -53,6 +53,7 @@ Unlocking restores everything.
 - Secrets live in OpenBao at `secret/holdem` (the token signing key and the database password) and `secret/grafana`, generated on the first start by `infra/openbao/init.sh`.
 - The backend logs in to OpenBao with an AppRole credential that can only read `secret/holdem`, issued fresh on every `docker compose up` (the old one is revoked). Spring Cloud Vault loads the values at startup.
 - Postgres reads its password from a file on a Docker volume.
+- The SMTP key (Brevo, production only) is issued outside the stack, so it's a root-only file on the host, `/etc/holdem/mail/smtp-password`, like the backups' `rclone.conf`. Only `openbao-init` mounts it and hands the backends a copy they alone can read. Mail goes out over STARTTLS with the server's certificate checked, and the backends refuse to send without it ([Operations › Email](operations.md#email)).
 - Nothing secret is in the repository or in `.env` files. Tests set their own signing key.
 - No OpenBao root token is kept: the first start sets everything up with it and revokes it. After that `openbao-init` logs in with its own `holdem-init` AppRole, which can only read or create the app's secrets and issue the backend's login.
 - The unseal key and that login are kept so the stack starts unattended: locally in the `openbao-bootstrap` volume, in production in a root-only host folder (`/etc/holdem/openbao`). The key is still on the same machine (see [Roadmap](roadmap.md#before-real-production) and [Operations › OpenBao keys](operations.md#openbao-keys)).

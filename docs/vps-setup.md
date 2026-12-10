@@ -4,7 +4,9 @@ Step by step, from a freshly bought VPS to the app running on it. It follows wha
 
 At the end, players open **https://poker.sanathupadhya.com**: Caddy, in front of the app, gets a Let's Encrypt certificate by itself and renews it ([Operations › HTTPS](operations.md#https)). Already set up a server before HTTPS existed? Go to [Adding HTTPS to a running server](#14-adding-https-to-a-running-server).
 
-**What isn't built yet**, and so isn't in these steps: real email (SMTP) and alerts. Until real email exists, every email the server sends is caught by Mailpit on the server, so nobody but you can register. Places where those later pieces come in are marked **Later**.
+Emails (registration and password reset codes) go out through **Brevo**'s SMTP relay, from `no-reply@poker.sanathupadhya.com` ([Operations › Email](operations.md#email)). Already running a server that sends to Mailpit? Go to [Switching a running server to real email](#15-switching-a-running-server-to-real-email).
+
+**What isn't built yet**, and so isn't in these steps: alerts (see [step 16](#16-still-to-come-before-real-players)).
 
 Commands are for **Debian 13 (trixie), minimal image**, as on a netcup VPS. On Ubuntu they're the same except `debian` becomes `ubuntu` in the Docker step. `you@mac$` means your own computer, `you@server$` the server as your normal user, and `root@server#` a root shell (`sudo -i`, or the first login as root).
 
@@ -18,6 +20,7 @@ Commands are for **Debian 13 (trixie), minimal image**, as on a netcup VPS. On U
   you@mac$ ssh-keygen -t ed25519 -C "holdem server"   # Enter for the default path, then set a passphrase
   ```
 - **A Backblaze B2 account** for the backups (step 7): the stack won't start without a backup destination.
+- **A Brevo account** with the sending domain authenticated and an SMTP key (step 8).
 
 Write down the server's **IPv4 address** (and IPv6, from the email or the SCP).
 
@@ -93,7 +96,15 @@ you@server$ sudo ufw status verbose
 
 If the netcup SCP shows a **Firewall** section for your server, you can add the same rules there too (inbound TCP 22, 80, 443, UDP 443 and ICMP allowed, everything else dropped); it filters before traffic reaches the server. If it doesn't, ufw on its own is enough.
 
-Worth knowing: ports Docker publishes skip ufw. That is safe here because every port the production stack publishes is bound to `127.0.0.1` (Grafana `:3001`, OpenBao `:8200`, Mailpit `:8025` and the app `:3000`), reached through SSH tunnels. Never change one of those to `0.0.0.0`. Caddy (HTTPS on 80 and 443) runs on the host's own network instead of publishing ports, so ufw does apply to it.
+**Email out: netcup's "Mail Block" policy.** New netcup servers come with a firewall policy called **netcup Mail Block** that blocks SMTP in and out ([netcup: Firewall](https://www.netcup.com/en/helpcenter/documentation/server/firewall)). netcup only names outgoing port 25 ([netcup blog](https://www.netcup.com/en/blog/webhosting/new-netcup-firewall)), which the app doesn't use; the app sends to Brevo on port **587**. Check whether 587 gets out:
+
+```bash
+you@server$ timeout 5 bash -c '</dev/tcp/smtp-relay.brevo.com/587' && echo open || echo blocked
+```
+
+If it prints `blocked`, delete the policy: in the [SCP](https://www.servercontrolpanel.de/), pick the server, open **Firewall**, and click the trash can next to **netcup Mail Block**. Run the check again; it should print `open` within a minute or two. If it already prints `open`, leave the policy alone: it then only blocks port 25, which this server never needs.
+
+Worth knowing: ports Docker publishes skip ufw. That is safe here because every port the production stack publishes is bound to `127.0.0.1` (Grafana `:3001`, OpenBao `:8200` and the app `:3000`), reached through SSH tunnels. Never change one of those to `0.0.0.0`. Caddy (HTTPS on 80 and 443) runs on the host's own network instead of publishing ports, so ufw does apply to it.
 
 ## 4. System basics
 
@@ -207,14 +218,23 @@ BACKUP_AGE_RECIPIENT=age1...the public key from 7a...
 BACKUP_REMOTE=b2:YOUR-BUCKET-NAME/holdem
 # BACKUP_AT=03:30          (UTC; the default)
 
-# Email: no real SMTP yet. Until the email step, every email is caught by Mailpit on the
-# server (read it through an SSH tunnel, step 11). Nobody else can register like this.
-MAIL_HOST=mailpit
-MAIL_PORT=1025
-COMPOSE_PROFILES=local-mail
+# Email through Brevo's SMTP relay (STARTTLS on 587 is the default; the key is not in here)
+MAIL_HOST=smtp-relay.brevo.com
+MAIL_USERNAME=THE-LOGIN-FROM-BREVO
+# MAIL_FROM=Texas Hold Em Poker <no-reply@poker.sanathupadhya.com>   (the default)
 ```
 
-**Later (email step, Brevo):** the three Mailpit lines get replaced by Brevo's SMTP relay settings, and Brevo's DNS records for the sending domain (SPF, DKIM) go in at the DNS provider. The app can't log in to an SMTP server with STARTTLS yet; that step adds it and will say exactly what goes here and where the SMTP key is kept (not in this file).
+`MAIL_USERNAME` is the **Login** on Brevo's [SMTP & API › SMTP](https://app.brevo.com/settings/keys/smtp) page (it looks like `1a2b3c001@smtp-brevo.com`), not your Brevo sign-in email. The sender must be one Brevo has verified; `no-reply@poker.sanathupadhya.com` is.
+
+**`/etc/holdem/mail/smtp-password`**, the Brevo **SMTP key** (the long `xsmtpsib-...` value, from your password manager). It's a secret, so it has its own root-only file instead of a line in `holdem.env`; only `openbao-init` reads it and hands it to the backends ([Operations › Email](operations.md#email)):
+
+```bash
+root@server# install -d -m 700 -o root /etc/holdem/mail
+root@server# install -m 600 /dev/null /etc/holdem/mail/smtp-password
+root@server# nano /etc/holdem/mail/smtp-password     # paste the key on one line, save (Ctrl+O, Enter, Ctrl+X)
+```
+
+Paste it with nano, not with `echo`, so it doesn't end up in the shell's history. The deploy script stops early if `MAIL_USERNAME` is set and this file is missing.
 
 **A shortcut for root's shell**, so manual `docker compose` commands see the same settings as the deploy script. Add this to the end of `/root/.bashrc` (`nano /root/.bashrc`):
 
@@ -240,11 +260,8 @@ It checks out the newest `master` commit, pulls its released images, starts Open
 
 If it stops with "No released images", the newest `master` commit's CI failed or is still running: check **Actions › Release images** on GitHub, or deploy the commit before it (`./scripts/deploy.sh <commit>`).
 
-Start Mailpit, which the deploy script doesn't start on its own (from then on it restarts with the server like the rest):
-
 ```bash
-root@server# holdem && docker compose up -d mailpit
-root@server# docker compose ps        # everything "running" or "healthy"; openbao-init "exited (0)"
+root@server# holdem && docker compose ps    # everything "running" or "healthy"; openbao-init "exited (0)"
 ```
 
 Caddy asks Let's Encrypt for the certificate within a few seconds of starting. Check it, from your computer:
@@ -266,16 +283,15 @@ Copy it into your password manager, next to the backup key. Without it a sealed 
 
 ## 11. Try it
 
-Mailpit and Grafana are on the server's `127.0.0.1` only. Open an SSH tunnel to them from your computer:
+Grafana is on the server's `127.0.0.1` only. Open an SSH tunnel to it from your computer:
 
 ```bash
-you@mac$ ssh -N -L 8025:127.0.0.1:8025 -L 3001:127.0.0.1:3001 sanath@SERVER_IP
+you@mac$ ssh -N -L 3001:127.0.0.1:3001 sanath@SERVER_IP
 ```
 
 and leave it running (it prints nothing). Then on your computer:
 
-- **https://poker.sanathupadhya.com**: the app, with the padlock. Register your own account; the 6-digit code is in Mailpit.
-- **http://localhost:8025**: Mailpit, every email the server sent.
+- **https://poker.sanathupadhya.com**: the app, with the padlock. Register your own account; the 6-digit code arrives by email within a few seconds (check the spam folder the first time). If it doesn't, see [step 15's checks](#if-no-email-arrives).
 - **http://localhost:3001**: Grafana, user `admin`, password from `holdem && docker compose exec grafana cat /run/secrets/grafana/admin-password` on the server. The **Hold'em logs** dashboard should show every service.
 
 Make your account an admin (on the server):
@@ -336,13 +352,33 @@ Only for a server set up with this guide before HTTPS was added (the app on `127
 4. Deploy, as root: `cd /opt/holdem && ./scripts/deploy.sh`. It ends by starting Caddy, which gets the certificate.
 5. Check it as at the end of step 9, then open https://poker.sanathupadhya.com in a browser and play a hand (the table's live updates go over the same HTTPS connection).
 
-The SSH tunnel for the app (`-L 3000:...`) isn't needed any more; keep the ones for Mailpit and Grafana.
+The SSH tunnel for the app (`-L 3000:...`) isn't needed any more; keep the one for Grafana.
 
-## 15. Still to come before real players
+## 15. Switching a running server to real email
+
+Only for a server set up with this guide before real email was added (emails caught by Mailpit, `MAIL_HOST=mailpit` in `holdem.env`). After the email pull request is merged and its **Release images** run on GitHub is green, as root. Do all of it in one go: from that version on the app refuses to send without STARTTLS, which Mailpit doesn't offer, so deploying it with the old Mailpit settings stops emails (add `MAIL_STARTTLS=false` to `holdem.env` if you ever need Mailpit on the server again).
+
+1. **Firewall:** check that port 587 gets out, and delete netcup's Mail Block policy if it doesn't ([step 3](#3-firewall), the part about email).
+2. **The SMTP key:** write `/etc/holdem/mail/smtp-password` as in [step 8](#8-the-code-and-the-settings-on-the-server).
+3. **`/etc/holdem/holdem.env`** (`nano /etc/holdem/holdem.env`): delete the three lines `MAIL_HOST=mailpit`, `MAIL_PORT=1025` and `COMPOSE_PROFILES=local-mail`, and add
+   ```bash
+   MAIL_HOST=smtp-relay.brevo.com
+   MAIL_USERNAME=THE-LOGIN-FROM-BREVO
+   ```
+4. **Deploy:** `cd /opt/holdem && ./scripts/deploy.sh`. `openbao-init`'s output (`docker compose logs openbao-init`) says "SMTP password handed to the backends."
+5. **Remove Mailpit**, which nothing uses any more: `holdem && docker compose --profile local-mail rm -sf mailpit`. Drop `-L 8025:...` from your SSH tunnel.
+6. **Try it:** on https://poker.sanathupadhya.com, log out, click **Forgot password?** and enter your own account's email. The code should arrive within a few seconds; you don't have to finish the reset.
+
+### If no email arrives
+
+- **The app's side:** `holdem && docker compose logs --since 10m backend backend-2 | grep -i -A3 'email failed'`. A timeout ("Couldn't connect to host") means port 587 is still blocked (step 1). "535 Authentication failed" means the login or the key is wrong: check `MAIL_USERNAME` against Brevo's SMTP page and the key file (one line, the whole key), then deploy again. If the backends don't start at all and say the SMTP password is empty, the key file is missing.
+- **Brevo's side:** Brevo's **Transactional › Logs** (in the Brevo app) lists every email the server handed over and whether it was delivered, bounced or blocked.
+- **In the spam folder:** open the email, then **Show original** (Gmail) or the full headers: `SPF`, `DKIM` and `DMARC` should all say `PASS`. A fail means a DNS record for `poker.sanathupadhya.com` is missing or proxied in Cloudflare (Brevo's records must be **DNS only**); Brevo's **Senders, Domains & Dedicated IPs › Domains** page shows which.
+
+## 16. Still to come before real players
 
 Each of these will be its own change in the repository, with its own steps; this page gets updated when they land.
 
-- **Real email, with Brevo.** SMTP login with STARTTLS in the app, Brevo's settings in place of the Mailpit lines (step 8), and Brevo's DNS records for the sending domain.
 - **Alerts and metrics.** Today nothing tells you when something breaks; check `docker compose ps` and Grafana now and then. The backup container turns unhealthy when the last good backup is over 26 hours old.
 - **Terms, a privacy policy, and consent at sign-up.**
 

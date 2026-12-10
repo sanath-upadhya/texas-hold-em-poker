@@ -39,12 +39,20 @@ spring:
   flyway:
     enabled: true
   mail:
-    # Mailpit locally (captures emails, web inbox on :8025); a real SMTP provider in production.
+    # Mailpit locally (captures emails, web inbox on :8025); Brevo's SMTP relay in production
+    # (docker-compose.prod.yml). With a username the app logs in (the password then must be set:
+    # config/MailSettingsCheck). In production the password comes from a root-only file on the
+    # host, which openbao-init hands to the backends as /run/secrets/holdem/spring.mail.password.
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
     properties:
+      # STARTTLS: off for Mailpit, required in production, so the login and the codes never
+      # cross the network in plain text (the connection fails rather than send without TLS).
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.starttls.required: ${MAIL_STARTTLS:false}
+      mail.smtp.ssl.checkserveridentity: true
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000

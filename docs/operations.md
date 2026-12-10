@@ -43,7 +43,7 @@ Settings are in `backend/src/main/resources/application.yml`, each with a commen
 | `VAULT_ENABLED`, `VAULT_URI`, `VAULT_ROLE_ID`, `VAULT_SECRET_ID` | off, `http://localhost:8200` | Load secrets from OpenBao |
 | `DB_URL`, `DB_USERNAME` | `jdbc:postgresql://localhost:5432/holdem`, `holdem` | Database |
 | `JWT_SECRET`, `DB_PASSWORD` | none, `holdem` | Only without OpenBao |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | `localhost`, `1025` | Outgoing mail |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_STARTTLS` | `localhost`, `1025`, no login, `Hold'em <no-reply@holdem.local>`, `false` | Outgoing mail (see [Email](#email)) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Browser origins allowed to call the API |
 | `NODE_ID` | host name + random suffix | This backend's name; must be unique per running backend |
 | `VALKEY_URL` | none (single server) | e.g. `redis://valkey:6379` |
@@ -106,7 +106,7 @@ Other workflows:
 - The app runs the released images (`HOLDEM_VERSION`), nothing is built on the server, and the backup service always runs.
 
 - The backends run with the `prod` Spring profile (`application-prod.yml`): no Swagger UI and no `/v3/api-docs`.
-- Mailpit isn't started; email goes to `MAIL_HOST`/`MAIL_PORT`, which must be set.
+- Mailpit isn't started; email goes to `MAIL_HOST`/`MAIL_PORT`, which must be set, over STARTTLS with a login (see [Email](#email)).
 - Postgres, the backends and Loki publish no ports. Grafana (`:3001`) and OpenBao (`:8200`) stay on `127.0.0.1`, to reach over an SSH tunnel. The frontend stays on `127.0.0.1:3000` too; players come in through Caddy on ports 80 and 443 (see [HTTPS](#https)).
 - `CORS_ALLOWED_ORIGINS` is `PUBLIC_ORIGIN`, by default `https://poker.sanathupadhya.com`.
 - OpenBao's unseal key and `openbao-init`'s login live in `OPENBAO_KEYS_DIR` (default `/etc/holdem/openbao`), a host folder only root can read, instead of the `openbao-bootstrap` volume (see [OpenBao keys](#openbao-keys)).
@@ -122,6 +122,19 @@ The `caddy` service (production only, `infra/caddy/Caddyfile`) answers on ports 
 - DNS must point straight at the server (Cloudflare's **DNS only**, grey cloud). With Cloudflare's proxy (orange cloud) every request would come from a Cloudflare address: the failed-login limit would count all players as one, and certificate checks would need Cloudflare's SSL mode set to Full (strict) and "Always Use HTTPS" off. Switching it on needs Caddy to trust Cloudflare's ranges (`trusted_proxies` with `client_ip_headers CF-Connecting-IP`) first.
 
 Check it from anywhere: `curl -sI https://poker.sanathupadhya.com` answers `200` with `strict-transport-security`, and `curl -sI http://poker.sanathupadhya.com` answers `308` to the `https://` address. Caddy's own messages (certificates obtained or renewed, errors) are in `docker compose logs caddy` and in Grafana like every container.
+
+### Email
+
+Registration and password reset codes go out through [Brevo](https://www.brevo.com)'s SMTP relay in production, from `Texas Hold Em Poker <no-reply@poker.sanathupadhya.com>` (`MAIL_FROM`; the sender must be verified in Brevo, and `poker.sanathupadhya.com` is authenticated there with its DKIM and DMARC records in Cloudflare, DNS only).
+
+- `holdem.env` has `MAIL_HOST=smtp-relay.brevo.com` and `MAIL_USERNAME` (the **Login** on Brevo's SMTP page). `MAIL_PORT` defaults to 587.
+- `MAIL_STARTTLS` is `true` in production: the backends upgrade the connection with STARTTLS, check the server's certificate and name, and refuse to send at all if the server doesn't offer STARTTLS, so the login and the codes never cross the network in plain text. Only Mailpit needs `false` (the local stack's default).
+- The **SMTP key** is a secret issued by Brevo, so it isn't generated into OpenBao like the others. It lives in `/etc/holdem/mail/smtp-password` (`MAIL_SECRETS_DIR`; folder mode 700, file 600, owner root), mounted read-only into `openbao-init` alone, which copies it next to the backends' OpenBao login as `spring.mail.password` (read by Spring as one property per file, owner the backend user, mode 400). A changed key takes effect on the next deploy. Keep a copy in a password manager; Brevo deletes a key that hasn't been used for 90 days, and this one expires on 10 December 2027.
+- A backend with `MAIL_USERNAME` set and no key refuses to start (`config/MailSettingsCheck`), and `scripts/deploy.sh` checks for the file before it changes anything.
+- netcup servers come with a firewall policy, **netcup Mail Block**, that blocks SMTP. If port 587 to Brevo doesn't get out, delete it in the SCP ([VPS setup, step 3](vps-setup.md#3-firewall)).
+- Brevo's **Transactional › Logs** shows every email handed over and whether it was delivered. In the backends' logs a failed send is a `Verification email failed` warning with the mail server's answer; the player gets a 503 and can try again.
+
+`SmtpStartTlsTest` sends through Mailpit set up to require STARTTLS and a login, and checks that a server without STARTTLS is refused.
 
 After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run `./scripts/deploy.sh` with the running commit (`git rev-parse --short HEAD`) once.
 
@@ -148,13 +161,13 @@ Nothing is built on the server. After CI passes on `master`, the **Release image
 2. Make the images readable: on GitHub, under the repository's **Packages**, set each `holdem-*` package to public once; or run `docker login ghcr.io` on the server with a token that only has `read:packages`.
 3. Write `/etc/holdem/holdem.env` (settings, not secrets; `chmod 600`):
    ```bash
-   MAIL_HOST=smtp.example.com
-   MAIL_PORT=587
+   MAIL_HOST=smtp-relay.brevo.com
+   MAIL_USERNAME=1a2b3c001@smtp-brevo.com
    PUBLIC_ORIGIN=https://poker.sanathupadhya.com
    BACKUP_AGE_RECIPIENT=age1...
    BACKUP_REMOTE=storagebox:holdem-backups
    ```
-   and `/etc/holdem/rclone.conf` for the backups (see [Backups](#backups)). Create the OpenBao keys folder: `sudo install -d -m 700 -o root /etc/holdem/openbao`.
+   and `/etc/holdem/rclone.conf` for the backups (see [Backups](#backups)), and `/etc/holdem/mail/smtp-password` with the SMTP key (see [Email](#email)). Create the OpenBao keys folder: `sudo install -d -m 700 -o root /etc/holdem/openbao`.
 4. Point the DNS name in `PUBLIC_ORIGIN` at the server and open ports 80 and 443 in the firewall (TCP, and UDP 443 for HTTP/3).
 5. Run `./scripts/deploy.sh`, then copy `/etc/holdem/openbao/unseal-key` somewhere safe off the server (see [OpenBao keys](#openbao-keys)).
 

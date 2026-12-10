@@ -7,7 +7,8 @@
 #
 # Settings come from /etc/holdem/holdem.env (or HOLDEM_ENV_FILE): MAIL_HOST, BACKUP_REMOTE,
 # BACKUP_AGE_RECIPIENT and the other variables listed at the top of docker-compose.prod.yml.
-# They're settings, not secrets; secrets stay in OpenBao and /etc/holdem/rclone.conf.
+# They're settings, not secrets; secrets stay in OpenBao, /etc/holdem/rclone.conf and
+# /etc/holdem/mail/smtp-password.
 #
 # Steps:
 #   1. Check out the commit (the compose files and infra/ configs come from the checkout; the app
@@ -37,6 +38,14 @@ else
   echo "Note: $ENV_FILE not found; using the current environment." >&2
 fi
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml:docker-compose.prod.yml}"
+
+# With an SMTP login the key must be there too, or the backends refuse to start half-way through.
+MAIL_KEY="${MAIL_SECRETS_DIR:-/etc/holdem/mail}/smtp-password"
+if [ -n "${MAIL_USERNAME:-}" ] && [ ! -s "$MAIL_KEY" ]; then
+  echo "MAIL_USERNAME is set but $MAIL_KEY is missing or empty: put the SMTP key there" >&2
+  echo "(docs/operations.md, Email), or remove MAIL_USERNAME." >&2
+  exit 1
+fi
 
 log() { echo "$(date -u +%H:%M:%S) $*"; }
 
