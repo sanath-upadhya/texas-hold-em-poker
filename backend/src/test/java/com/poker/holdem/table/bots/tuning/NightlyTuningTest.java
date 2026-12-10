@@ -9,6 +9,7 @@ import com.poker.holdem.table.bots.BotParam;
 import com.poker.holdem.table.practice.BotDifficulty;
 import com.poker.holdem.table.practice.PracticeHandLog;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,8 @@ class NightlyTuningTest extends ApiTestBase {
     @Autowired JdbcClient jdbc;
     @Autowired ClusterProperties cluster;
 
+    private static final Instant START = Instant.parse("2026-12-01T04:00:00Z");
+
     private NightlyTuning tuning;
     private BotBrains brains;
 
@@ -35,6 +38,8 @@ class NightlyTuningTest extends ApiTestBase {
     void setUp() {
         jdbc.sql("DELETE FROM bot_hands").update();
         forgetCache();
+        // Tuning seeds its matches from the clock: a fixed time makes every run play the same deals.
+        clock.set(START);
         TuningProperties props = new TuningProperties(true, null, 20, 2, 40, 40, 1500, null, -1000.0, 2);
         tuning = new NightlyTuning(props, settings, stats, store, jdbc, clock, cluster);
         brains = new BotBrains(settings, store);
