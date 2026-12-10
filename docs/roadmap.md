@@ -21,5 +21,5 @@ The stack is built for running on one machine. A review on 6 December 2026 found
 | Gap | Why it matters | What to do |
 |---|---|---|
 | OpenBao's unseal key is on the same machine (root-only folder; no root token is kept) | Root on the machine can read every secret | Auto-unseal with a cloud KMS, TLS on OpenBao |
-| No alerts | Problems are found by players | Metrics are collected for the server, containers, database, uptime and the backends ([Operations › Metrics](operations.md#metrics)); still to come: alerts to a phone and email |
+| No checks from outside the server | Alerts come from Grafana on the server ([Alerts](alerts.md)), so they can't report the server itself being down | UptimeRobot on the public address, Healthchecks.io for Grafana's heartbeat and the nightly backup (the settings exist; the setup steps are still to come) |
 | Terms page is a placeholder; no privacy policy or consent at sign-up | Required before taking real users' data | Write both and ask for consent at registration |

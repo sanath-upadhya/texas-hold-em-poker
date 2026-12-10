@@ -218,6 +218,8 @@ services:
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       BACKUP_AT: ${BACKUP_AT:-03:30}
+      # Healthchecks.io ping URL: told after every backup, good or failed (docs/alerts.md).
+      HEALTHCHECKS_BACKUP_URL: ${HEALTHCHECKS_BACKUP_URL:-}
     volumes:
       - db-secrets:/run/secrets/db:ro
       - backups:/backups
@@ -353,8 +355,24 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/holdem-overview.json
+      # Alerts (infra/grafana/provisioning/alerting/, docs/alerts.md). Locally every alert email
+      # lands in Mailpit; grafana-start.sh writes where alerts go from the settings below.
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_STARTTLS_POLICY: NoStartTLS
+      GF_SMTP_FROM_ADDRESS: alerts@holdem.local
+      GF_SMTP_FROM_NAME: Hold'em alerts
+      GF_SERVER_ROOT_URL: http://localhost:3001/
+      ALERT_EMAIL: ${ALERT_EMAIL:-alerts@holdem.local}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      HEALTHCHECKS_HEARTBEAT_URL: ${HEALTHCHECKS_HEARTBEAT_URL:-}
+      ALERT_QUIET_HOURS: ${ALERT_QUIET_HOURS-23:00-07:00}
+      ALERT_TIMEZONE: ${ALERT_TIMEZONE:-America/New_York}
+    entrypoint: ["/bin/sh", "/etc/grafana/start/grafana-start.sh"]
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      # A folder, not the file: a file mount would keep the old file after a git checkout.
+      - ./infra/grafana/start:/etc/grafana/start:ro
       - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-secrets:/run/secrets/grafana:ro
       - grafana-data:/var/lib/grafana

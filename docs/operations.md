@@ -13,7 +13,7 @@ Today the app runs as one Docker Compose stack on one machine. This page covers 
 | `mailpit` | `axllent/mailpit` | Catches every email (inbox on `:8025`) |
 | `backend`, `backend-2` | built from `backend/` | The API, `NODE_ID` `backend-1` and `backend-2` (`:8080`, `:8081`) |
 | `frontend` | built from `frontend/` (nginx) | The app on `:3000`; forwards `/api` and `/ws` to both backends in turn |
-| `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001`. Alloy also collects the metrics (see [Metrics](#metrics)) |
+| `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001`. Alloy also collects the metrics (see [Metrics](#metrics)); Grafana sends the [alerts](alerts.md) |
 | `victoriametrics` | `victoriametrics/victoria-metrics` | Stores the metrics for 30 days (`:8428` locally) |
 | `db-monitor-init` | `postgres:16` | Runs once per start: creates the read-only Postgres login (`holdem_monitor`, `pg_monitor` only) for database metrics |
 | `postgres-exporter` | `prometheuscommunity/postgres-exporter` | Database metrics for Alloy, logged in as `holdem_monitor` |
@@ -29,7 +29,7 @@ Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production.
 | `holdem-pgdata` | The database |
 | `backups` | The newest 3 encrypted backups (and, locally, any plain-path backup destination) |
 | `openbao-data`, `openbao-bootstrap` | OpenBao's storage; its unseal key and `openbao-init`'s own limited login (in production a host folder instead, see [OpenBao keys](#openbao-keys)) |
-| `backend-credentials`, `db-secrets`, `grafana-secrets`, `monitoring-secrets` | Credentials handed to the services (`monitoring-secrets`: the metrics login's Postgres password) |
+| `backend-credentials`, `db-secrets`, `grafana-secrets`, `monitoring-secrets` | Credentials handed to the services (`grafana-secrets`: its admin password and, in production, the SMTP key and Telegram bot token for alerts; `monitoring-secrets`: the metrics login's Postgres password) |
 | `backend-logs` | The backend's log files |
 | `bot-models` | Downloaded bot models, shared by both backends |
 | `loki-data`, `alloy-data`, `grafana-data` | Logs and Grafana's settings |
@@ -117,7 +117,7 @@ Grafana opens on **Hold'em overview**: up/down tiles, players, tables and hands,
 
 `./scripts/check-metrics.sh` checks that every source reports (with `GRAFANA_PASSWORD` set, also that Grafana reads them); CI runs it. On Docker Desktop (macOS) cAdvisor may not see the containers: `SKIP_CONTAINERS=1` skips those checks.
 
-Alerts come in a later change.
+Grafana also alerts on these numbers and on the logs, by email and Telegram: see [Alerts](alerts.md).
 
 ## CI
 
@@ -128,7 +128,7 @@ Alerts come in a later change.
 | `backend` | `backend/**`, training fixtures | `./mvnw verify` with Testcontainers (real Postgres) |
 | `frontend` | `frontend/**` | Prettier, oxlint, type check, Vitest, production build |
 | `training` | `training/**`, the Java engine | ruff, pytest (parity with the Java engine, small training runs) |
-| `docker-stack` | backend, frontend, infra, compose | Builds and starts the whole stack, then: registers a user through Mailpit, plays across two backends, checks public tables open as they fill, kills a backend mid-hand and checks the hand carries on, resets a password, deletes an account, and checks the logs reach Loki and Grafana |
+| `docker-stack` | backend, frontend, infra, compose | Builds and starts the whole stack, then: registers a user through Mailpit, plays across two backends, checks public tables open as they fill, kills a backend mid-hand and checks the hand carries on, resets a password, deletes an account, checks the logs reach Loki and Grafana, the metrics reach VictoriaMetrics, and the alerts load and can send email |
 | `ci-ok` | always | Passes if every job that ran passed. **The only required check on `master`** |
 
 Other workflows:
@@ -272,4 +272,4 @@ It stops both backends, empties the database and loads the backup in one transac
 
 ## Restarts
 
-Every long-running service restarts on its own (see [Services](#services)). There are no alerts yet.
+Every long-running service restarts on its own (see [Services](#services)). One that keeps restarting, or is killed for memory, raises an [alert](alerts.md#container-restarting).

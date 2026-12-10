@@ -42,6 +42,15 @@
 #   HOLDEM_IMAGES          image name prefix (default ghcr.io/sanath-upadhya/holdem)
 #   OPENBAO_KEYS_DIR       host folder for OpenBao's unseal key and openbao-init's login
 #                          (default /etc/holdem/openbao; create it with mode 700, owner root)
+#   ALERT_EMAIL            where alerts are emailed (required; docs/alerts.md)
+#   ALERT_EMAIL_FROM       sender of alert emails (default no-reply@poker.sanathupadhya.com),
+#                          an address the mail provider accepts
+#   TELEGRAM_CHAT_ID       chat urgent alerts are sent to; with ALERT_SECRETS_DIR/telegram-bot-token
+#                          (default /etc/holdem/alerts; mode 700, owner root). Unset: email only
+#   ALERT_QUIET_HOURS      no Telegram messages then (default 23:00-07:00; empty = none), in
+#   ALERT_TIMEZONE         this time zone (default America/New_York)
+#   HEALTHCHECKS_HEARTBEAT_URL  Healthchecks.io ping URL Grafana calls every minute (optional)
+#   HEALTHCHECKS_BACKUP_URL     Healthchecks.io ping URL called after every backup (optional)
 #
 # scripts/deploy.sh reads these from /etc/holdem/holdem.env (settings, not secrets).
 
@@ -69,6 +78,8 @@ services:
       - ${OPENBAO_KEYS_DIR:-/etc/holdem/openbao}:/bootstrap
       # The SMTP key, read-only; the backends get a copy (infra/openbao/init.sh).
       - ${MAIL_SECRETS_DIR:-/etc/holdem/mail}:/mail-secrets:ro
+      # The Telegram bot token for alerts (optional), read-only; Grafana gets a copy.
+      - ${ALERT_SECRETS_DIR:-/etc/holdem/alerts}:/alert-secrets:ro
 
   backend:
     image: *backend-image
@@ -118,6 +129,17 @@ services:
 
   victoriametrics:
     ports: !reset []
+
+  # Alert emails through the same SMTP server as the app's (its key comes from openbao-init).
+  grafana:
+    environment:
+      GF_SMTP_HOST: ${MAIL_HOST:?Set MAIL_HOST}:${MAIL_PORT:-587}
+      GF_SMTP_USER: ${MAIL_USERNAME:-}
+      GF_SMTP_STARTTLS_POLICY: ${ALERT_SMTP_STARTTLS_POLICY:-MandatoryStartTLS}
+      GF_SMTP_FROM_ADDRESS: ${ALERT_EMAIL_FROM:-no-reply@poker.sanathupadhya.com}
+      # Required; scripts/deploy.sh checks it (not checked here, so other compose commands keep
+      # working on a server that hasn't set it yet).
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
 
   # Checks the public address over HTTPS, which also reports the certificate's expiry.
   alloy:

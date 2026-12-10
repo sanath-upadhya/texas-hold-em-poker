@@ -7,8 +7,8 @@
 #
 # Settings come from /etc/holdem/holdem.env (or HOLDEM_ENV_FILE): MAIL_HOST, BACKUP_REMOTE,
 # BACKUP_AGE_RECIPIENT and the other variables listed at the top of docker-compose.prod.yml.
-# They're settings, not secrets; secrets stay in OpenBao, /etc/holdem/rclone.conf and
-# /etc/holdem/mail/smtp-password.
+# They're settings, not secrets; secrets stay in OpenBao, /etc/holdem/rclone.conf,
+# /etc/holdem/mail/smtp-password and /etc/holdem/alerts/telegram-bot-token.
 #
 # Steps:
 #   1. Check out the commit (the compose files and infra/ configs come from the checkout; the app
@@ -148,6 +148,8 @@ SQL
 trap finished EXIT
 
 # ---- 2. Images ------------------------------------------------------------------------------
+# Grafana needs somewhere to send alerts, or it won't start (infra/grafana/start/grafana-start.sh).
+[ -n "${ALERT_EMAIL:-}" ] || fail "Set ALERT_EMAIL in $ENV_FILE to the address alerts are emailed to (docs/alerts.md)."
 step 1
 if ! docker compose pull --quiet backend frontend backup; then
   fail "No released images for $HOLDEM_VERSION. Its CI may have failed or still be running; see the \"Release images\" workflow on GitHub."
