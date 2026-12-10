@@ -37,6 +37,8 @@ class AdminDeployApiTest extends ApiTestBase {
 
     @Test
     void overviewShowsWhatsLiveTheNewestReleaseAndTheChangesBetween() throws Exception {
+        // Postgres keeps microseconds and rounds the rest: start on a whole microsecond.
+        clock.set(clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         String admin = admin();
         helperSeen(Duration.ofSeconds(30), "sha-f8ef712", "sha-a91c3e0");
         jdbc.update("INSERT INTO deploy_changes (position, pr, title, migration) VALUES (0, 92, 'Deploy latest button', true)");
