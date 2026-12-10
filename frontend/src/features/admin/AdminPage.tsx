@@ -21,16 +21,18 @@ import { TextField } from '../../ui/TextField';
 import { sentAgo } from '../private/format';
 import { RoleBadge, StatusBadge } from './badges';
 import { BotsTab } from './BotsTab';
+import { DeployTab } from './DeployTab';
 
 const card = 'rounded-2xl border border-border bg-surface';
 
-type Tab = 'players' | 'activity' | 'bots';
+type Tab = 'players' | 'activity' | 'bots' | 'deploy';
 
-/** The Admin tab (admins only): find players, the practice bots' brains, and the log of what admins changed. */
+/** The Admin tab (admins only): find players, the practice bots' brains, deploys, and the log of what admins changed. */
 export function AdminPage() {
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab');
-  const tab: Tab = asked === 'activity' || asked === 'bots' ? asked : 'players';
+  const tab: Tab =
+    asked === 'activity' || asked === 'bots' || asked === 'deploy' ? asked : 'players';
   const deleted = (useLocation().state as { deleted?: string } | null)?.deleted;
 
   return (
@@ -38,16 +40,21 @@ export function AdminPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Admin</h1>
         <p className="text-[14px] text-muted">
-          Find players, change roles, adjust chips, lock or delete accounts, and choose how the
-          practice bots play. Only admins see this tab, and every change is logged.
+          Find players, change roles, adjust chips, lock or delete accounts, choose how the practice
+          bots play, and deploy new releases. Only admins see this tab, and every change is logged.
         </p>
       </div>
       {deleted && <Alert tone="success">Deleted {deleted}'s account.</Alert>}
-      <div role="tablist" aria-label="Admin" className="flex gap-1 border-b border-border">
+      <div
+        role="tablist"
+        aria-label="Admin"
+        className="flex gap-1 overflow-x-auto border-b border-border"
+      >
         {(
           [
             ['players', 'Players'],
             ['bots', 'Bots'],
+            ['deploy', 'Deploy'],
             ['activity', 'Activity log'],
           ] as const
         ).map(([id, name]) => (
@@ -57,7 +64,7 @@ export function AdminPage() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setParams(id === 'players' ? {} : { tab: id }, { replace: true })}
-            className={`min-h-11 border-b-2 px-4 text-[15px] font-semibold ${
+            className={`min-h-11 whitespace-nowrap border-b-2 px-4 text-[15px] font-semibold ${
               tab === id
                 ? 'border-accent text-text'
                 : 'border-transparent text-muted hover:text-text'
@@ -67,7 +74,15 @@ export function AdminPage() {
           </button>
         ))}
       </div>
-      {tab === 'players' ? <Players /> : tab === 'bots' ? <BotsTab /> : <ActivityLog />}
+      {tab === 'players' ? (
+        <Players />
+      ) : tab === 'bots' ? (
+        <BotsTab />
+      ) : tab === 'deploy' ? (
+        <DeployTab />
+      ) : (
+        <ActivityLog />
+      )}
     </main>
   );
 }

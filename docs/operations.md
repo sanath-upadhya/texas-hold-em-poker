@@ -181,6 +181,30 @@ cd /opt/holdem
 
 The script checks out the commit (the Compose files and `infra/` configs come from the checkout) and carries on with that commit's own copy of the script, so a change to the deploy steps applies to the deploy that brings it. It then pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend, and finally starts Caddy if it isn't running and reloads its Caddyfile. A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
 
+### Deploy from Admin
+
+Admins can deploy without SSH: **Admin › Deploy** shows what's live, the newest released version and the merges between them (a **Database change** tag marks ones with a migration), and **Deploy latest** asks the server to deploy it. The app never runs anything on the server itself ([Security › Deploying from Admin](security.md#deploying-from-admin)). A helper does, `scripts/deploy-helper.sh`, run by the systemd timer `holdem-deploy.timer` a minute after each run ends. Each time it:
+
+1. checks in: writes the commit the running backend was built from, the newest master commit whose three images are on GHCR, and the merges between them to the database;
+2. takes a requested deploy, if any, and runs `./scripts/deploy.sh <that commit>`. The deploy records each step and how it ended, and the tab shows them; a failure says which step stopped and why.
+
+Install it once on the server (as root, in `/opt/holdem`; edit the paths in the `.service` file if the checkout is elsewhere):
+
+```bash
+cp infra/deploy-helper/holdem-deploy.service infra/deploy-helper/holdem-deploy.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now holdem-deploy.timer
+systemctl list-timers holdem-deploy.timer     # next run
+journalctl -u holdem-deploy -n 50             # what it did, including each deploy's output
+```
+
+Things to know:
+
+- One deploy at a time: `deploy.sh` and the helper share a lock (`/run/lock/holdem-deploy.lock`), so a deploy from the command line waits for one from Admin and the other way round. Command-line deploys show in the tab's list too, as "Command line".
+- The tab warns when the helper hasn't checked in for 3 minutes and turns the button off: the timer isn't installed or running, it fails every time (`journalctl -u holdem-deploy`), or the database is down.
+- A requested deploy can be cancelled until the helper starts it. A deploy cut off by a restart is marked failed on the helper's next run.
+- Going back to an older version stays a command-line step (`./scripts/deploy.sh <commit>`), because a database change can't be undone that way.
+- The helper remembers which commits have images in `/var/lib/holdem-deploy/released`; deleting the file is harmless.
+
 Old images stay on the server; `docker image prune -a --filter until=720h` removes those over 30 days old.
 
 ## Backups

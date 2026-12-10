@@ -660,6 +660,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/deploy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['overview'];
+    put?: never;
+    post: operations['deploy'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/deploy/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/bots/{difficulty}/rollback': {
     parameters: {
       query?: never;
@@ -1083,7 +1115,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['overview'];
+    get: operations['overview_1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1182,7 +1214,7 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    delete: operations['cancel'];
+    delete: operations['cancel_1'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1610,7 +1642,9 @@ export interface components {
         | 'BOT_ROLLBACK'
         | 'BOT_TUNING_PAUSE'
         | 'BOT_TUNING_RESUME'
-        | 'BOT_TUNING_RUN';
+        | 'BOT_TUNING_RUN'
+        | 'DEPLOY'
+        | 'DEPLOY_CANCEL';
       /** @enum {string} */
       fromRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
       /** @enum {string} */
@@ -1680,6 +1714,64 @@ export interface components {
       /** Format: int64 */
       amount: number;
       reason: string;
+    };
+    DeployRequest: {
+      note?: string;
+    };
+    DeployChangeResponse: {
+      /** Format: int32 */
+      pr: number;
+      title: string;
+      migration: boolean;
+    };
+    DeployHelperResponse: {
+      /** Format: date-time */
+      lastSeenAt: string;
+      online: boolean;
+    };
+    DeployLiveResponse: {
+      version: string;
+      title: string;
+      /** Format: int32 */
+      pr: number;
+      /** Format: date-time */
+      deployedAt: string;
+    };
+    DeployOverviewResponse: {
+      helper: components['schemas']['DeployHelperResponse'];
+      live: components['schemas']['DeployLiveResponse'];
+      newest: components['schemas']['DeployReleaseResponse'];
+      upToDate: boolean;
+      current: components['schemas']['DeployResponse'];
+      recent: components['schemas']['DeployResponse'][];
+      steps: string[];
+    };
+    DeployReleaseResponse: {
+      version: string;
+      title: string;
+      /** Format: int32 */
+      pr: number;
+      /** Format: date-time */
+      mergedAt: string;
+      changes: components['schemas']['DeployChangeResponse'][];
+    };
+    DeployResponse: {
+      /** Format: int64 */
+      id: number;
+      version: string;
+      /** @enum {string} */
+      status: 'REQUESTED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
+      requestedBy: string;
+      note: string;
+      /** Format: date-time */
+      requestedAt: string;
+      /** Format: date-time */
+      startedAt: string;
+      /** Format: date-time */
+      finishedAt: string;
+      /** Format: int32 */
+      step: number;
+      error: string;
     };
     BotRollbackRequest: {
       /** Format: int32 */
@@ -3212,6 +3304,70 @@ export interface operations {
       };
     };
   };
+  overview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['DeployOverviewResponse'];
+        };
+      };
+    };
+  };
+  deploy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['DeployRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['DeployOverviewResponse'];
+        };
+      };
+    };
+  };
+  cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['DeployOverviewResponse'];
+        };
+      };
+    };
+  };
   rollback: {
     parameters: {
       query?: never;
@@ -3770,7 +3926,7 @@ export interface operations {
       };
     };
   };
-  overview: {
+  overview_1: {
     parameters: {
       query?: never;
       header?: never;
@@ -3898,7 +4054,7 @@ export interface operations {
       };
     };
   };
-  cancel: {
+  cancel_1: {
     parameters: {
       query?: never;
       header?: never;

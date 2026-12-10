@@ -23,12 +23,16 @@ Every account has one role; each role can do everything the ones before it can.
 |---|---|
 | `PLAYER` | Play (every new account) |
 | `ANALYTICS` | The Analytics page and `/api/analytics/**` |
-| `ADMIN` | The Admin console and `/api/admin/**`: roles, chip adjustments, locking and deleting accounts, the bots |
+| `ADMIN` | The Admin console and `/api/admin/**`: roles, chip adjustments, locking and deleting accounts, the bots, deploys |
 
 - The first admin is made from the command line: `./scripts/set-role.sh <username or email> admin`, run where the stack runs. It uses `docker compose exec` into the `db` container, passes the name as a quoted variable (no SQL injection) and logs the change.
 - Admins can change roles in the console. Nobody can change, adjust, lock or delete their own account, and the last active admin can't be demoted, locked or deleted.
 - Every admin action needs a reason and goes to `admin_actions`, which a database trigger makes append-only.
 - `UserEntity` is `@DynamicUpdate`, so an older copy of a user saved elsewhere can't undo a role change.
+
+## Deploying from Admin
+
+Deploy latest never runs anything on the server from the app. It only adds a `REQUESTED` row to `deploys`. A helper on the server, `scripts/deploy-helper.sh`, run every minute by a root systemd timer outside Docker, picks it up and runs `scripts/deploy.sh` with the commit it saw itself as the newest release (images on GHCR, so CI passed on `master`). So an admin login, even a stolen one, can only deploy a version that's already on `master` and passed CI; it can't pick a commit, run commands or roll back. GitHub holds no key to the server, and the server opens no port for this: the helper reaches out (git fetch, the registry) and talks to Postgres with `docker compose exec`.
 
 ## Locking accounts
 

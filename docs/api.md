@@ -126,6 +126,9 @@ Play then goes through `/api/tables/{id}` and `/ws` like any table, for its play
 | `POST /bots/tuning/run` | Run tuning now (`409` if paused, off or already running) |
 | `GET /bots/{difficulty}/history` | Tuned versions, newest first |
 | `POST /bots/{difficulty}/rollback` | Make a new version with an older version's numbers |
+| `GET /deploy` | What's live, the newest released version and the merges between them, the deploy helper's last check-in, the deploy waiting or running (with its step) and the latest 10 deploys |
+| `POST /deploy` | Deploy latest (optional `note`): asks the server's deploy helper to deploy the newest release (`409` if the helper isn't checking in, the site is up to date, or a deploy is waiting or running) |
+| `POST /deploy/cancel` | Cancel the deploy that's waiting (`409` once the server started it) |
 
 An admin can't change, adjust, lock or delete their own account, or remove the last active admin. Every change is written to the append-only activity log.
 

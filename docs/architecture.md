@@ -103,7 +103,7 @@ frontend/src/
 | `/leaderboard` | Weekly, monthly and all-time rankings |
 | `/profile` | Avatar, password, friends, table chat settings, appear offline, Help (guided tours), delete account, staff tools |
 | `/analytics` | Site numbers (Analytics and Admin roles) |
-| `/admin`, `/admin/users/:username` | Players, Bots and Activity log tabs (Admin role) |
+| `/admin`, `/admin/users/:username` | Players, Bots, Deploy and Activity log tabs (Admin role) |
 | `/rules`, `/terms` | How to play; terms and conditions |
 
 ### Design

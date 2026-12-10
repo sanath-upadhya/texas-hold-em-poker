@@ -12,6 +12,7 @@ import type {
   BotDifficulty,
   BotHistoryResponse,
   BotsOverviewResponse,
+  DeployOverviewResponse,
   ChangePasswordRequest,
   CreatePrivateTableRequest,
   FoundPlayerResponse,
@@ -227,6 +228,17 @@ export function createEndpoints(api: ApiClient) {
         method: 'POST',
         json: { version, reason: reason.trim() || undefined },
       }),
+    /** Admins only: what's live, the newest release, and the latest deploys. */
+    adminDeploy: () => api<DeployOverviewResponse>('/api/admin/deploy'),
+    /** Admins only: asks the server to deploy the newest release (409 if it can't now). */
+    adminRequestDeploy: (note: string) =>
+      api<DeployOverviewResponse>('/api/admin/deploy', {
+        method: 'POST',
+        json: { note: note.trim() || undefined },
+      }),
+    /** Admins only: cancels the deploy that's waiting for the server. */
+    adminCancelDeploy: () =>
+      api<DeployOverviewResponse>('/api/admin/deploy/cancel', { method: 'POST' }),
     /** One of your hands, street by street. 404 if you didn't play in it. */
     hand: (id: number) => api<HandDetailResponse>(`/api/hands/${id}`),
     /** What a practice table can be set up with: bots, difficulties, blinds and clock speeds. */

@@ -1,0 +1,17 @@
+# The deploy helper for Admin › Deploy (scripts/deploy-helper.sh): checks in every minute and runs
+# a deploy requested in the app. Install (docs/operations.md, "Deploy from Admin"):
+#   cp infra/deploy-helper/holdem-deploy.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now holdem-deploy.timer
+# The checkout is /opt/holdem; change both paths below if yours is elsewhere.
+[Unit]
+Description=Hold'em deploy helper (Admin › Deploy)
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/holdem
+ExecStart=/opt/holdem/scripts/deploy-helper.sh
+# A deploy takes about 5 minutes; give a slow one plenty of room before systemd stops it.
+TimeoutStartSec=45min

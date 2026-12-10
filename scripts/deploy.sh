@@ -23,6 +23,10 @@
 #   6. Start Caddy (HTTPS) if it isn't running, and reload infra/caddy/Caddyfile, which
 #      keeps open connections.
 #
+# Each deploy is recorded in the database (deploys) with its progress, and shows in Admin › Deploy.
+# One deploy at a time: a second one waits for the lock. The deploy helper
+# (scripts/deploy-helper.sh) runs this script for a deploy requested in Admin › Deploy.
+#
 # Going back to an earlier commit only works if no migration since then has to be undone:
 # database migrations only go forward. Restore a backup (scripts/restore-backup.sh) if one does.
 set -euo pipefail
@@ -49,6 +53,16 @@ if [ -n "${MAIL_USERNAME:-}" ] && [ ! -s "$MAIL_KEY" ]; then
 fi
 
 log() { echo "$(date -u +%H:%M:%S) $*"; }
+
+# One deploy at a time. The deploy helper holds the lock already when it runs this script.
+LOCK="${HOLDEM_DEPLOY_LOCK:-/run/lock/holdem-deploy.lock}"
+if [ -z "${HOLDEM_DEPLOY_LOCKED:-}" ] && { exec 9>>"$LOCK"; } 2>/dev/null; then
+  if ! flock -n 9; then
+    log "Another deploy is running; waiting for it to finish ..."
+    flock 9
+  fi
+  export HOLDEM_DEPLOY_LOCKED=1
+fi
 
 # ---- 1. The commit --------------------------------------------------------------------------
 if [ -n "${HOLDEM_DEPLOY_COMMIT:-}" ]; then
@@ -81,36 +95,88 @@ else
 fi
 log "Deploying $HOLDEM_VERSION: $(git log -1 --format=%s "$commit")"
 
-# ---- 2. Images ------------------------------------------------------------------------------
-log "Pulling images ..."
-if ! docker compose pull --quiet backend frontend backup; then
-  echo "No released images for $HOLDEM_VERSION. Its CI may have failed or still be running;" >&2
-  echo "see the \"Release images\" workflow on GitHub." >&2
+# ---- The deploy's record (Admin › Deploy) ---------------------------------------------------
+# Best effort: the database may not be up yet (first deploy) or be restarting (step 3); the deploy
+# itself never depends on it. Step numbers and names match AdminDeploys.STEPS in the backend.
+STEP_NAMES=("" "Pull the new images" "Back up the database" "Update OpenBao, Postgres, Valkey and logs"
+  "Replace backend 1" "Replace backend 2" "Replace the website" "Reload HTTPS")
+DEPLOY_ID="${HOLDEM_DEPLOY_ID:-}"
+STEP=0
+FAILURE=""
+record() {
+  [ "${HOLDEM_DEPLOY_RECORD:-1}" = 1 ] || return 0
+  docker compose exec -T db psql -U holdem -d holdem -v ON_ERROR_STOP=1 -qAt "$@" 2>/dev/null
+}
+if [ -n "$DEPLOY_ID" ]; then
+  record -v id="$DEPLOY_ID" <<'SQL' > /dev/null || true
+UPDATE deploys SET status = 'RUNNING', started_at = coalesce(started_at, now()) WHERE id = :'id';
+SQL
+else
+  # From the command line: a new row, with no admin.
+  DEPLOY_ID=$(record -v version="$HOLDEM_VERSION" -v commit="$commit" <<'SQL' || true
+INSERT INTO deploys (version, commit_sha, status, requested_at, started_at)
+VALUES (:'version', :'commit', 'RUNNING', now(), now()) RETURNING id;
+SQL
+)
+fi
+step() {
+  STEP=$1
+  log "${STEP_NAMES[$1]} ..."
+  [ -z "$DEPLOY_ID" ] || record -v id="$DEPLOY_ID" -v step="$1" <<'SQL' > /dev/null || true
+UPDATE deploys SET step = :'step' WHERE id = :'id';
+SQL
+}
+fail() {
+  echo "$*" >&2
+  FAILURE="$*"
   exit 1
+}
+finished() {
+  local code=$?
+  [ -n "$DEPLOY_ID" ] || return 0
+  local status=SUCCEEDED error=""
+  if [ "$code" != 0 ]; then
+    status=FAILED
+    error="Stopped at “${STEP_NAMES[$STEP]:-Check out the commit}”"
+    [ -z "$FAILURE" ] || error="$error: $FAILURE"
+    [ "$STEP" = 0 ] || [ -n "$FAILURE" ] || error="$error (exit code $code; details: journalctl -u holdem-deploy on the server, or the terminal that ran the deploy)"
+  fi
+  record -v id="$DEPLOY_ID" -v status="$status" -v error="${error:0:500}" <<'SQL' > /dev/null || true
+UPDATE deploys SET status = :'status', finished_at = now(), error = nullif(:'error', '') WHERE id = :'id';
+SQL
+}
+trap finished EXIT
+
+# ---- 2. Images ------------------------------------------------------------------------------
+step 1
+if ! docker compose pull --quiet backend frontend backup; then
+  fail "No released images for $HOLDEM_VERSION. Its CI may have failed or still be running; see the \"Release images\" workflow on GitHub."
 fi
 docker compose pull --quiet openbao db valkey loki alloy grafana caddy \
   || log "Warning: could not pull the other images; using the ones already here."
 
 # ---- 3. Backup ------------------------------------------------------------------------------
+step 2
 if [ -n "$(docker compose ps --status running --quiet backup 2>/dev/null)" ]; then
-  log "Backing up the database ..."
-  docker compose exec -T backup backup.sh
+  docker compose exec -T backup backup.sh || fail "The database backup failed, so nothing was changed."
 else
   log "No backup service running yet (first deploy?): skipping the backup."
 fi
 
 # ---- 4. Everything but the app --------------------------------------------------------------
-log "Updating OpenBao, Postgres, Valkey and logs ..."
+step 3
 docker compose up -d --wait openbao db valkey loki alloy grafana
 
 # ---- 5. The app, one server at a time -------------------------------------------------------
-for service in backend backend-2 frontend backup; do
-  log "Updating $service ..."
-  docker compose up -d --no-deps --wait "$service"
-done
+step 4
+docker compose up -d --no-deps --wait backend || fail "backend didn't become healthy; backend-2 still runs the old version."
+step 5
+docker compose up -d --no-deps --wait backend-2 || fail "backend-2 didn't become healthy; backend runs the new version."
+step 6
+docker compose up -d --no-deps --wait frontend backup
 
 # ---- 6. HTTPS ------------------------------------------------------------------------------
-log "Updating Caddy (HTTPS) ..."
+step 7
 docker compose up -d --no-deps --wait caddy
 docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --address unix//config/admin.sock
 
