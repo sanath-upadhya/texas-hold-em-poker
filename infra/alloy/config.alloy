@@ -120,11 +120,13 @@ prometheus.scrape "host" {
 }
 
 // Needs the host's cgroups (`cgroup: host` in docker-compose.yml), the Docker socket and
-// containerd's socket (Docker runs its containers through containerd, namespace "moby").
+// containerd's socket (cAdvisor's Docker support reads containers through containerd). The
+// containerd namespace stays the default "k8s.io", where Docker's containers aren't: if it were
+// "moby", cAdvisor's plain containerd support would claim them first, without their names or
+// Compose labels.
 prometheus.exporter.cadvisor "containers" {
   docker_host            = "unix:///var/run/docker.sock"
   containerd_host        = "/run/containerd/containerd.sock"
-  containerd_namespace   = "moby"
   docker_only            = true
   store_container_labels = false
   allowlisted_container_labels = ["com.docker.compose.service", "com.docker.compose.project"]
