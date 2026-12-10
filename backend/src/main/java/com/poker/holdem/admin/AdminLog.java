@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The admin activity log ({@code admin_actions}): every role change, chip adjustment, lock, unlock
- * and delete, and every change to the bots (no target account), who made it and why. Rows are only ever added (the table refuses updates and deletes).
+ * and delete, every change to the bots and every deploy asked for in the app (no target account), who made it and why. Rows are only ever added (the table refuses updates and deletes).
  */
 @Component
 public class AdminLog {
@@ -48,6 +48,11 @@ public class AdminLog {
 
     /** A change to the bots: no target account; {@code detail} says what changed. */
     void botChanged(UUID adminId, AdminActionType action, String detail, String reason, Instant at) {
+        untargeted(adminId, action, detail, reason, at);
+    }
+
+    /** An action with no target account (bots, deploys); {@code detail} says what changed. */
+    void untargeted(UUID adminId, AdminActionType action, String detail, String reason, Instant at) {
         jdbc.sql("""
                 INSERT INTO admin_actions (admin_id, action, detail, reason, created_at)
                 VALUES (:admin, :action, :detail, :reason, :at)

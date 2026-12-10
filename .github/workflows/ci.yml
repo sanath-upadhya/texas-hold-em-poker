@@ -50,6 +50,7 @@ jobs:
               - 'scripts/check-logs.sh'
               - 'scripts/restore-backup.sh'
               - 'scripts/deploy.sh'
+              - 'scripts/deploy-helper.sh'
               - 'scripts/openbao-token.sh'
               - 'docker-compose*.yml'
 
@@ -453,6 +454,24 @@ jobs:
           curl -fsS -H 'Content-Type: application/json' \
             -d '{"login":"ci_user","password":"ci-password-123"}' \
             http://localhost:3000/api/auth/login | jq -e '.accessToken' > /dev/null
+
+      # The deploy helper for Admin › Deploy (a systemd timer on the real server): it checks in, and a
+      # requested deploy it can't start ends up FAILED with the reason, not stuck.
+      - name: Deploy helper
+        run: |
+          set -euo pipefail
+          sql() { docker compose exec -T db psql -U holdem -d holdem -tAc "$1"; }
+          export COMPOSE_FILE=docker-compose.yml HOLDEM_ENV_FILE=/nonexistent \
+            HOLDEM_DEPLOY_STATE="$RUNNER_TEMP/deploy-state" HOLDEM_DEPLOY_LOCK="$RUNNER_TEMP/deploy.lock"
+          ./scripts/deploy-helper.sh
+          sql "SELECT seen_at, newest_version FROM deploy_helper"
+          [ "$(sql "SELECT count(*) FROM deploy_helper WHERE seen_at > now() - interval '1 minute'")" = 1 ] \
+            || { echo "The helper didn't check in"; exit 1; }
+          sql "INSERT INTO deploys (version, commit_sha, status, requested_at) VALUES ('sha-nope', 'nope', 'REQUESTED', now())"
+          ./scripts/deploy-helper.sh && { echo "A deploy of an unknown commit succeeded"; exit 1; } || true
+          RESULT=$(sql "SELECT status || ': ' || error FROM deploys WHERE version = 'sha-nope'")
+          echo "$RESULT"
+          case "$RESULT" in "FAILED: Stopped before it started: "*) ;; *) exit 1 ;; esac
 
       - name: Logs reach Loki and Grafana
         run: |

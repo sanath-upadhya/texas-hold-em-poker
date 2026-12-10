@@ -323,6 +323,16 @@ root@server# cd /opt/holdem && ./scripts/deploy.sh               # the newest ma
 root@server# cd /opt/holdem && ./scripts/deploy.sh 1a2b3c4       # a given commit, or going back
 ```
 
+Or let the server do it from the app: install the deploy helper once (below), then use **Admin › Deploy › Deploy latest**.
+
+```bash
+root@server# cd /opt/holdem && cp infra/deploy-helper/holdem-deploy.service infra/deploy-helper/holdem-deploy.timer /etc/systemd/system/
+root@server# systemctl daemon-reload && systemctl enable --now holdem-deploy.timer
+root@server# journalctl -u holdem-deploy -n 20      # a check-in every minute, and each deploy's output
+```
+
+See [Operations › Deploy from Admin](operations.md#deploy-from-admin) for how it works.
+
 **After every reboot** (a kernel update, or netcup restarting the host): Docker starts the containers, but OpenBao comes back sealed and the backends wait. Run the deploy script once with the commit that is already running:
 
 ```bash

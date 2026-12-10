@@ -182,6 +182,42 @@ export type BotVersionResponse = Omit<
 export type BotHistoryResponse = Omit<components['schemas']['BotHistoryResponse'], 'versions'> & {
   versions: BotVersionResponse[];
 };
+/** One deploy; `requestedBy` null = run from the command line on the server. */
+export type DeployResponse = Omit<
+  components['schemas']['DeployResponse'],
+  'requestedBy' | 'note' | 'startedAt' | 'finishedAt' | 'step' | 'error'
+> & {
+  requestedBy: string | null;
+  note: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  /** The step it's on or stopped at, from 1 (see `DeployOverviewResponse.steps`). */
+  step: number | null;
+  error: string | null;
+};
+export type DeployStatus = DeployResponse['status'];
+export type DeployChangeResponse = Omit<components['schemas']['DeployChangeResponse'], 'pr'> & {
+  pr: number | null;
+};
+export type DeployLiveResponse = Omit<
+  components['schemas']['DeployLiveResponse'],
+  'pr' | 'deployedAt'
+> & { pr: number | null; deployedAt: string | null };
+export type DeployReleaseResponse = Omit<
+  components['schemas']['DeployReleaseResponse'],
+  'pr' | 'changes'
+> & { pr: number | null; changes: DeployChangeResponse[] };
+/** Admin › Deploy: what's live, the newest release, and the latest deploys. */
+export type DeployOverviewResponse = Omit<
+  components['schemas']['DeployOverviewResponse'],
+  'helper' | 'live' | 'newest' | 'current' | 'recent'
+> & {
+  helper: { lastSeenAt: string | null; online: boolean };
+  live: DeployLiveResponse | null;
+  newest: DeployReleaseResponse | null;
+  current: DeployResponse | null;
+  recent: DeployResponse[];
+};
 export type AdminActionPageResponse = Omit<
   components['schemas']['AdminActionPageResponse'],
   'actions' | 'nextBefore'

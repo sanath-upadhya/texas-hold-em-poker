@@ -1,0 +1,11 @@
+# Runs holdem-deploy.service a minute after boot, then a minute after each run ends.
+[Unit]
+Description=Hold'em deploy helper, every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

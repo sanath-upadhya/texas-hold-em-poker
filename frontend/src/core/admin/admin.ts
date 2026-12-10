@@ -77,6 +77,10 @@ export function actionText(a: AdminActionResponse): string {
       return 'turned the nightly bot tuning back on';
     case 'BOT_TUNING_RUN':
       return 'started a bot tuning run';
+    case 'DEPLOY':
+      return 'asked for a deploy of';
+    case 'DEPLOY_CANCEL':
+      return 'cancelled the deploy of';
   }
 }
 

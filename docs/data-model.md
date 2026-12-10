@@ -85,13 +85,16 @@ The leaderboard and analytics read these tables (with indexes added in V16 and V
 
 | Table | What it holds |
 |---|---|
-| `admin_actions` | The activity log: role changes, chip adjustments, locks, unlocks, deletions and bot changes, with the reason. Append-only: a database trigger refuses updates and deletes. `admin_id` NULL means `scripts/set-role.sh` |
+| `admin_actions` | The activity log: role changes, chip adjustments, locks, unlocks, deletions, bot changes and deploys asked for or cancelled, with the reason. Append-only: a database trigger refuses updates and deletes. `admin_id` NULL means `scripts/set-role.sh` |
 | `bot_hands` | Finished practice hands as JSON (the person's seat is marked `human`, with no user id), for the bots to learn from. Deleted after 90 days |
 | `bot_param_sets` | Versions of each difficulty's tuned numbers (version 0 = the shipped Rules numbers) |
 | `bot_tuning_runs` | The outcome of every tuning run, per difficulty |
 | `bot_brain_settings` | The brain an admin picked per difficulty (no row = the default) |
 | `bot_tuning_state` | Whether tuning is paused, and whether a run is going (`running_since`, `running_node`) |
 | `bot_model_nodes` | Each backend's trained-model status, written every minute |
+| `deploy_helper` | One row: the deploy helper's last check-in, what's live and the newest released commit (written by `scripts/deploy-helper.sh` on the server) |
+| `deploy_changes` | The merges between the live commit and the newest release, rewritten at each check-in |
+| `deploys` | Every deploy: asked for in Admin (`requested_by`) or run from the command line (NULL), its status, the step it reached and why it failed. At most one waits or runs at a time (a partial unique index) |
 
 ## Where chips live
 
