@@ -2,8 +2,13 @@
 # Deploys a released version on the production server. Run from the repository checkout on the
 # server (for example /opt/holdem):
 #
-#   ./scripts/deploy.sh               the newest master commit that has released images
-#   ./scripts/deploy.sh <commit>      a given commit (also how to go back to an earlier one)
+#   ./scripts/deploy.sh               the newest release (the highest version tag, like v1.4.0)
+#   ./scripts/deploy.sh v1.3.0        a given release (also how to go back to an earlier one)
+#   ./scripts/deploy.sh <commit>      a commit with released images: a release's commit, or one of
+#                                     the sha-<7> builds from before releases came from tags
+#
+# A release is a version tag vMAJOR.MINOR.PATCH on master; pushing it makes the "Release images"
+# workflow build its images (docs/operations.md, "Releases"). Merges to master alone aren't released.
 #
 # Settings come from /etc/holdem/holdem.env (or HOLDEM_ENV_FILE): MAIL_HOST, BACKUP_REMOTE,
 # BACKUP_AGE_RECIPIENT and the other variables listed at the top of docker-compose.prod.yml.
@@ -11,10 +16,11 @@
 # /etc/holdem/mail/smtp-password and /etc/holdem/alerts/telegram-bot-token.
 #
 # Steps:
-#   1. Check out the commit (the compose files and infra/ configs come from the checkout; the app
-#      itself from the images the "Release images" workflow pushed after CI passed), then go on
-#      with that commit's copy of this script.
-#   2. Pull its images. A commit without images stops here: its CI failed or hasn't finished.
+#   1. Check out the release's commit (the compose files and infra/ configs come from the checkout;
+#      the app itself from the images the "Release images" workflow pushed), then go on with that
+#      commit's copy of this script.
+#   2. Pull its images. A version without images stops here: its "Release images" run failed or
+#      hasn't finished.
 #   3. Back up the database (before any migration runs), if the backup service is running.
 #   4. Start or update OpenBao, Postgres, Valkey and the log and metrics services.
 #   5. Replace backend, wait until it's healthy, then backend-2, then the frontend. A stopping
@@ -54,6 +60,15 @@ fi
 
 log() { echo "$(date -u +%H:%M:%S) $*"; }
 
+# Release tags only: vMAJOR.MINOR.PATCH (not bot-model-v*, nor v1.4.0-rc1).
+release_tags() { git tag -l 'v*' "$@" --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; }
+# The image version of a commit: its release tag, else sha-<7> (builds from before tags).
+version_of() {
+  local tag
+  tag=$(release_tags --points-at "$1" | head -1)
+  echo "${tag:-sha-$(git rev-parse --short=7 "$1")}"
+}
+
 # One deploy at a time. The deploy helper holds the lock already when it runs this script.
 LOCK="${HOLDEM_DEPLOY_LOCK:-/run/lock/holdem-deploy.lock}"
 if [ -z "${HOLDEM_DEPLOY_LOCKED:-}" ] && { exec 9>>"$LOCK"; } 2>/dev/null; then
@@ -72,17 +87,21 @@ if [ -n "${HOLDEM_DEPLOY_COMMIT:-}" ]; then
     echo "The checkout moved away from $commit while deploying; run the deploy again." >&2
     exit 1
   fi
-  export HOLDEM_VERSION="sha-$(git rev-parse --short=7 "$commit")"
+  # The tags too, if an older copy of this script started the deploy (it fetched master only).
+  git fetch --quiet --force --tags origin 2>/dev/null || true
+  HOLDEM_VERSION=$(version_of "$commit")
+  export HOLDEM_VERSION
 elif [ "${SKIP_GIT:-}" != 1 ]; then
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "The checkout has local changes; commit or discard them first (git status)." >&2
     exit 1
   fi
   log "Fetching ..."
-  git fetch --quiet origin master
-  target="${1:-origin/master}"
+  git fetch --quiet --force --tags origin master
+  target="${1:-$(release_tags | head -1)}"
+  [ -n "$target" ] || { echo "No release yet: push a version tag first (docs/operations.md, \"Releases\")." >&2; exit 1; }
   commit=$(git rev-parse --verify --quiet "$target^{commit}") \
-    || { echo "Unknown commit: $target" >&2; exit 1; }
+    || { echo "Unknown release or commit: $target (git tag -l 'v*' lists the releases)" >&2; exit 1; }
   git checkout --quiet --detach "$commit"
   # Carry on with the deployed commit's version of this script, not the one that started: bash
   # reads a script as it runs, so the rest of this file may just have changed under it, and a
@@ -152,7 +171,7 @@ trap finished EXIT
 [ -n "${ALERT_EMAIL:-}" ] || fail "Set ALERT_EMAIL in $ENV_FILE to the address alerts are emailed to (docs/alerts.md)."
 step 1
 if ! docker compose pull --quiet backend frontend backup; then
-  fail "No released images for $HOLDEM_VERSION. Its CI may have failed or still be running; see the \"Release images\" workflow on GitHub."
+  fail "No released images for $HOLDEM_VERSION. Only version tags are released: see the \"Release images\" workflow on GitHub (it may have failed or still be running)."
 fi
 docker compose pull --quiet openbao db valkey loki alloy victoriametrics postgres-exporter grafana caddy \
   || log "Warning: could not pull the other images; using the ones already here."

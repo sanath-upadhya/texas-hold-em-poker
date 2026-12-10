@@ -3,8 +3,8 @@
 # minute (systemd timer holdem-deploy.timer, infra/deploy-helper/), as root from the repository
 # checkout (/opt/holdem):
 #
-#   1. Checks in: writes what's live, the newest master commit with released images (CI passed)
-#      and the merges between them to the database (deploy_helper, deploy_changes). Admin › Deploy
+#   1. Checks in: writes what's live, the newest release (the highest version tag, like v1.4.0,
+#      whose images are all built) and the merges between them to the database (deploy_helper, deploy_changes). Admin › Deploy
 #      warns when this hasn't happened for a few minutes.
 #   2. Takes a deploy requested with Deploy latest (a REQUESTED row in deploys), if there is one,
 #      and runs scripts/deploy.sh with its commit. deploy.sh records its own progress.
@@ -48,13 +48,13 @@ UPDATE deploys SET status = 'FAILED', finished_at = now(),
 WHERE status = 'RUNNING';
 SQL
 
-  git fetch --quiet origin master || echo "Warning: git fetch failed; using what's here." >&2
+  git fetch --quiet --force --tags origin master || echo "Warning: git fetch failed; using what's here." >&2
 
-  # The newest master commit whose images are all released. Found ones are remembered; a commit
-  # whose CI is still running is asked about again next time.
-  local newest="" c
-  for c in $(git rev-list --first-parent -n 30 origin/master); do
-    if released "$c"; then newest=$c; break; fi
+  # The newest release whose images are all built. Found ones are remembered; a release whose
+  # "Release images" run is still going is asked about again next time.
+  local newest="" newest_tag="" t c
+  for t in $(release_tags | head -10); do
+    if released "$t"; then newest_tag=$t; newest=$(git rev-parse "$t^{commit}"); break; fi
   done
 
   # What's live: the commit the running backend's image was built from.
@@ -63,20 +63,26 @@ SQL
   if [ -n "$cid" ]; then
     live=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$cid" 2>/dev/null || true)
     if [ -z "$live" ]; then
-      live=$(docker inspect --format '{{.Config.Image}}' "$cid" | sed -n 's/.*:sha-\([0-9a-f]*\)$/\1/p')
+      live=$(docker inspect --format '{{.Config.Image}}' "$cid" | sed -n -e 's/.*:sha-\([0-9a-f]*\)$/\1/p' -e 's/.*:\(v[0-9.]*\)$/\1/p')
     fi
     live=$(git rev-parse --verify --quiet "${live:-none}^{commit}" || true)
   fi
 
   local lv="" lt="" lp="" nv="" nt="" np="" nm="" changes=""
   if [ -n "$live" ]; then
-    lv="sha-${live:0:7}"
+    lv=$(version_of "$live")
     describe "$live"; lt=$TITLE; lp=$PR
   fi
   if [ -n "$newest" ]; then
-    nv="sha-${newest:0:7}"
+    nv=$newest_tag
     describe "$newest"; nt=$TITLE; np=$PR
-    nm=$(git log -1 --format=%cI "$newest")
+    # An annotated tag's message names the release better than its commit does.
+    if [ "$(git for-each-ref --format='%(objecttype)' "refs/tags/$newest_tag")" = tag ]; then
+      t=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$newest_tag")
+      [ -z "$t" ] || nt=$t
+    fi
+    # When it was released: the tag's date (an annotated tag's own, else its commit's).
+    nm=$(git for-each-ref --format='%(creatordate:iso-strict)' "refs/tags/$newest_tag")
     if [ -n "$live" ] && [ "$live" != "$newest" ] && git merge-base --is-ancestor "$live" "$newest"; then
       local i=0 migration
       for c in $(git rev-list --first-parent "$live..$newest"); do
@@ -145,14 +151,25 @@ sql() {
   docker compose exec -T db psql -U holdem -d holdem -v ON_ERROR_STOP=1 -qAt "$@"
 }
 
-# Whether the backend, frontend and backup images of a commit are all on the registry.
+# Release tags only: vMAJOR.MINOR.PATCH (not bot-model-v*, nor v1.4.0-rc1), newest first.
+release_tags() { git tag -l 'v*' "$@" --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; }
+
+# The image version of a commit: its release tag, else sha-<7> (builds from before tags).
+version_of() {
+  local tag
+  tag=$(release_tags --points-at "$1" | head -1)
+  echo "${tag:-sha-$(git rev-parse --short=7 "$1")}"
+}
+
+# Whether the backend, frontend and backup images of a release are all on the registry.
 released() {
-  local commit=$1 tag="sha-${1:0:7}" name
-  if grep -qx "$commit" "$state/released" 2>/dev/null; then return 0; fi
+  local tag=$1 key name
+  key="$tag $(git rev-parse "$tag^{commit}")"
+  if grep -qxF "$key" "$state/released-tags" 2>/dev/null; then return 0; fi
   for name in backend frontend backup; do
     docker manifest inspect "$images-$name:$tag" > /dev/null 2>&1 || return 1
   done
-  echo "$commit" >> "$state/released"
+  echo "$key" >> "$state/released-tags"
 }
 
 # TITLE and PR of a commit: a GitHub merge's pull request title and number, else its subject.

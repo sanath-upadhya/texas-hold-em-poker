@@ -121,7 +121,7 @@ Grafana also alerts on these numbers and on the logs, by email and Telegram: see
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push and pull request. Jobs run only when their files changed:
+`.github/workflows/ci.yml` runs on every branch push (not on tag pushes). Jobs run only when their files changed:
 
 | Job | Runs when | What it does |
 |---|---|---|
@@ -134,7 +134,7 @@ Grafana also alerts on these numbers and on the logs, by email and Telegram: see
 Other workflows:
 
 - `auto-pr.yml`: pushing any branch other than `master` opens a pull request to `master` if there isn't one.
-- `release.yml`: **Release images**, after CI passes on `master` (see [Deploying](#deploying)).
+- `release.yml`: **Release images**, when a version tag like `v1.4.0` is pushed (see [Releases](#releases)). Merging to `master` only runs CI.
 - `train-model.yml`: **Train bot model**, started by hand (see [Bots › The Train bot model workflow](bots-and-training.md#the-train-bot-model-workflow)).
 
 ## Production settings
@@ -187,9 +187,55 @@ What's in the keys folder (`openbao-bootstrap` volume locally, `/etc/holdem/open
 - If the keys folder is lost but OpenBao's data isn't, put `unseal-key` back from the offline copy. If the `init-*` files are lost too, the simplest way back is a fresh OpenBao: stop the stack, delete the `openbao-data` volume and the keys folder, and start again. New secrets are generated: the database password changes (set the new one in Postgres with `ALTER USER holdem PASSWORD '...'` from `docker compose exec db psql -U holdem`, reading it with `openbao-token.sh` and `bao kv get secret/holdem`), and everyone signs in again because the token signing key changed.
 - Changing what `holdem-init` or the backend may do (a new policy rule, a new AppRole) needs a root token, which isn't kept, and OpenBao 2.5+ won't mint one from the unseal key alone. Do it with a fresh OpenBao, as above: the first start writes the policies from `infra/openbao/policies/`.
 
+## Releases
+
+Merging to `master` runs CI and nothing else: it doesn't build images and can't be deployed. A **release** is a version tag on a `master` commit. Pushing the tag starts the **Release images** workflow (`.github/workflows/release.yml`), which:
+
+1. checks the tag: it must look like `v1.4.0` and name a commit on `master` whose CI passed (if CI is still running on it, the workflow waits up to an hour);
+2. builds `ghcr.io/sanath-upadhya/holdem-backend`, `holdem-frontend` and `holdem-backup` from that commit and pushes each as `:v1.4.0`, `:sha-<7-character commit>` and `:latest`.
+
+Only then do **Admin › Deploy** and `scripts/deploy.sh` offer it. Nothing is built on the server.
+
+### Version names
+
+`vMAJOR.MINOR.PATCH`, always with the `v` and all three numbers (`v1.4.0`, not `1.4` or `v1.4`). Other tags (`bot-model-v12`, `v1.5.0-rc1`) are ignored: no images, never offered. Newest means the highest version, not the latest tag pushed.
+
+- **PATCH** (`v1.4.0` → `v1.4.1`): only fixes.
+- **MINOR** (`v1.4.1` → `v1.5.0`): new features (most releases).
+- **MAJOR** (`v1.5.0` → `v2.0.0`): something big players or the server notice, such as a change you can't roll back from.
+
+Never move or reuse a tag. If a release turns out broken, fix it on `master` and release the next PATCH.
+
+### Cutting a release, step by step
+
+1. **Merge** everything that goes in to `master`, and check that the newest `master` run of **CI** is green (GitHub › Actions › CI, branch `master`).
+2. **Pick the version**: the newest one so far, plus one.
+   ```bash
+   git fetch --tags origin && git tag -l 'v*' --sort=-v:refname | head -3
+   ```
+3. **Tag it**, either way:
+   - From your computer (an annotated tag; its message becomes the release's title in Admin › Deploy):
+     ```bash
+     git checkout master && git pull
+     git tag -a v1.4.0 -m "Chat mutes and a faster lobby"
+     git push origin v1.4.0
+     ```
+   - Or on GitHub: **Releases › Draft a new release › Choose a tag**, type `v1.4.0` and pick **Create new tag: v1.4.0 on publish**, **Target** `master`, a title, **Generate release notes** if you like, then **Publish release**. Publishing creates the tag, which starts the workflow the same way. A GitHub Release isn't needed; the tag is what counts.
+4. **Check that the images were built**: GitHub › **Actions › Release images**, the run named after the tag (`v1.4.0`), all four jobs green (`check`, and `images` for backend, frontend and backup). It takes about 5 to 10 minutes, longer if CI was still running. The packages page (the repository's **Packages**, `holdem-backend` etc.) lists `v1.4.0`, or from any computer:
+   ```bash
+   docker manifest inspect ghcr.io/sanath-upadhya/holdem-backend:v1.4.0 > /dev/null && echo built
+   ```
+5. **Deploy**: within about two minutes **Admin › Deploy** shows `v1.4.0` as the newest release with the merges since the live version; press **Deploy latest**. Or on the server, as root: `cd /opt/holdem && ./scripts/deploy.sh v1.4.0` (see [Every deploy](#every-deploy)).
+
+If **Release images** fails:
+
+- "isn't a version tag" or "isn't on master": the tag is wrong. Delete it (`git push origin :refs/tags/v1.4.0` and `git tag -d v1.4.0`; nothing was built) and tag a `master` commit with the right name.
+- "CI didn't pass": fix it on `master`, then tag the fixed commit as the next PATCH.
+- A build broke for an outside reason (a registry or network hiccup): **Re-run failed jobs**, or **Run workflow** with the tag.
+
 ## Deploying
 
-Nothing is built on the server. After CI passes on `master`, the **Release images** workflow (`.github/workflows/release.yml`) pushes `ghcr.io/sanath-upadhya/holdem-backend`, `holdem-frontend` and `holdem-backup`, tagged `sha-<7-character commit>` and `master`. A commit without images had red CI (or it is still running). The workflow can also be started by hand for the newest master commit.
+The server runs released images only (see [Releases](#releases)). Releases from before tags existed are still on GHCR as `sha-<7-character commit>` and can be deployed by their commit.
 
 ### First time on a new server
 
@@ -213,17 +259,18 @@ Nothing is built on the server. After CI passes on `master`, the **Release image
 
 ```bash
 cd /opt/holdem
-./scripts/deploy.sh              # the newest master commit
-./scripts/deploy.sh 1a2b3c4      # a given commit, also how to go back to an earlier one
+./scripts/deploy.sh              # the newest release (highest version tag)
+./scripts/deploy.sh v1.3.0       # a given release, also how to go back to an earlier one
+./scripts/deploy.sh 1a2b3c4      # a commit with released images (a release's, or an old sha- build)
 ```
 
-The script checks out the commit (the Compose files and `infra/` configs come from the checkout) and carries on with that commit's own copy of the script, so a change to the deploy steps applies to the deploy that brings it. It then pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend, and finally starts Caddy if it isn't running and reloads its Caddyfile. A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
+The script fetches the tags, checks out the release's commit (the Compose files and `infra/` configs come from the checkout) and carries on with that commit's own copy of the script, so a change to the deploy steps applies to the deploy that brings it. It then pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend, and finally starts Caddy if it isn't running and reloads its Caddyfile. A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
 
 ### Deploy from Admin
 
 Admins can deploy without SSH: **Admin › Deploy** shows what's live, the newest released version and the merges between them (a **Database change** tag marks ones with a migration), and **Deploy latest** asks the server to deploy it. The app never runs anything on the server itself ([Security › Deploying from Admin](security.md#deploying-from-admin)). A helper does, `scripts/deploy-helper.sh`, run by the systemd timer `holdem-deploy.timer` a minute after each run ends. Each time it:
 
-1. checks in: writes the commit the running backend was built from, the newest master commit whose three images are on GHCR, and the merges between them to the database;
+1. checks in: writes the version the running backend was built from, the newest release (the highest version tag whose three images are on GHCR) and the merges between them to the database;
 2. takes a requested deploy, if any, and runs `./scripts/deploy.sh <that commit>`. The deploy records each step and how it ended, and the tab shows them; a failure says which step stopped and why.
 
 Install it once on the server (as root, in `/opt/holdem`; edit the paths in the `.service` file if the checkout is elsewhere):
@@ -240,8 +287,8 @@ Things to know:
 - One deploy at a time: `deploy.sh` and the helper share a lock (`/run/lock/holdem-deploy.lock`), so a deploy from the command line waits for one from Admin and the other way round. Command-line deploys show in the tab's list too, as "Command line".
 - The tab warns when the helper hasn't checked in for 3 minutes and turns the button off: the timer isn't installed or running, it fails every time (`journalctl -u holdem-deploy`), or the database is down.
 - A requested deploy can be cancelled until the helper starts it. A deploy cut off by a restart is marked failed on the helper's next run.
-- Going back to an older version stays a command-line step (`./scripts/deploy.sh <commit>`), because a database change can't be undone that way.
-- The helper remembers which commits have images in `/var/lib/holdem-deploy/released`; deleting the file is harmless.
+- Going back to an older version stays a command-line step (`./scripts/deploy.sh v1.3.0`), because a database change can't be undone that way.
+- The helper remembers which releases have images in `/var/lib/holdem-deploy/released-tags`; deleting the file is harmless.
 
 Old images stay on the server; `docker image prune -a --filter until=720h` removes those over 30 days old.
 

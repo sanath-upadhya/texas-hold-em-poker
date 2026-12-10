@@ -37,7 +37,7 @@ public final class DeployResponses {
     public record DeployLiveResponse(String version, String title, Integer pr, Instant deployedAt) {}
 
     /**
-     * @param mergedAt when the commit reached master
+     * @param mergedAt when it was released: its version tag's date
      * @param changes the merges since the live version, newest first (empty if not known)
      */
     public record DeployReleaseResponse(String version, String title, Integer pr, Instant mergedAt,

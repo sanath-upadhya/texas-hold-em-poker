@@ -34,9 +34,10 @@ export function DeployTab() {
   return (
     <section className="flex flex-col gap-5" aria-label="Deploy">
       <p className="text-[13px] text-muted">
-        Put the newest release on the live site. Only versions that passed CI on master are offered.
-        The server backs up the database first and replaces one backend at a time, so players stay
-        connected and hands keep going. Every deploy is logged.
+        Put the newest release on the live site. A release is a version tag (like v1.4.0) on a
+        master commit that passed CI; merges alone aren't released. The server backs up the database
+        first and replaces one backend at a time, so players stay connected and hands keep going.
+        Every deploy is logged.
       </p>
       {deploy.isError && !data && <Alert tone="error">{deploy.error.message}</Alert>}
       {deploy.isPending && <p className="text-muted">Loading…</p>}
@@ -115,17 +116,19 @@ function NewestCard({ data }: { data: DeployOverviewResponse }) {
     <div className={`${card} flex flex-col gap-2 p-5`}>
       <h2 className={heading}>Newest release</h2>
       {!newest ? (
-        <p className="text-[14px] text-text-2">No released version found yet.</p>
+        <p className="text-[14px] text-text-2">
+          No release yet. Releases come from version tags (like v1.0.0) on master.
+        </p>
       ) : data.upToDate ? (
         <p className="text-[14px] text-text-2">
-          The live site runs the newest release. New ones show here a few minutes after a merge to
-          master passes CI.
+          The live site runs the newest release. A new one shows here a few minutes after its
+          version tag is pushed and its images are built.
         </p>
       ) : (
         <>
           <p className="font-mono text-[15px] font-semibold">{newest.version}</p>
           <p className="text-[13px] text-muted">
-            Merged {formatWhen(newest.mergedAt)} · {sentAgo(newest.mergedAt)}
+            Released {formatWhen(newest.mergedAt)} · {sentAgo(newest.mergedAt)}
           </p>
           {newest.changes.length > 0 ? (
             <>

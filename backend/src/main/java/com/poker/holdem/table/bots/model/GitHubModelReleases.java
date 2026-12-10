@@ -46,7 +46,7 @@ public final class GitHubModelReleases implements ModelReleases {
     @Override
     public Optional<Release> latest() throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(
-                        URI.create(props.apiUrl() + "/repos/" + props.repository() + "/releases?per_page=30"))
+                        URI.create(props.apiUrl() + "/repos/" + props.repository() + "/releases?per_page=100"))
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "holdem-backend")
                 .timeout(TIMEOUT)
