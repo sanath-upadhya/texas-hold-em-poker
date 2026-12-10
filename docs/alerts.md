@@ -11,6 +11,7 @@ Grafana watches the metrics and logs ([Operations › Metrics](operations.md#met
   - Urgent alerts also go to Telegram, except in **quiet hours** (11 PM to 7 AM New York time by default). An urgent alert still firing when quiet hours end is sent then. They repeat every 2 hours while firing.
   - When an alert clears, a "Resolved" message follows.
 - **Heartbeat**: an always-firing rule that pings Healthchecks.io about every minute. If the pings stop (server down, Docker or Grafana stopped, or VictoriaMetrics down so no rule can run), Healthchecks.io tells you, from outside. This is the **Server silent** alert.
+- **Site down from outside**: UptimeRobot loads `https://poker.sanathupadhya.com/health` every 5 minutes. nginx forwards `/health` to a backend's `/actuator/health` (trying the other one if the first is down), so it answers `200 {"status":"UP"}` only when a backend is up and reaches the database.
 - **Backups**: `backup.sh` pings a second Healthchecks.io check after every good backup and its `/fail` address after a failed one. A missed backup is the **Backup missed** alert, also from Healthchecks.io.
 - Locally, alert emails land in Mailpit (http://localhost:8025) and there's no Telegram or heartbeat.
 
@@ -32,18 +33,22 @@ In `/etc/holdem/holdem.env` on the server (read by `scripts/deploy.sh`; a change
 
 The Telegram bot's token is a secret: it goes in `/etc/holdem/alerts/telegram-bot-token` (`ALERT_SECRETS_DIR`; folder mode 700, file 600, owner root), never in `holdem.env`. `openbao-init` copies it for Grafana, like the SMTP key.
 
-### Setting up Telegram
+### Setting up Telegram, Healthchecks.io and UptimeRobot
 
-1. In Telegram, talk to **@BotFather**: `/newbot`, pick a name. It answers with the bot's token.
-2. Send your new bot any message, then open `https://api.telegram.org/bot<token>/getUpdates` in a browser: `"chat":{"id":...}` is your chat id.
-3. On the server: `sudo install -d -m 700 /etc/holdem/alerts`, then put the token in `/etc/holdem/alerts/telegram-bot-token` (mode 600), and `TELEGRAM_CHAT_ID=<id>` in `holdem.env`.
-4. Deploy. Grafana's log (`docker compose logs grafana | grep grafana-start`) says `urgent alerts go to Telegram and email`. Grafana reads the token when it starts: after changing only the token, also run `docker compose restart grafana`. To try it: **Alerting › Contact points › Telegram › Test**.
+Step by step in [VPS setup, step 15](vps-setup.md#15-alerts-on-your-phone-and-checks-from-outside). To try Telegram afterwards: **Alerting › Contact points › Telegram › Test**.
 
 ### Silencing an alert
 
 For planned work, **Alerting › Silences › New silence** with a matcher such as `alertname = Disk filling` and an end time. Silences survive restarts.
 
 ## Site and services
+
+### Site down from outside
+
+From UptimeRobot: `/health` failed from outside. Either no backend can serve (see [Both backends down](#both-backends-down)), or the site isn't reachable at all.
+
+- Grafana's own [Site not answering](#site-not-answering) firing too means the problem is on the server; if it isn't, look at DNS, the netcup firewall or netcup itself.
+- If you can't reach the server at all, see [Server silent](#server-silent).
 
 ### Site not answering
 
