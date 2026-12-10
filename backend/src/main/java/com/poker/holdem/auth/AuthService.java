@@ -6,6 +6,7 @@ import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.auth.limit.LoginLimiter;
 import com.poker.holdem.config.AuthProperties;
 import com.poker.holdem.logging.LogValues;
+import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
@@ -90,6 +91,7 @@ public class AuthService {
             transactions.save(new ChipTransactionEntity(
                     user, ChipTransactionType.BONUS, bonus, user.getChipBalance(), null));
         }
+        AppMetrics.signUp();
         log.info("Account created: user={} id={} email={} bonusChips={} avatar={}",
                 user.getUsername(), user.getId(), LogValues.maskEmail(user.getEmail()), bonus, user.getAvatar());
         return authResponse(user);
@@ -111,26 +113,31 @@ public class AuthService {
 
         if (passwordBytes(request.password()) > MAX_PASSWORD_BYTES) {
             log.info("Login failed: login={} reason=password-too-long", LogValues.loginName(login));
+            AppMetrics.login("password_too_long");
             loginLimiter.recordFailure(limitKey, ip);
             throw new InvalidCredentialsException();
         }
         if (user.isEmpty()) {
             passwordEncoder.matches(request.password(), dummyHash);
             log.info("Login failed: login={} reason=unknown-user", LogValues.loginName(login));
+            AppMetrics.login("unknown_user");
             loginLimiter.recordFailure(limitKey, ip);
             throw new InvalidCredentialsException();
         }
         if (!passwordEncoder.matches(request.password(), user.get().getPasswordHash())) {
             log.info("Login failed: user={} reason=wrong-password", user.get().getUsername());
+            AppMetrics.login("wrong_password");
             loginLimiter.recordFailure(limitKey, ip);
             throw new InvalidCredentialsException();
         }
         loginLimiter.recordSuccess(limitKey);
         if (user.get().getLockedAt() != null) {
             log.info("Login refused: user={} reason=locked", user.get().getUsername());
+            AppMetrics.login("locked");
             throw new AccountLockedException();
         }
         log.info("Login: user={}", user.get().getUsername());
+        AppMetrics.login("success");
         return authResponse(user.get());
     }
 

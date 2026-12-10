@@ -229,7 +229,20 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus: the metrics Alloy scrapes. Only on the Compose network: nginx forwards /api
+        # and /ws only, and the backends publish no port in production.
+        include: health,prometheus
+  metrics:
+    tags:
+      application: holdem
+    distribution:
+      # Latency buckets, for p95 per endpoint in Grafana.
+      percentiles-histogram:
+        http.server.requests: true
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 10s
   endpoint:
     health:
       probes:

@@ -6,7 +6,7 @@
 #   ./scripts/check-metrics.sh                         # every job reports, and the checks pass
 #   GRAFANA_PASSWORD=... ./scripts/check-metrics.sh    # ... and Grafana's Metrics data source works
 #
-# SKIP_SITE=1 skips the site check (when the frontend isn't running), SKIP_CONTAINERS=1 the
+# SKIP_SITE=1 skips the site and backend checks (when the app isn't running), SKIP_CONTAINERS=1 the
 # container checks (where cAdvisor can't see the host's cgroups, e.g. Docker inside a container). Exits non-zero with a message
 # on the first check that fails. Needs docker compose and curl.
 set -euo pipefail
@@ -67,6 +67,9 @@ expect "Valkey is up" 'redis_up{job="valkey"} == 1'
 expect "OpenBao answers unsealed" 'probe_success{job="probe",probe="openbao"} == 1'
 if [ -z "${SKIP_SITE:-}" ]; then
   expect "the site answers" 'probe_success{job="probe",probe="site"} == 1'
+  expect "both backends report" 'count(up{job="backend"} == 1) == 2'
+  expect "the backends' own metrics" 'holdem_players_seated{job="backend"}'
+  expect "request timings" 'http_server_requests_seconds_count{job="backend"}'
 fi
 for job in alloy loki grafana victoriametrics; do
   expect "$job reports its own metrics" "up{job=\"$job\"} == 1"
@@ -75,9 +78,11 @@ done
 if [ -n "${GRAFANA_PASSWORD:-}" ]; then
   curl -fsS -u "admin:$GRAFANA_PASSWORD" "$GRAFANA/api/datasources/uid/metrics/health" | grep -q '"status":"OK"' ||
     fail "Grafana can't query the Metrics data source"
-  curl -fsS -u "admin:$GRAFANA_PASSWORD" "$GRAFANA/api/dashboards/uid/holdem-server" > /dev/null ||
-    fail "Grafana has no \"Server and containers\" dashboard"
-  echo "ok: Grafana reads the metrics and has the Server and containers dashboard"
+  for uid in holdem-overview holdem-backend holdem-server; do
+    curl -fsS -u "admin:$GRAFANA_PASSWORD" "$GRAFANA/api/dashboards/uid/$uid" > /dev/null ||
+      fail "Grafana has no dashboard $uid"
+  done
+  echo "ok: Grafana reads the metrics and has its dashboards"
 fi
 
 echo "All metrics checks passed."

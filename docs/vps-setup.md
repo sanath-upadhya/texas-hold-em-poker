@@ -293,7 +293,7 @@ you@mac$ ssh -N -L 3001:127.0.0.1:3001 sanath@SERVER_IP
 and leave it running (it prints nothing). Then on your computer:
 
 - **https://poker.sanathupadhya.com**: the app, with the padlock. Register your own account; the 6-digit code arrives by email within a few seconds (check the spam folder the first time). If it doesn't, see [If no email arrives](#if-no-email-arrives) below.
-- **http://localhost:3001**: Grafana, user `admin`, password from `holdem && docker compose exec grafana cat /run/secrets/grafana/admin-password` on the server. The **Hold'em logs** dashboard should show every service, and **Server and containers** the server's and each container's CPU, memory and disk.
+- **http://localhost:3001**: Grafana, user `admin`, password from `holdem && docker compose exec grafana cat /run/secrets/grafana/admin-password` on the server. It opens on **Hold'em overview** (is everything up, players, tables, requests). **Hold'em logs** should show every service, and **Server and containers** the server's and each container's CPU, memory and disk.
 
 Make your account an admin (on the server):
 

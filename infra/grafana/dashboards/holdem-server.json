@@ -1568,6 +1568,18 @@
   ],
   "links": [
     {
+      "title": "Hold'em overview",
+      "type": "link",
+      "url": "/d/holdem-overview",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Backend internals",
+      "type": "link",
+      "url": "/d/holdem-backend",
+      "icon": "dashboard"
+    },
+    {
       "title": "Hold'em logs",
       "type": "link",
       "url": "/d/holdem-logs",

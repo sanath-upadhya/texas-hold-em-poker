@@ -80,6 +80,8 @@ loki.write "local" {
 //   host            the machine: CPU, memory, disks, file systems (host /proc, /sys and / mounted
 //                   read-only under /host)
 //   containers      every container: CPU, memory against its limit, network, start time (cAdvisor)
+//   backend         both backends' /actuator/prometheus (instance backend-1 / backend-2): HTTP
+//                   requests, JVM, database pool, and the app's own holdem_* numbers
 //   postgres        Postgres, through the postgres-exporter container (read-only login
 //                   holdem_monitor, made by db-monitor-init)
 //   valkey          Valkey
@@ -162,6 +164,17 @@ prometheus.relabel "containers" {
     action = "labeldrop"
   }
   forward_to = [prometheus.relabel.jobs.receiver]
+}
+
+// The backends (not reachable from outside: nginx forwards /api and /ws only).
+prometheus.scrape "backend" {
+  targets = [
+    {"__address__" = "backend:8080", "job" = "backend", "instance" = "backend-1"},
+    {"__address__" = "backend-2:8080", "job" = "backend", "instance" = "backend-2"},
+  ]
+  metrics_path    = "/actuator/prometheus"
+  scrape_interval = "30s"
+  forward_to      = [prometheus.relabel.jobs.receiver]
 }
 
 // The postgres-exporter container, logged in as the read-only holdem_monitor (db-monitor-init).

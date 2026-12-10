@@ -87,6 +87,11 @@ public class TableSocketHandler extends TextWebSocketHandler {
         this.users = users;
     }
 
+    /** Table WebSockets open on this server right now. */
+    public int openSockets() {
+        return bySessionId.size();
+    }
+
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
         UUID userId = (UUID) session.getAttributes().get(USER_ID);

@@ -1,5 +1,6 @@
 package com.poker.holdem.table.bus;
 
+import com.poker.holdem.metrics.AppMetrics;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
@@ -139,6 +140,7 @@ public class ValkeyTableBus implements TableBus {
                         l.accept(message);
                     } catch (RuntimeException e) {
                         log.warn("Table update listener failed: table={} error={}", tableId, e.toString());
+                        AppMetrics.busError("listener");
                     }
                 });
             }
@@ -149,6 +151,7 @@ public class ValkeyTableBus implements TableBus {
             node = json.readTree(message);
         } catch (RuntimeException e) {
             log.warn("Bad bus message: channel={} error={}", channel, e.toString());
+            AppMetrics.busError("message");
             return;
         }
         if (node.has("reply")) {
@@ -174,6 +177,7 @@ public class ValkeyTableBus implements TableBus {
             } catch (RuntimeException e) {
                 // Always answer: without a reply the sender waits out its whole timeout.
                 log.warn("Bus request failed: table={} op={} error={}", request.tableId(), request.op(), e.toString());
+                AppMetrics.busError("request");
                 reply = BusReply.failed(request.id(), BusReply.Error.MOVED, "Request failed on its server");
             }
         }

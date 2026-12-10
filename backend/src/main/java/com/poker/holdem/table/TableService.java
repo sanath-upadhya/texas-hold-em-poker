@@ -7,6 +7,7 @@ import com.poker.holdem.engine.TableEngine;
 import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.engine.TableView;
 import com.poker.holdem.logging.GameEventLog;
+import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.model.ActionType;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
@@ -383,6 +384,7 @@ public class TableService {
         if (live.get(tableId) == table) {
             close(tableId);
             log.info("Table handed off: table={} node={}", tableId, leases.nodeId());
+            AppMetrics.tableHandedOff();
         }
     }
 
