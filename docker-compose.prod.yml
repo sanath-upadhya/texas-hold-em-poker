@@ -7,7 +7,9 @@
 #
 # - The backends run with the `prod` Spring profile: no Swagger UI and no /v3/api-docs.
 # - No Mailpit: the backends send email to the SMTP server in MAIL_HOST / MAIL_PORT, which must be
-#   set (in the shell or the deploy script, never in a file in the repository).
+#   set (in the shell or the deploy script, never in a file in the repository), logged in as
+#   MAIL_USERNAME over STARTTLS. The SMTP key (password) is a root-only file on the host,
+#   MAIL_SECRETS_DIR/smtp-password, which only openbao-init reads (infra/openbao/init.sh).
 # - The database, the backends and Loki publish no ports at all; they're reached only inside the
 #   Compose network. Grafana (:3001) and OpenBao (:8200) stay on 127.0.0.1, for an SSH tunnel.
 # - OpenBao's unseal key and the limited login openbao-init uses on every start live in a host
@@ -19,8 +21,14 @@
 #
 # Settings read from the environment:
 #
-#   MAIL_HOST       SMTP server (required)
+#   MAIL_HOST       SMTP server (required), e.g. smtp-relay.brevo.com
 #   MAIL_PORT       SMTP port (default 587)
+#   MAIL_USERNAME   SMTP login (Brevo: the "Login" on its SMTP page). Empty: no login (Mailpit)
+#   MAIL_STARTTLS   true (default): refuse to send without STARTTLS; false only for Mailpit
+#   MAIL_FROM       sender (default "Texas Hold Em Poker <no-reply@poker.sanathupadhya.com>"),
+#                   an address the mail provider has verified
+#   MAIL_SECRETS_DIR  host folder with the file smtp-password, the SMTP key (default
+#                   /etc/holdem/mail; mode 700, owner root). Never put the key in holdem.env
 #   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com); Caddy
 #                   gets the certificate for its host
 #   BACKUP_AGE_RECIPIENT   age public key the nightly backups are encrypted to (required)
@@ -49,6 +57,9 @@ x-prod-backend-env: &prod-backend-env
   SPRING_PROFILES_ACTIVE: prod
   MAIL_HOST: ${MAIL_HOST:?Set MAIL_HOST to the SMTP server that sends the app's emails}
   MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+  MAIL_FROM: ${MAIL_FROM:-Texas Hold Em Poker <no-reply@poker.sanathupadhya.com>}
   CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}
 
 services:
@@ -56,6 +67,8 @@ services:
   openbao-init:
     volumes:
       - ${OPENBAO_KEYS_DIR:-/etc/holdem/openbao}:/bootstrap
+      # The SMTP key, read-only; the backends get a copy (infra/openbao/init.sh).
+      - ${MAIL_SECRETS_DIR:-/etc/holdem/mail}:/mail-secrets:ro
 
   backend:
     image: *backend-image
