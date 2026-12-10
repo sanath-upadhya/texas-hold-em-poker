@@ -173,6 +173,9 @@ jobs:
           # The UI is served, including deep links.
           curl -fsS http://localhost:3000/ | grep -q '<div id="root">'
           curl -fsS http://localhost:3000/lobby | grep -q '<div id="root">'
+          # The health address for UptimeRobot, through nginx; the rest of /actuator stays inside.
+          curl -fsS http://localhost:3000/health | grep -q '"status":"UP"'
+          if curl -fsS http://localhost:3000/actuator/prometheus | grep -q '^jvm_'; then echo "Metrics are public"; exit 1; fi
           # Registration through nginx: the code arrives by email (captured by Mailpit).
           ID=$(curl -fsS -H 'Content-Type: application/json' \
             -d '{"username":"ci_user","email":"ci@example.com","password":"ci-password-123"}' \

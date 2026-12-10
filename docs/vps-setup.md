@@ -6,7 +6,7 @@ At the end, players open **https://poker.sanathupadhya.com**: Caddy, in front of
 
 Emails (registration and password reset codes) go out through **Brevo**'s SMTP relay, from `no-reply@poker.sanathupadhya.com` ([Operations › Email](operations.md#email)). Already running a server that sends to Mailpit? See [Appendix B](#b-switching-a-running-server-to-real-email).
 
-Alerts go to your email, and urgent ones to Telegram once you set it up ([Alerts](alerts.md)). Already running a server from before alerts? See [Appendix C](#c-adding-alerts-to-a-running-server). Once the server runs, [step 14](#14-running-it-when-you-need-to-log-in-to-the-server) says when you need to log in to it and what to run.
+Alerts go to your email, urgent ones to Telegram, and two outside services watch the server itself ([step 15](#15-alerts-on-your-phone-and-checks-from-outside), [Alerts](alerts.md)). Already running a server from before alerts? See [Appendix C](#c-adding-alerts-to-a-running-server). Once the server runs, [step 14](#14-running-it-when-you-need-to-log-in-to-the-server) says when you need to log in to it and what to run.
 
 Commands are for **Debian 13 (trixie), minimal image**, as on a netcup VPS. On Ubuntu they're the same except `debian` becomes `ubuntu` in the Docker step. `you@mac$` means your own computer, `you@server$` the server as your normal user, and `root@server#` a root shell (`sudo -i`, or the first login as root).
 
@@ -357,7 +357,7 @@ Most of the time you don't. The app keeps itself going, backups run every night,
 | The disk fills up | Yes | `df -h /` and `docker system df`; `docker image prune -a --filter until=720h` removes released images over 30 days old. |
 | You're locked out of SSH | No (browser) | The netcup SCP's console, as root with the root password. |
 
-Alerts arrive by email (and Telegram, once set up): each one links to what to do in [Alerts](alerts.md). Until the outside checks are set up, nothing tells you when the whole server is down, so open the site now and then, especially after netcup announces maintenance.
+Alerts arrive by email and Telegram, and from Healthchecks.io and UptimeRobot when the whole server or site is down ([step 15](#15-alerts-on-your-phone-and-checks-from-outside)); each Grafana alert links to what to do in [Alerts](alerts.md).
 
 ### Logging in
 
@@ -400,11 +400,61 @@ Only one deploy runs at a time; one started here waits for one started from Admi
 
 `/opt/holdem` is on a detached commit after every deploy, on purpose: the deploy script checks out exactly the version it deploys. Don't `git pull` or edit files there. A changed file makes the next deploy (from Admin too) stop with "The checkout has local changes"; `git status` shows which, and `git checkout -- <file>` puts it back. Settings belong in `/etc/holdem/`, never in the checkout.
 
-## 15. Still to come before real players
+## 15. Alerts on your phone and checks from outside
 
-Each of these will be its own change in the repository, with its own steps; this page gets updated when they land.
+Grafana on the server already emails every alert to `ALERT_EMAIL` ([Alerts](alerts.md)). This step adds three free services, about 20 minutes in all:
 
-- **Outside checks.** Alerts come from Grafana on the server ([Alerts](alerts.md)), so they can't report the server itself being down. UptimeRobot (the site from outside) and Healthchecks.io (Grafana's heartbeat and the nightly backup) will, with their setup steps here.
+- **Telegram**: urgent alerts on your phone, quiet from 11 PM to 7 AM New York time.
+- **Healthchecks.io**: tells you when Grafana stops checking in (the whole server, Docker or Grafana is down: **Server silent**) or a nightly backup is missed or fails (**Backup missed**).
+- **UptimeRobot**: loads the site from outside every 5 minutes (**Site down from outside**).
+
+The two outside services alert at any hour, quiet hours or not: when they fire, players can't play.
+
+### 15a. Telegram
+
+1. In Telegram, open a chat with **@BotFather**, send `/newbot`, and pick a name and a username ending in `bot`. BotFather answers with the bot's **token** (`123456789:AA...`). It's a password for the bot: keep it in your password manager.
+2. Open a chat with your new bot and send it any message (`hi`).
+3. On your Mac, open `https://api.telegram.org/bot<the token>/getUpdates` in a browser. In the answer, `"chat":{"id":123456789,...}` is your **chat id**.
+4. On the server, as root, save the token in its own root-only file (like the SMTP key):
+   ```bash
+   root@server# install -d -m 700 /etc/holdem/alerts
+   root@server# install -m 600 /dev/null /etc/holdem/alerts/telegram-bot-token
+   root@server# nano /etc/holdem/alerts/telegram-bot-token     # paste the token, save
+   ```
+5. Add the chat id to `/etc/holdem/holdem.env`:
+   ```bash
+   TELEGRAM_CHAT_ID=123456789
+   ```
+
+### 15b. Healthchecks.io
+
+1. Sign up at [healthchecks.io](https://healthchecks.io) (the free plan has 20 checks; these need 2).
+2. **Integrations**: email is there already. Add **Telegram** too (it walks you through starting a chat with its own bot), so these alerts also reach your phone.
+3. **Add Check**, name it `Server heartbeat`: **Period** 1 minute, **Grace time** 5 minutes. Copy its ping URL (`https://hc-ping.com/...`).
+4. **Add Check**, name it `Nightly backup`: **Period** 1 day, **Grace time** 2 hours. Copy its ping URL.
+5. Add both to `/etc/holdem/holdem.env`:
+   ```bash
+   HEALTHCHECKS_HEARTBEAT_URL=https://hc-ping.com/THE-HEARTBEAT-UUID
+   HEALTHCHECKS_BACKUP_URL=https://hc-ping.com/THE-BACKUP-UUID
+   ```
+   Anyone with a ping URL can mark the check as fine, so treat them like the rest of `holdem.env` and don't post them anywhere.
+
+### 15c. Deploy and check
+
+1. Deploy, from a fresh root shell: `cd /opt/holdem && ./scripts/deploy.sh` (or **Deploy latest** in Admin › Deploy once the change is released). If only the Telegram token file changed since the last deploy, also run `holdem && docker compose restart grafana`, since Grafana reads it when it starts.
+2. `holdem && docker compose logs grafana | grep grafana-start` should say `urgent alerts go to Telegram and email` and `heartbeat goes to Healthchecks.io every minute`.
+3. In Grafana (through the tunnel): **Alerting › Contact points**, then **Test** on **Telegram**. The message arrives on your phone.
+4. On Healthchecks.io, **Server heartbeat** turns green within 2 minutes. **Nightly backup** turns green after the next backup (03:30 UTC) or deploy; to see it now, run `holdem && docker compose exec backup backup.sh`.
+
+### 15d. UptimeRobot
+
+1. Sign up at [uptimerobot.com](https://uptimerobot.com). The free plan is for personal, non-commercial sites, which a play-chips game is; if the site ever makes money, its paid plan is about $7 a month.
+2. **New monitor**: type **HTTP(s)**, URL `https://poker.sanathupadhya.com/health`, interval 5 minutes. That address answers `{"status":"UP"}` only when a backend can reach the database, so it fails when players can't play, not just when the page doesn't load.
+3. **Alert contacts**: your email, and install the UptimeRobot app on your phone for push.
+4. The monitor turns green within 5 minutes. Try it from your Mac: `curl https://poker.sanathupadhya.com/health`.
+
+## 16. Still to come before real players
+
 - **Terms, a privacy policy, and consent at sign-up.**
 
 See [Roadmap › Before real production](roadmap.md#before-real-production) for the full list.
@@ -447,4 +497,4 @@ Only for a server set up before alerts were added. **Before the next deploy** (f
 1. **`/etc/holdem/holdem.env`** (`nano /etc/holdem/holdem.env`): add `ALERT_EMAIL=YOUR-EMAIL-ADDRESS`, the address alerts go to.
 2. **Deploy:** `cd /opt/holdem && ./scripts/deploy.sh`, or Deploy latest in Admin › Deploy.
 3. **Check:** `holdem && docker compose logs grafana | grep grafana-start` lists where alerts go. In Grafana (through the tunnel), **Alerting › Alert rules** lists the rules, and **Alerting › Contact points › Email › Test** sends a test email.
-4. **Telegram (optional, for urgent alerts on your phone):** [Alerts › Setting up Telegram](alerts.md#setting-up-telegram).
+4. **Phone and outside checks:** [step 15](#15-alerts-on-your-phone-and-checks-from-outside).

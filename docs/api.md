@@ -134,7 +134,7 @@ An admin can't change, adjust, lock or delete their own account, or remove the l
 
 ## Other public endpoints
 
-- `GET /actuator/health` (and `/liveness`, `/readiness`): health checks.
+- `GET /actuator/health` (and `/liveness`, `/readiness`): health checks. From outside, nginx serves it as `GET /health` (for UptimeRobot); nothing else under `/actuator` is forwarded.
 - `GET /swagger-ui.html`, `GET /v3/api-docs`: API docs.
 
 ## WebSocket `/ws`
