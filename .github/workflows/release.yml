@@ -1,31 +1,90 @@
 name: Release images
 
-# After CI passes on master, builds the images a server runs and pushes them to GitHub's
-# container registry, tagged with the commit (sha-<7 characters>) and "master":
+# Builds the images a server runs and pushes them to GitHub's container registry, but only for a
+# release: a version tag vMAJOR.MINOR.PATCH (for example v1.4.0) on a master commit whose CI
+# passed. Merging to master only runs CI. How to cut a release: docs/operations.md, "Releases".
 #
 #   ghcr.io/<owner>/holdem-backend, holdem-frontend, holdem-backup
+#     :v1.4.0       the release (scripts/deploy.sh and Admin › Deploy use this one)
+#     :sha-<7>      the commit it was built from
+#     :latest       the newest release
 #
-# scripts/deploy.sh pulls them by commit. Only commits whose CI passed get images, so a
-# commit without images was red (or is still running). Can also be started by hand for the
-# newest master commit ("Run workflow").
+# Push the tag from the command line (git tag -a v1.4.0 -m "..." && git push origin v1.4.0) or
+# create a GitHub Release with a new tag: either pushes the tag, which starts this workflow. A tag
+# can also be built again by hand ("Run workflow" with the tag), for example after a failed run.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [master]
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to build, for example v1.4.0
+        required: true
 
 permissions:
   contents: read
   packages: write
+  actions: read
 
 concurrency:
   group: release-images
   cancel-in-progress: false
 
 jobs:
+  # The tag must name a commit on master whose CI passed. If CI is still running on it (a tag
+  # pushed right after a merge), waits for it, up to an hour.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG isn't a version tag like v1.4.0"; exit 1
+          fi
+          COMMIT=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}") \
+            || { echo "::error::There's no tag $TAG"; exit 1; }
+          if ! git merge-base --is-ancestor "$COMMIT" origin/master; then
+            echo "::error::$TAG is on commit $COMMIT, which isn't on master. Tag a master commit."; exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG = $COMMIT: $(git log -1 --format=%s "$COMMIT")"
+
+      - name: CI passed on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 60); do
+            RUNS=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$COMMIT&event=push&per_page=20" \
+              --jq '[.workflow_runs[] | {status, conclusion}]')
+            if echo "$RUNS" | jq -e 'any(.conclusion == "success")' > /dev/null; then
+              echo "CI passed on $COMMIT."; exit 0
+            fi
+            if ! echo "$RUNS" | jq -e 'any(.status != "completed")' > /dev/null; then
+              echo "::error::CI didn't pass on $COMMIT (runs: $RUNS). Only a commit that passed CI on master can be released."
+              exit 1
+            fi
+            echo "CI is still running on $COMMIT; waiting ..."
+            sleep 60
+          done
+          echo "::error::CI on $COMMIT didn't finish within an hour; run this workflow again for the tag."
+          exit 1
+
   images:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    needs: check
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -39,7 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.check.outputs.commit }}
 
       - name: Tags
         id: tags
@@ -47,9 +106,9 @@ jobs:
           OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           SHA=$(git rev-parse --short=7 HEAD)
           IMAGE="ghcr.io/$OWNER/holdem-${{ matrix.name }}"
+          TAG="${{ needs.check.outputs.tag }}"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
-          echo "tags=$IMAGE:sha-$SHA,$IMAGE:master" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "tags=$IMAGE:$TAG,$IMAGE:sha-$SHA,$IMAGE:latest" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -67,9 +126,10 @@ jobs:
           tags: ${{ steps.tags.outputs.tags }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}
+            org.opencontainers.image.revision=${{ needs.check.outputs.commit }}
+            org.opencontainers.image.version=${{ needs.check.outputs.tag }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
       - name: Summary
-        run: echo "Pushed ${{ steps.tags.outputs.image }}:sha-${{ steps.tags.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Pushed ${{ steps.tags.outputs.image }}:${{ needs.check.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"

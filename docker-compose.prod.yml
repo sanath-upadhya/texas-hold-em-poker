@@ -36,9 +36,9 @@
 #                          (required); its credentials are in /etc/holdem/rclone.conf, or the
 #                          file named by BACKUP_RCLONE_CONFIG (see infra/backup/rclone.conf.example)
 #   BACKUP_AT              when the nightly backup runs, HH:MM UTC (default 03:30)
-#   HOLDEM_VERSION         which released images to run: sha-<7-character commit> (required;
-#                          scripts/deploy.sh sets it). Images come from the "Release images"
-#                          workflow, nothing is built on the server.
+#   HOLDEM_VERSION         which released images to run: a release tag like v1.4.0, or
+#                          sha-<7-character commit> (required; scripts/deploy.sh sets it). Images
+#                          come from the "Release images" workflow, nothing is built on the server.
 #   HOLDEM_IMAGES          image name prefix (default ghcr.io/sanath-upadhya/holdem)
 #   OPENBAO_KEYS_DIR       host folder for OpenBao's unseal key and openbao-init's login
 #                          (default /etc/holdem/openbao; create it with mode 700, owner root)
@@ -60,7 +60,7 @@ x-logging: &prod-logging
     max-size: "10m"
     max-file: "5"
 
-x-backend-image: &backend-image ${HOLDEM_IMAGES:-ghcr.io/sanath-upadhya/holdem}-backend:${HOLDEM_VERSION:?Set HOLDEM_VERSION (sha-<commit>), or use scripts/deploy.sh}
+x-backend-image: &backend-image ${HOLDEM_IMAGES:-ghcr.io/sanath-upadhya/holdem}-backend:${HOLDEM_VERSION:?Set HOLDEM_VERSION (v1.4.0), or use scripts/deploy.sh}
 
 x-prod-backend-env: &prod-backend-env
   SPRING_PROFILES_ACTIVE: prod

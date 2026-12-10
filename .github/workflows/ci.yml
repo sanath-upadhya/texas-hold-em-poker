@@ -1,12 +1,14 @@
 name: CI
 
-# Runs on every push. Pull requests opened by auto-pr.yml use GITHUB_TOKEN, which does not
+# Runs on every branch push (not on tags: a version tag starts "Release images", which checks that
+# CI passed on the tagged commit). Pull requests opened by auto-pr.yml use GITHUB_TOKEN, which does not
 # trigger pull_request workflows, so the push run's result is what the PR's required check uses.
 #
 # Only the parts that changed are checked. "ci-ok" always runs and is the single required check
 # on master: it passes when every job that ran passed (skipped jobs are fine).
 on:
   push:
+    branches: ['**']
 
 permissions:
   contents: read

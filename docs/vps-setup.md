@@ -167,7 +167,7 @@ The production stack refuses to start without a backup key and destination. Deta
 **7a. The key pair, made on your own computer** (never on the server). The released backup image has `age-keygen` in it, so nothing needs installing (`--platform` because the image is amd64; on an Intel Mac it changes nothing):
 
 ```bash
-you@mac$ docker run --rm --platform linux/amd64 --entrypoint age-keygen ghcr.io/sanath-upadhya/holdem-backup:master > holdem-backup-key.txt
+you@mac$ docker run --rm --platform linux/amd64 --entrypoint age-keygen ghcr.io/sanath-upadhya/holdem-backup:latest > holdem-backup-key.txt
 you@mac$ grep 'public key' holdem-backup-key.txt     # the age1... value: BACKUP_AGE_RECIPIENT
 ```
 
@@ -246,7 +246,9 @@ holdem() {
   cd /opt/holdem || return
   set -a; . /etc/holdem/holdem.env; set +a
   export COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
-  export HOLDEM_VERSION="sha-$(git rev-parse --short=7 HEAD)"
+  # The running release's tag (v1.4.0), or sha-<commit> for a build from before tags
+  HOLDEM_VERSION=$(git tag --points-at HEAD -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+  export HOLDEM_VERSION="${HOLDEM_VERSION:-sha-$(git rev-parse --short=7 HEAD)}"
 }
 ```
 
@@ -260,9 +262,9 @@ root@server# cd /opt/holdem
 root@server# ./scripts/deploy.sh
 ```
 
-It checks out the newest `master` commit, pulls its released images, starts OpenBao, Postgres, Valkey and the log services, then the two backends, the frontend, the backup service and Caddy (HTTPS). It takes a few minutes the first time. The first start of OpenBao initialises it, generates every secret, revokes the root token and writes `unseal-key`, `init-role-id` and `init-secret-id` to `/etc/holdem/openbao`. "No backup service running yet (first deploy?)" is expected the first time.
+It checks out the newest release (the highest version tag, like `v1.4.0`; [Operations › Releases](operations.md#releases)), pulls its images, starts OpenBao, Postgres, Valkey and the log services, then the two backends, the frontend, the backup service and Caddy (HTTPS). It takes a few minutes the first time. The first start of OpenBao initialises it, generates every secret, revokes the root token and writes `unseal-key`, `init-role-id` and `init-secret-id` to `/etc/holdem/openbao`. "No backup service running yet (first deploy?)" is expected the first time.
 
-If it stops with "No released images", the newest `master` commit's CI failed or is still running: check **Actions › Release images** on GitHub, or deploy the commit before it (`./scripts/deploy.sh <commit>`).
+If it stops with "No release yet", no version tag has been pushed: cut one first ([Operations › Cutting a release](operations.md#cutting-a-release-step-by-step)). If it stops with "No released images", that release's **Actions › Release images** run on GitHub failed or is still going: wait for it, or deploy the release before it (`./scripts/deploy.sh v1.3.0`).
 
 ```bash
 root@server# holdem && docker compose ps    # everything "running" or "healthy"; openbao-init "exited (0)"
@@ -333,7 +335,7 @@ root@server# systemctl list-timers holdem-deploy.timer   # runs a minute after b
 root@server# journalctl -u holdem-deploy -n 20            # what it did, including each deploy's output
 ```
 
-Admin › Deploy then shows what's live, the newest released version and the merges in between. If the tab warns that the helper hasn't checked in, the timer isn't running or the database is down. How it works: [Operations › Deploy from Admin](operations.md#deploy-from-admin).
+Admin › Deploy then shows what's live, the newest release and the merges in between. If the tab warns that the helper hasn't checked in, the timer isn't running or the database is down. How it works: [Operations › Deploy from Admin](operations.md#deploy-from-admin).
 
 ## 14. Running it: when you need to log in to the server
 
@@ -343,8 +345,8 @@ Most of the time you don't. The app keeps itself going, backups run every night,
 
 | Situation | Log in? | What to do |
 |---|---|---|
-| A PR was merged and you want it live | No | Wait for its **Release images** run on GitHub to go green, then **Admin › Deploy › Deploy latest**. |
-| Go back to an older version | **Yes** | `./scripts/deploy.sh <commit>` (see [Deploying by hand](#deploying-by-hand)). Admin can only deploy the newest release. If a database migration came in since then, going back needs a restore instead. |
+| A PR was merged and you want it live | No | Merging doesn't release anything. Push a version tag ([Cutting a release](operations.md#cutting-a-release-step-by-step)), wait for its **Release images** run on GitHub to go green, then **Admin › Deploy › Deploy latest**. |
+| Go back to an older version | **Yes** | `./scripts/deploy.sh v1.3.0` (see [Deploying by hand](#deploying-by-hand)). Admin can only deploy the newest release. If a database migration came in since then, going back needs a restore instead. |
 | **The server rebooted** (you rebooted it, a kernel update, netcup maintenance) | **Yes, right away** | The site is down until you do: OpenBao comes back sealed, so the backends can't start, and Admin can't be reached either. Run [the line after a reboot](#after-a-reboot). |
 | Docker itself was upgraded (`apt upgrade` updated `docker-ce` or `containerd.io`) | **Yes** | Upgrading Docker restarts every container, which is the same as a reboot for OpenBao: run [the line after a reboot](#after-a-reboot). Unattended upgrades never touch Docker (they only take Debian's own security updates), so this only happens when you upgrade by hand. |
 | A new kernel was installed | Yes, when it suits you | Unattended upgrades install it but don't reboot. Check now and then: `grep linux-image /var/log/unattended-upgrades/unattended-upgrades.log`. Reboot at a quiet time (`sudo reboot`), log in again and run [the line after a reboot](#after-a-reboot). |
@@ -390,8 +392,9 @@ It takes a few minutes and makes a backup first. The same line is how to apply a
 ### Deploying by hand
 
 ```bash
-root@server# cd /opt/holdem && ./scripts/deploy.sh               # the newest master commit with released images
-root@server# cd /opt/holdem && ./scripts/deploy.sh 1a2b3c4       # a given commit, or going back to one
+root@server# cd /opt/holdem && ./scripts/deploy.sh               # the newest release (highest version tag)
+root@server# cd /opt/holdem && ./scripts/deploy.sh v1.3.0        # a given release, or going back to one
+root@server# cd /opt/holdem && git tag -l 'v*' --sort=-v:refname | head   # the releases (after git fetch --tags origin)
 ```
 
 Only one deploy runs at a time; one started here waits for one started from Admin, and the other way round. Hand deploys show in Admin › Deploy's list as "Command line".
@@ -461,7 +464,7 @@ See [Roadmap › Before real production](roadmap.md#before-real-production) for 
 
 ## Appendix: upgrading a server set up with an older version of this guide
 
-Only for a server that was running before HTTPS or real email existed. A server set up with the steps above already has both.
+Only for a server that was running before these were added. A server set up with the steps above already has them, except D (releases from tags), which every server set up before tags needs once.
 
 ### A. Adding HTTPS to a running server
 
@@ -498,3 +501,16 @@ Only for a server set up before alerts were added. **Before the next deploy** (f
 2. **Deploy:** `cd /opt/holdem && ./scripts/deploy.sh`, or Deploy latest in Admin › Deploy.
 3. **Check:** `holdem && docker compose logs grafana | grep grafana-start` lists where alerts go. In Grafana (through the tunnel), **Alerting › Alert rules** lists the rules, and **Alerting › Contact points › Email › Test** sends a test email.
 4. **Phone and outside checks:** [step 15](#15-alerts-on-your-phone-and-checks-from-outside).
+
+### D. Switching to releases from version tags
+
+For a server running a version from before releases came from tags (Admin › Deploy shows versions like `sha-1a2b3c4`). From the merge of the tags change on, merges to `master` get no images, so Admin › Deploy keeps saying the site is up to date until the server has deployed one tagged release by hand. Once, as root:
+
+1. **Cut the first release** on GitHub or from your computer, as in [Operations › Cutting a release](operations.md#cutting-a-release-step-by-step): tag the newest `master` commit `v1.0.0` and wait for its **Release images** run to go green.
+2. **Deploy it by hand**, from a fresh root shell (the server's current deploy script doesn't know tags yet; fetching them first lets it find the tag, and it hands over to the new script at once):
+   ```bash
+   root@server# cd /opt/holdem && git fetch --tags origin && ./scripts/deploy.sh v1.0.0
+   ```
+3. **Check:** within two minutes **Admin › Deploy** shows `v1.0.0` as live and up to date. The deploy helper on the timer now runs from the new checkout and looks at tags; nothing to change in systemd. `source /root/.bashrc` after updating the `holdem` function in it as in [step 8](#8-the-code-and-the-settings-on-the-server) (it now uses the tag); the old one still works, since every release is also pushed as `sha-<commit>`.
+
+Going back to a version from before tags still works by its commit: `./scripts/deploy.sh 1a2b3c4`.

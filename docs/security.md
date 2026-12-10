@@ -32,7 +32,7 @@ Every account has one role; each role can do everything the ones before it can.
 
 ## Deploying from Admin
 
-Deploy latest never runs anything on the server from the app. It only adds a `REQUESTED` row to `deploys`. A helper on the server, `scripts/deploy-helper.sh`, run every minute by a root systemd timer outside Docker, picks it up and runs `scripts/deploy.sh` with the commit it saw itself as the newest release (images on GHCR, so CI passed on `master`). So an admin login, even a stolen one, can only deploy a version that's already on `master` and passed CI; it can't pick a commit, run commands or roll back. GitHub holds no key to the server, and the server opens no port for this: the helper reaches out (git fetch, the registry) and talks to Postgres with `docker compose exec`.
+Deploy latest never runs anything on the server from the app. It only adds a `REQUESTED` row to `deploys`. A helper on the server, `scripts/deploy-helper.sh`, run every minute by a root systemd timer outside Docker, picks it up and runs `scripts/deploy.sh` with the commit it saw itself as the newest release (the highest version tag whose images are on GHCR; the release workflow only builds a tag on a `master` commit that passed CI). So an admin login, even a stolen one, can only deploy a release someone with push access tagged; it can't pick a commit, run commands or roll back. GitHub holds no key to the server, and the server opens no port for this: the helper reaches out (git fetch, the registry) and talks to Postgres with `docker compose exec`.
 
 ## Locking accounts
 
