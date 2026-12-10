@@ -48,6 +48,7 @@ jobs:
               - 'frontend/**'
               - 'infra/**'
               - 'scripts/check-logs.sh'
+              - 'scripts/check-metrics.sh'
               - 'scripts/restore-backup.sh'
               - 'scripts/deploy.sh'
               - 'scripts/deploy-helper.sh'
@@ -477,6 +478,11 @@ jobs:
         run: |
           GRAFANA_PASSWORD=$(docker compose exec -T grafana cat /run/secrets/grafana/admin-password) \
             ./scripts/check-logs.sh ci_user
+
+      - name: Metrics reach VictoriaMetrics and Grafana
+        run: |
+          GRAFANA_PASSWORD=$(docker compose exec -T grafana cat /run/secrets/grafana/admin-password) \
+            ./scripts/check-metrics.sh
 
       - name: Show logs on failure
         if: failure()

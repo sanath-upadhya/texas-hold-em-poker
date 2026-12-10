@@ -16,7 +16,7 @@
 #      with that commit's copy of this script.
 #   2. Pull its images. A commit without images stops here: its CI failed or hasn't finished.
 #   3. Back up the database (before any migration runs), if the backup service is running.
-#   4. Start or update OpenBao, Postgres, Valkey and the log services.
+#   4. Start or update OpenBao, Postgres, Valkey and the log and metrics services.
 #   5. Replace backend, wait until it's healthy, then backend-2, then the frontend. A stopping
 #      backend lets running hands finish and hands its tables to the other one, and nginx sends
 #      requests to whichever is up, so players stay connected.
@@ -152,7 +152,7 @@ step 1
 if ! docker compose pull --quiet backend frontend backup; then
   fail "No released images for $HOLDEM_VERSION. Its CI may have failed or still be running; see the \"Release images\" workflow on GitHub."
 fi
-docker compose pull --quiet openbao db valkey loki alloy grafana caddy \
+docker compose pull --quiet openbao db valkey loki alloy victoriametrics grafana caddy \
   || log "Warning: could not pull the other images; using the ones already here."
 
 # ---- 3. Backup ------------------------------------------------------------------------------
@@ -165,7 +165,7 @@ fi
 
 # ---- 4. Everything but the app --------------------------------------------------------------
 step 3
-docker compose up -d --wait openbao db valkey loki alloy grafana
+docker compose up -d --wait openbao db valkey loki alloy victoriametrics grafana
 
 # ---- 5. The app, one server at a time -------------------------------------------------------
 step 4

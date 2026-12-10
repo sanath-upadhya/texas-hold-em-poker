@@ -13,11 +13,13 @@ Today the app runs as one Docker Compose stack on one machine. This page covers 
 | `mailpit` | `axllent/mailpit` | Catches every email (inbox on `:8025`) |
 | `backend`, `backend-2` | built from `backend/` | The API, `NODE_ID` `backend-1` and `backend-2` (`:8080`, `:8081`) |
 | `frontend` | built from `frontend/` (nginx) | The app on `:3000`; forwards `/api` and `/ws` to both backends in turn |
-| `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001` |
+| `loki`, `alloy`, `grafana` | Grafana images | Logs: Alloy ships every container's output to Loki; Grafana on `:3001`. Alloy also collects the metrics (see [Metrics](#metrics)) |
+| `victoriametrics` | `victoriametrics/victoria-metrics` | Stores the metrics for 30 days (`:8428` locally) |
+| `db-monitor-init` | `postgres:16` | Runs once per start: creates the read-only Postgres login (`holdem_monitor`, `pg_monitor` only) that Alloy reads database metrics with |
 | `backup` | built from `infra/backup/` | Nightly encrypted database backups, copied off the machine (always on in production; locally only with `--profile backup`). See [Backups](#backups) |
 | `caddy` | `caddy` | Production only: HTTPS on ports 80 and 443 with a Let's Encrypt certificate, in front of the frontend. See [HTTPS](#https) |
 
-Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 256 MB for Alloy and the backup service, 128 MB for the rest. The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
+Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 384 MB for Alloy, 256 MB for VictoriaMetrics and the backup service, 128 MB for the rest (about 6.9 GB in production). The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
 
 ### Volumes
 
@@ -26,10 +28,11 @@ Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production.
 | `holdem-pgdata` | The database |
 | `backups` | The newest 3 encrypted backups (and, locally, any plain-path backup destination) |
 | `openbao-data`, `openbao-bootstrap` | OpenBao's storage; its unseal key and `openbao-init`'s own limited login (in production a host folder instead, see [OpenBao keys](#openbao-keys)) |
-| `backend-credentials`, `db-secrets`, `grafana-secrets` | Credentials handed to the services |
+| `backend-credentials`, `db-secrets`, `grafana-secrets`, `monitoring-secrets` | Credentials handed to the services (`monitoring-secrets`: Alloy's Postgres login) |
 | `backend-logs` | The backend's log files |
 | `bot-models` | Downloaded bot models, shared by both backends |
 | `loki-data`, `alloy-data`, `grafana-data` | Logs and Grafana's settings |
+| `metrics-data` | Metrics, 30 days (about 1 GB) |
 | `caddy-data`, `caddy-config` | Production only: the HTTPS certificates and Caddy's own state |
 
 `docker compose down` keeps them all; `docker compose down -v` deletes them all. OpenBao's and Postgres's volumes must always go together.
@@ -80,6 +83,25 @@ The stack runs two backends to prove tables move between servers. More can be ad
 - Make a logger louder or quieter with an environment variable, for example `LOGGING_LEVEL_COM_POKER_HOLDEM=DEBUG`.
 
 The root [README](../README.md#logs) has the full list of what is logged and more commands.
+
+## Metrics
+
+Alloy collects numbers every 30 seconds and writes them to VictoriaMetrics, which keeps them for 30 days. Grafana reads them through its **Metrics** data source (VictoriaMetrics answers Prometheus queries, PromQL). Everything is in `infra/alloy/config.alloy`, one `job` per source:
+
+| `job` | What | How |
+|---|---|---|
+| `host` | The machine: CPU, memory and swap, load, disks, file systems | Alloy's built-in node exporter, reading the host's `/proc`, `/sys` and `/` (mounted read-only) |
+| `containers` | Each container (label `service`): CPU, memory against its limit, network, start time, kills for memory | Alloy's built-in cAdvisor (needs the host's cgroups, the Docker socket and containerd's socket) |
+| `postgres` | Up, connections, database size, locks, transactions | Alloy's built-in postgres exporter, logged in as `holdem_monitor` (statistics only, no table data; its password is derived from the database password by `openbao-init`, the role made by `db-monitor-init`) |
+| `valkey` | Up, memory, clients | Alloy's built-in redis exporter |
+| `probe` | `probe="openbao"`: OpenBao answers unsealed. `probe="site"`: the site answers (the frontend locally, `PUBLIC_ORIGIN` over HTTPS in production, with the certificate's expiry in `probe_ssl_earliest_cert_expiry`) | Alloy's built-in blackbox exporter |
+| `alloy`, `loki`, `grafana`, `victoriametrics` | The monitoring services themselves | Their own `/metrics` |
+
+The **Server and containers** dashboard in Grafana shows them: a row of up/down tiles, then the server, the containers, Postgres and Valkey. Ad hoc queries go in Explore with the Metrics data source, for example `container_memory_working_set_bytes{service="backend"}` or `pg_stat_activity_count`.
+
+`./scripts/check-metrics.sh` checks that every source reports (with `GRAFANA_PASSWORD` set, also that Grafana reads them); CI runs it. On Docker Desktop (macOS) cAdvisor may not see the containers: `SKIP_CONTAINERS=1` skips those checks.
+
+The backends' own numbers (requests, game, JVM) and alerts come in later changes.
 
 ## CI
 

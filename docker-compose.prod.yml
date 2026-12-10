@@ -10,8 +10,8 @@
 #   set (in the shell or the deploy script, never in a file in the repository), logged in as
 #   MAIL_USERNAME over STARTTLS. The SMTP key (password) is a root-only file on the host,
 #   MAIL_SECRETS_DIR/smtp-password, which only openbao-init reads (infra/openbao/init.sh).
-# - The database, the backends and Loki publish no ports at all; they're reached only inside the
-#   Compose network. Grafana (:3001) and OpenBao (:8200) stay on 127.0.0.1, for an SSH tunnel.
+# - The database, the backends, Loki and VictoriaMetrics publish no ports at all; they're reached
+#   only inside the Compose network. Grafana (:3001) and OpenBao (:8200) stay on 127.0.0.1, for an SSH tunnel.
 # - OpenBao's unseal key and the limited login openbao-init uses on every start live in a host
 #   folder only root can read (OPENBAO_KEYS_DIR, default /etc/holdem/openbao), not in a Docker
 #   volume, and no root token is kept anywhere (infra/openbao/init.sh).
@@ -115,6 +115,14 @@ services:
 
   loki:
     ports: !reset []
+
+  victoriametrics:
+    ports: !reset []
+
+  # Checks the public address over HTTPS, which also reports the certificate's expiry.
+  alloy:
+    environment:
+      PROBE_SITE_URL: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}/
 
   # HTTPS (infra/caddy/Caddyfile). On the host's network so it sees players' real addresses (also
   # over IPv6, which Docker's port publishing would replace with its gateway's) and ufw applies.
