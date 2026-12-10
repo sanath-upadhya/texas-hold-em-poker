@@ -269,7 +269,6 @@ services:
       - ./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy-data:/var/lib/alloy/data   # remembers how far it read, so nothing is sent twice
-      - monitoring-secrets:/monitoring-secrets:ro
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host/root:ro
@@ -302,8 +301,8 @@ services:
       timeout: 3s
       retries: 20
 
-  # Creates the read-only Postgres login Alloy uses for database metrics, on every start (safe to
-  # repeat). Its password comes from openbao-init.
+  # Creates the read-only Postgres login postgres-exporter uses, on every start (safe to repeat).
+  # Its password comes from openbao-init.
   db-monitor-init:
     image: postgres:16
     user: "0"   # reads the password files, which belong to other users
@@ -317,6 +316,26 @@ services:
       db:
         condition: service_healthy
     restart: "no"
+
+  # Database metrics (connections, size, locks, transactions) for Alloy to scrape, logged in as
+  # the read-only holdem_monitor.
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+    environment:
+      DATA_SOURCE_URI: db:5432/holdem?sslmode=disable
+      DATA_SOURCE_USER: holdem_monitor
+      DATA_SOURCE_PASS_FILE: /monitoring-secrets/postgres-monitor-password
+    volumes:
+      - monitoring-secrets:/monitoring-secrets:ro
+    depends_on:
+      db-monitor-init:
+        condition: service_completed_successfully
 
   grafana:
     image: grafana/grafana:13.3.2
@@ -354,9 +373,9 @@ services:
       openbao-init:
         condition: service_completed_successfully
       # Not used by Grafana itself; started with it so every `up` of the log and metrics services
-      # (scripts/deploy.sh) also sets up the Postgres metrics login.
-      db-monitor-init:
-        condition: service_completed_successfully
+      # (scripts/deploy.sh) also sets up the Postgres metrics login and exporter.
+      postgres-exporter:
+        condition: service_started
 
 volumes:
   openbao-data:

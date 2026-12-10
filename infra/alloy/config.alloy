@@ -80,7 +80,8 @@ loki.write "local" {
 //   host            the machine: CPU, memory, disks, file systems (host /proc, /sys and / mounted
 //                   read-only under /host)
 //   containers      every container: CPU, memory against its limit, network, start time (cAdvisor)
-//   postgres        Postgres, logged in as the read-only role holdem_monitor (db-monitor-init)
+//   postgres        Postgres, through the postgres-exporter container (read-only login
+//                   holdem_monitor, made by db-monitor-init)
 //   valkey          Valkey
 //   probe           HTTP checks: OpenBao answers unsealed, the site answers (and, in production
 //                   over HTTPS, its certificate's expiry)
@@ -161,23 +162,9 @@ prometheus.relabel "containers" {
   forward_to = [prometheus.relabel.jobs.receiver]
 }
 
-// Written by openbao-init (a postgresql:// address with the holdem_monitor login). Until it
-// exists (the very first start) this component waits and the postgres job reports nothing.
-local.file "postgres_dsn" {
-  filename  = "/monitoring-secrets/postgres-monitor-dsn"
-  is_secret = true
-}
-
-prometheus.exporter.postgres "db" {
-  data_source_names  = [local.file.postgres_dsn.content]
-  disable_default_metrics = false
-  autodiscovery {
-    enabled = false
-  }
-}
-
+// The postgres-exporter container, logged in as the read-only holdem_monitor (db-monitor-init).
 prometheus.scrape "postgres" {
-  targets         = prometheus.exporter.postgres.db.targets
+  targets         = [{"__address__" = "postgres-exporter:9187", "job" = "postgres"}]
   scrape_interval = "30s"
   forward_to      = [prometheus.relabel.jobs.receiver]
 }
@@ -270,11 +257,6 @@ prometheus.relabel "jobs" {
     regex         = "integrations/redis"
     target_label  = "job"
     replacement   = "valkey"
-  }
-  rule {
-    source_labels = ["job"]
-    regex         = "integrations/(postgres)"
-    target_label  = "job"
   }
   rule {
     source_labels = ["job"]

@@ -16,6 +16,19 @@ WAIT_SECONDS="${WAIT_SECONDS:-120}"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
+# What cAdvisor sees, for when the container checks fail: the stored series per service and a few
+# raw lines straight from Alloy's exporter.
+show_containers() {
+  echo "Container series stored, by service:" >&2
+  docker compose exec -T victoriametrics wget -qO- \
+    "http://127.0.0.1:8428/api/v1/query?query=$(printf '%s' 'count by (service, name) (container_memory_working_set_bytes)' | jq -sRr @uri)" |
+    jq -c '.data.result[].metric' >&2 || true
+  echo "Raw from cAdvisor:" >&2
+  docker compose exec -T victoriametrics wget -qO- \
+    http://alloy:12345/api/v0/component/prometheus.exporter.cadvisor.containers/metrics |
+    grep '^container_memory_working_set_bytes' | head -5 >&2 || true
+}
+
 # Prints the number of series a PromQL query returns right now.
 count() {
   docker compose exec -T victoriametrics wget -qO- \
@@ -33,7 +46,10 @@ expect() {
       echo "ok: $description"
       return
     fi
-    [ "$waited" -ge "$WAIT_SECONDS" ] && fail "$description (no series for: $query)"
+    if [ "$waited" -ge "$WAIT_SECONDS" ]; then
+      case "$query" in *job=\"containers\"*) show_containers ;; esac
+      fail "$description (no series for: $query)"
+    fi
     sleep 5; waited=$((waited + 5))
   done
 }

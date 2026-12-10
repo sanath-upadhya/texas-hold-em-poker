@@ -152,7 +152,7 @@ step 1
 if ! docker compose pull --quiet backend frontend backup; then
   fail "No released images for $HOLDEM_VERSION. Its CI may have failed or still be running; see the \"Release images\" workflow on GitHub."
 fi
-docker compose pull --quiet openbao db valkey loki alloy victoriametrics grafana caddy \
+docker compose pull --quiet openbao db valkey loki alloy victoriametrics postgres-exporter grafana caddy \
   || log "Warning: could not pull the other images; using the ones already here."
 
 # ---- 3. Backup ------------------------------------------------------------------------------
@@ -165,7 +165,7 @@ fi
 
 # ---- 4. Everything but the app --------------------------------------------------------------
 step 3
-docker compose up -d --wait openbao db valkey loki alloy victoriametrics grafana
+docker compose up -d --wait openbao db valkey loki alloy victoriametrics postgres-exporter grafana
 
 # ---- 5. The app, one server at a time -------------------------------------------------------
 step 4
