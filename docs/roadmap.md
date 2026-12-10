@@ -16,11 +16,10 @@ Accounts with emailed codes, forgot password and account deletion; profiles and 
 
 ## Before real production
 
-The stack is built for running on one machine. A review on 6 December 2026 found these gaps before it should take real users. Done since: Swagger off in production, restart policies plus memory limits, a failed-login limit ([Security › Accounts](security.md#accounts)), nightly encrypted backups off the machine with a tested restore ([Operations › Backups](operations.md#backups)), released images with a deploy script ([Operations › Deploying](operations.md#deploying)), no stored OpenBao root token, with the unseal key in a root-only host folder ([Operations › OpenBao keys](operations.md#openbao-keys)), and HTTPS with a Let's Encrypt certificate ([Operations › HTTPS](operations.md#https)) ([Operations › Production settings](operations.md#production-settings)).
+The stack is built for running on one machine. A review on 6 December 2026 found these gaps before it should take real users. Done since: Swagger off in production, restart policies plus memory limits, a failed-login limit ([Security › Accounts](security.md#accounts)), nightly encrypted backups off the machine with a tested restore ([Operations › Backups](operations.md#backups)), released images with a deploy script ([Operations › Deploying](operations.md#deploying)), no stored OpenBao root token, with the unseal key in a root-only host folder ([Operations › OpenBao keys](operations.md#openbao-keys)), HTTPS with a Let's Encrypt certificate ([Operations › HTTPS](operations.md#https)), and real email through Brevo over STARTTLS ([Operations › Email](operations.md#email)) ([Operations › Production settings](operations.md#production-settings)).
 
 | Gap | Why it matters | What to do |
 |---|---|---|
-| Mail goes only to Mailpit | Nobody can register or reset a password | A real SMTP provider (`MAIL_*` settings, with STARTTLS and auth properties) and a real sender domain (SPF, DKIM) |
 | OpenBao's unseal key is on the same machine (root-only folder; no root token is kept) | Root on the machine can read every secret | Auto-unseal with a cloud KMS, TLS on OpenBao |
 | No metrics or alerts | Problems are found by players | Metrics (Actuator/Prometheus) and alerts on errors, health and disk |
 | Terms page is a placeholder; no privacy policy or consent at sign-up | Required before taking real users' data | Write both and ask for consent at registration |

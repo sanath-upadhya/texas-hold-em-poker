@@ -13,6 +13,9 @@
 #   /backend-credentials  AppRole role-id + secret-id          (mounted read-only into backend)
 #   /db-secrets           Postgres password file               (mounted read-only into db)
 #   /grafana-secrets      Grafana admin password file          (mounted read-only into grafana)
+#   /mail-secrets         production only: the SMTP key, put there by hand (a root-only host
+#                         folder, see docker-compose.prod.yml); copied for the backends as the
+#                         property spring.mail.password
 set -eu
 
 export BAO_ADDR="${BAO_ADDR:-http://openbao:8200}"
@@ -137,6 +140,18 @@ bao read -field=role_id "auth/approle/role/$ROLE/role-id" > "$CREDS/spring.cloud
 bao write -f -field=secret_id "auth/approle/role/$ROLE/secret-id" > "$CREDS/spring.cloud.vault.app-role.secret-id"
 chown "$BACKEND_UID" "$CREDS"/spring.cloud.vault.app-role.*
 chmod 400 "$CREDS"/spring.cloud.vault.app-role.*
+
+# The SMTP key (production): issued by the mail provider, so it's kept in a root-only file on the
+# host rather than generated here. Handed to the backends next to their OpenBao login, which they
+# read as one property per file. No file (local stack, or Mailpit on the server): no password.
+if [ -s /mail-secrets/smtp-password ]; then
+  tr -d '\r\n' < /mail-secrets/smtp-password > "$CREDS/spring.mail.password"
+  chown "$BACKEND_UID" "$CREDS/spring.mail.password"
+  chmod 400 "$CREDS/spring.mail.password"
+  echo "SMTP password handed to the backends."
+else
+  rm -f "$CREDS/spring.mail.password"
+fi
 
 # Give the token up: the root token for good, the holdem-init one until the next run.
 bao token revoke -self >/dev/null
