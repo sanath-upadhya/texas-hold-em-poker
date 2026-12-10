@@ -370,7 +370,7 @@ function LiveTable({ tableId }: { tableId: number }) {
       )}
       {chatOn && chatOpen && <ChatSheet {...chatProps} onClose={closeChat} />}
       <div
-        className={`mx-auto flex w-full max-w-5xl gap-4 px-3 pb-6 pt-3 md:px-6 ${chatOn ? 'lg:max-w-7xl' : ''}`}
+        className={`mx-auto flex w-full max-w-5xl gap-4 px-3 pb-6 pt-3 md:px-6 ${chatOn ? 'lg:max-w-7xl 2xl:max-w-[1600px]' : 'xl:max-w-7xl'}`}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           {status === 'reconnecting' && (
@@ -450,10 +450,15 @@ function LiveTable({ tableId }: { tableId: number }) {
           )}
 
           {seated && mySeat && (
-            <section aria-label="Your hand" className="flex flex-col gap-3">
-              <HeroCards state={state} view={view} />
+            <section
+              aria-label="Your hand"
+              className="flex flex-col gap-3 md:mx-auto md:grid md:w-full md:max-w-[760px] md:grid-cols-[auto_1fr] md:items-center md:gap-x-6 md:pt-8"
+            >
+              <div className="md:col-start-1 md:row-span-3 md:row-start-1">
+                <HeroCards state={state} view={view} />
+              </div>
               {state.canShowCards && (
-                <div className="flex flex-col items-center gap-1">
+                <div className="flex flex-col items-center gap-1 md:col-start-2">
                   <Button
                     variant="secondary"
                     loading={showCards.isPending}
@@ -468,7 +473,7 @@ function LiveTable({ tableId }: { tableId: number }) {
                   </span>
                 </div>
               )}
-              <div data-tour="your-move" className="flex flex-col gap-3">
+              <div data-tour="your-move" className="flex flex-col gap-3 md:col-start-2">
                 {busted && practice ? (
                   <PracticeBustedPanel
                     amount={
@@ -508,7 +513,7 @@ function LiveTable({ tableId }: { tableId: number }) {
               </div>
               <div
                 data-tour="seat-buttons"
-                className={`flex justify-center gap-2 ${busted ? 'hidden' : ''}`}
+                className={`flex justify-center gap-2 md:col-start-2 ${busted ? 'hidden' : ''}`}
               >
                 <Button
                   variant="ghost"
@@ -723,10 +728,13 @@ function Felt({
     ? view.state.actionClock.actionMsLeft + view.state.actionClock.timeBankMsLeft
     : 0;
 
+  // From md up the felt is sized by the window's height too, so your cards and the action
+  // buttons (about 300 px with the header) stay on screen: never under 640 px wide (nine seats
+  // fit), at most 1120 px.
   return (
     <div
       data-tour="felt"
-      className="relative mx-auto aspect-[3/4] w-full max-w-[480px] md:aspect-[16/9] md:max-w-[880px]"
+      className="relative mx-auto aspect-[3/4] w-full max-w-[480px] md:aspect-[16/9] md:w-[min(100%,max(640px,calc((100dvh_-_300px)*16/9)))] md:max-w-[1120px]"
     >
       <div
         className="absolute inset-[9%] rounded-[50%] border-[10px] border-[#0b1f14] bg-[radial-gradient(ellipse_at_50%_45%,var(--color-felt-light)_0%,var(--color-felt-dark)_72%)] shadow-[0_0_0_2px_var(--color-border),inset_0_0_30px_rgba(0,0,0,.45),0_20px_40px_rgba(0,0,0,.5)]"
