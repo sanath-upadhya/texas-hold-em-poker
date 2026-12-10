@@ -55,6 +55,8 @@ public class SecurityConfig {
                                 "/api/auth/password-reset", "/api/auth/password-reset/confirm",
                                 "/api/auth/password-reset/resend").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                        // Metrics for Alloy: only reachable inside the Compose network (nginx doesn't forward /actuator).
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         // API description (OpenAPI) and its browsable UI; the frontend generates types from it.
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll()

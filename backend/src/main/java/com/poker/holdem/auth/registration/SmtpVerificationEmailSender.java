@@ -1,5 +1,6 @@
 package com.poker.holdem.auth.registration;
 
+import com.poker.holdem.metrics.AppMetrics;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Duration;
@@ -23,19 +24,19 @@ public class SmtpVerificationEmailSender implements VerificationEmailSender {
 
     @Override
     public void sendCode(String to, String username, String code, Duration validFor) {
-        send(to, username, code, validFor, "Your Hold'em verification code: ",
+        send("verification", to, username, code, validFor, "Your Hold'em verification code: ",
                 "Your Hold'em verification code is:",
                 "If you didn't try to create an account, you can ignore this email.");
     }
 
     @Override
     public void sendPasswordResetCode(String to, String username, String code, Duration validFor) {
-        send(to, username, code, validFor, "Your Hold'em password reset code: ",
+        send("password_reset", to, username, code, validFor, "Your Hold'em password reset code: ",
                 "Your Hold'em password reset code is:",
                 "If you didn't ask to reset your password, you can ignore this email. Your password stays the same.");
     }
 
-    private void send(String to, String username, String code, Duration validFor, String subject,
+    private void send(String kind, String to, String username, String code, Duration validFor, String subject,
                       String intro, String ignoreNote) {
         long minutes = validFor.toMinutes();
         String text = """
@@ -63,7 +64,9 @@ public class SmtpVerificationEmailSender implements VerificationEmailSender {
             helper.setSubject(subject + code);
             helper.setText(text, html);
             mailSender.send(message);
+            AppMetrics.email(kind, true);
         } catch (MailException | MessagingException e) {
+            AppMetrics.email(kind, false);
             throw new EmailDeliveryException(e);
         }
     }

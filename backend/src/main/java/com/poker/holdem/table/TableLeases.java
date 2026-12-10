@@ -1,5 +1,6 @@
 package com.poker.holdem.table;
 
+import com.poker.holdem.metrics.AppMetrics;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -79,6 +80,7 @@ public class TableLeases {
         epoch.ifPresent(e -> {
             owned.put(tableId, e);
             log.info("Table lease claimed: table={} node={} epoch={}", tableId, nodeId, e);
+            AppMetrics.leaseClaimed();
         });
         return epoch;
     }

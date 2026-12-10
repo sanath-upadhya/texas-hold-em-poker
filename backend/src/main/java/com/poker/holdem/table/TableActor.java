@@ -10,6 +10,7 @@ import com.poker.holdem.engine.TableConfig;
 import com.poker.holdem.engine.TableEngine;
 import com.poker.holdem.engine.TableEvent;
 import com.poker.holdem.engine.TableView;
+import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.model.ActionType;
 import com.poker.holdem.model.Card;
 import com.poker.holdem.model.Deck;
@@ -163,8 +164,10 @@ public final class TableActor {
      */
     public <T> CompletableFuture<T> call(Function<Context, T> work) {
         CompletableFuture<T> result = new CompletableFuture<>();
+        long queuedAt = System.nanoTime();
         try {
             mailbox.execute(() -> {
+                AppMetrics.tableWait(Duration.ofNanos(System.nanoTime() - queuedAt));
                 if (closed) {
                     // Same as a table that isn't running here: the caller asks the table's new server.
                     result.completeExceptionally(closedError());
@@ -391,6 +394,7 @@ public final class TableActor {
             turnTimer = timers.schedule(allowed, () -> onTimer(token, handNumber, () -> {
                 timeBanks.put(playerId, Duration.ZERO);
                 turnPlayer = null;
+                AppMetrics.actionTimeout();
                 handle(new Timeout(playerId));
             }));
         }

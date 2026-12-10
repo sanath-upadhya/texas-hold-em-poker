@@ -5,6 +5,7 @@ import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.engine.TableConfig;
 import com.poker.holdem.engine.TableEngine;
 import com.poker.holdem.engine.TableView;
+import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.model.ActionType;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.table.BotPolicy;
@@ -126,6 +127,7 @@ public class PracticeTables {
             if (t == null) {
                 return;
             }
+            AppMetrics.handFinished("practice");
             try {
                 Map<String, PracticeHandLog.BotSeat> bots = new HashMap<>();
                 t.bots.forEach((id, bot) -> bots.put(id, bot.forLog(record.handNumber())));
@@ -233,6 +235,11 @@ public class PracticeTables {
      *
      * @throws IllegalArgumentException if the setup isn't allowed
      */
+    /** How many practice tables run on this server. */
+    public int runningCount() {
+        return live.size();
+    }
+
     public long open(UUID userId, String username, Avatar avatar, Setup setup) {
         PublicTableProperties.Level level = publicTables.levels().stream()
                 .filter(l -> l.id().equals(setup.levelId())).findFirst()

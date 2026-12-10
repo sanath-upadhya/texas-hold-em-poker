@@ -1,5 +1,6 @@
 package com.poker.holdem.logging;
 
+import com.poker.holdem.metrics.AppMetrics;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +39,7 @@ public class GameEventLog {
 
     /** {@code winners} are "username +amount" entries; {@code board} is card codes, e.g. "AsKd7h2c9s". */
     public void handFinished(long tableId, int handNumber, long pot, String board, List<String> winners) {
+        AppMetrics.handFinished("table");
         log.info("Hand finished: table={} hand={} pot={} board={} winners={}",
                 tableId, handNumber, pot, board.isEmpty() ? "-" : board, winners);
     }

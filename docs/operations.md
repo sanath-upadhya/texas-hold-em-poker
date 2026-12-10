@@ -77,7 +77,7 @@ The stack runs two backends to prove tables move between servers. More can be ad
 ## Logs
 
 - The backend logs one line per event (`Thing happened: key=value ...`) with the request id in brackets. The API returns the same id in the `X-Request-Id` header.
-- Alloy ships every container's output to Loki; Grafana (http://localhost:3001) opens on the **Hold'em logs** dashboard: volume per service, warnings and errors, sign-ups and logins, and a searchable list.
+- Alloy ships every container's output to Loki; Grafana (http://localhost:3001) has the **Hold'em logs** dashboard: volume per service, warnings and errors, sign-ups and logins, and a searchable list.
 - Query examples (Explore, LogQL): `{service=~"backend.*", level="ERROR"}`, `{service="backend"} |= "Login failed"`, `{service="backend"} | request_id="3f9c2a1b"`.
 - Loki keeps 14 days. The backend also writes `/var/log/holdem/holdem.log` on the `backend-logs` volume, rotated daily and at 10 MB, 14 days and 200 MB at most.
 - `./scripts/check-logs.sh [username]` checks that every service reaches Loki.
@@ -96,13 +96,28 @@ Alloy collects numbers every 30 seconds and writes them to VictoriaMetrics, whic
 | `postgres` | Up, connections, database size, locks, transactions | The `postgres-exporter` container, logged in as `holdem_monitor` (statistics only, no table data; its password is derived from the database password by `openbao-init`, the role made by `db-monitor-init`) |
 | `valkey` | Up, memory, clients | Alloy's built-in redis exporter |
 | `probe` | `probe="openbao"`: OpenBao answers unsealed. `probe="site"`: the site answers (the frontend locally, `PUBLIC_ORIGIN` over HTTPS in production, with the certificate's expiry in `probe_ssl_earliest_cert_expiry`) | Alloy's built-in blackbox exporter |
+| `backend` | Each backend (`instance` `backend-1`, `backend-2`): HTTP requests per endpoint with latency buckets, JVM (heap, GC, threads), the database pool (HikariCP), and the app's own `holdem_*` numbers below | Spring Boot Actuator + Micrometer, `/actuator/prometheus` on port 8080. No token needed, but it's only reachable inside the Compose network: nginx forwards `/api` and `/ws` only, and the backends publish no port in production |
 | `alloy`, `loki`, `grafana`, `victoriametrics` | The monitoring services themselves | Their own `/metrics` |
 
-The **Server and containers** dashboard in Grafana shows them: a row of up/down tiles, then the server, the containers, Postgres and Valkey. Ad hoc queries go in Explore with the Metrics data source, for example `container_memory_working_set_bytes{service="backend"}` or `pg_stat_activity_count`.
+The app's own numbers (`metrics/AppMetrics`, gauges in `metrics/AppGauges`):
+
+| Metric | What |
+|---|---|
+| `holdem_players_seated` | Players with a seat at an open table, whole site (the same on both backends: take the max) |
+| `holdem_tables_running`, `holdem_practice_tables_running`, `holdem_sockets_open` | Tables, practice tables and table WebSockets on this backend |
+| `holdem_hands_total{kind}` | Finished hands, `table` (public and private) or `practice` |
+| `holdem_logins_total{result}` | `success`, `wrong_password`, `unknown_user`, `password_too_long`, `locked`, `rate_limited` |
+| `holdem_signups_total`, `holdem_emails_total{kind,result}` | New accounts; verification and password reset emails `sent` or `failed` |
+| `holdem_action_timeouts_total` | Players whose clock and time bank ran out |
+| `holdem_table_wait_seconds` | How long work waited for a table's thread (histogram) |
+| `holdem_table_leases_claimed_total`, `holdem_table_handoffs_total`, `holdem_bus_errors_total{what}` | Tables moving between servers; failed messages over Valkey |
+| `holdem_bot_model_fallbacks_total{difficulty}` | Practice bots that played their rules instead of the trained model |
+
+Grafana opens on **Hold'em overview**: up/down tiles, players, tables and hands, requests (rate, 5xx, p95), sign-ups, logins and emails. **Backend internals** has the tables' threads, leases, bots, JVM, database pool and the slowest and busiest endpoints. **Server and containers** has the server, the containers, Postgres and Valkey. Ad hoc queries go in Explore with the Metrics data source, for example `container_memory_working_set_bytes{service="backend"}` or `pg_stat_activity_count`.
 
 `./scripts/check-metrics.sh` checks that every source reports (with `GRAFANA_PASSWORD` set, also that Grafana reads them); CI runs it. On Docker Desktop (macOS) cAdvisor may not see the containers: `SKIP_CONTAINERS=1` skips those checks.
 
-The backends' own numbers (requests, game, JVM) and alerts come in later changes.
+Alerts come in a later change.
 
 ## CI
 

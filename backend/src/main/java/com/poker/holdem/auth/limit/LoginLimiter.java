@@ -1,6 +1,7 @@
 package com.poker.holdem.auth.limit;
 
 import com.poker.holdem.auth.registration.TooManyRequestsException;
+import com.poker.holdem.metrics.AppMetrics;
 import java.time.Duration;
 import java.util.Locale;
 import org.slf4j.Logger;
@@ -49,6 +50,7 @@ public class LoginLimiter {
             long seconds = Math.max(1, (wait.toMillis() + 999) / 1000);
             log.info("Login refused: login={} ip={} reason=too-many-failures-{} retryAfterSeconds={}",
                     logName, ip, reason, seconds);
+            AppMetrics.login("rate_limited");
             throw new TooManyRequestsException(message(seconds), seconds);
         }
     }

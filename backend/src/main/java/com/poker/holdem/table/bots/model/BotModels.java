@@ -1,5 +1,6 @@
 package com.poker.holdem.table.bots.model;
 
+import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.table.ClusterProperties;
 import com.poker.holdem.table.practice.BotDifficulty;
 import java.io.IOException;
@@ -110,6 +111,7 @@ public class BotModels implements ModelBotPolicy.Fallbacks {
     @Override
     public void fellBack(BotDifficulty difficulty, String why) {
         long n = fallbacks.add();
+        AppMetrics.botModelFallback(difficulty.name());
         if (n == 1 || n % 1000 == 0) {
             log.warn("Bot model fell back to rules: node={} difficulty={} why={} last24h={}", nodeId, difficulty,
                     why, n);

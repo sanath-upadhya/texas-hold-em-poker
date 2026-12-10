@@ -78,7 +78,7 @@ Every container's output (backend, frontend/nginx, Postgres, OpenBao, Mailpit, a
 
 - Open **http://localhost:3001** and log in as `admin`. The password is generated on first start and kept in OpenBao (`secret/grafana`):
   `docker compose exec grafana cat /run/secrets/grafana/admin-password`
-- The home page is the **Hold'em logs** dashboard: log volume per service, backend warnings and errors, sign-ups and logins, and all logs with a service filter and text search.
+- The home page is the **Hold'em overview** dashboard (metrics: see [Operations › Metrics](docs/operations.md#metrics)). The **Hold'em logs** dashboard has log volume per service, backend warnings and errors, sign-ups and logins, and all logs with a service filter and text search.
 - For your own queries use **Explore** (LogQL). Labels: `service` (Compose service), `container`, `stream`, and `level` on backend lines. The backend's request id is searchable as `request_id`:
   ```text
   {service=~"backend.*", level="ERROR"}    # both backends (services backend and backend-2)
