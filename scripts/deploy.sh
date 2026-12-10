@@ -12,7 +12,8 @@
 #
 # Steps:
 #   1. Check out the commit (the compose files and infra/ configs come from the checkout; the app
-#      itself from the images the "Release images" workflow pushed after CI passed).
+#      itself from the images the "Release images" workflow pushed after CI passed), then go on
+#      with that commit's copy of this script.
 #   2. Pull its images. A commit without images stops here: its CI failed or hasn't finished.
 #   3. Back up the database (before any migration runs), if the backup service is running.
 #   4. Start or update OpenBao, Postgres, Valkey and the log services.
@@ -50,7 +51,15 @@ fi
 log() { echo "$(date -u +%H:%M:%S) $*"; }
 
 # ---- 1. The commit --------------------------------------------------------------------------
-if [ "${SKIP_GIT:-}" != 1 ]; then
+if [ -n "${HOLDEM_DEPLOY_COMMIT:-}" ]; then
+  # Started again by the block below, now from the checked-out commit's own copy of this script.
+  commit="$HOLDEM_DEPLOY_COMMIT"
+  if [ "$(git rev-parse HEAD)" != "$commit" ]; then
+    echo "The checkout moved away from $commit while deploying; run the deploy again." >&2
+    exit 1
+  fi
+  export HOLDEM_VERSION="sha-$(git rev-parse --short=7 "$commit")"
+elif [ "${SKIP_GIT:-}" != 1 ]; then
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "The checkout has local changes; commit or discard them first (git status)." >&2
     exit 1
@@ -61,7 +70,10 @@ if [ "${SKIP_GIT:-}" != 1 ]; then
   commit=$(git rev-parse --verify --quiet "$target^{commit}") \
     || { echo "Unknown commit: $target" >&2; exit 1; }
   git checkout --quiet --detach "$commit"
-  export HOLDEM_VERSION="sha-$(git rev-parse --short=7 "$commit")"
+  # Carry on with the deployed commit's version of this script, not the one that started: bash
+  # reads a script as it runs, so the rest of this file may just have changed under it, and a
+  # change to the deploy steps must apply to the deploy that brings it.
+  exec env HOLDEM_DEPLOY_COMMIT="$commit" "$PWD/scripts/deploy.sh"
 else
   # Tests: the checkout as it is, and HOLDEM_VERSION as given (default: this commit).
   commit=$(git rev-parse HEAD)
