@@ -25,17 +25,17 @@ export function ActionPanel({
   const allInCall = !legal.canCheck && !legal.canRaise;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="relative flex flex-col gap-3">
       {raising && legal.canRaise && (
         <form
           aria-label="Bet size"
-          className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-3"
+          className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-3 md:absolute md:grid md:grid-cols-[1fr_auto] md:items-center md:inset-x-0 md:bottom-full md:z-20 md:mb-2 md:shadow-[0_12px_32px_rgba(0,0,0,.55)]"
           onSubmit={(e) => {
             e.preventDefault();
             if (valid) onAct({ type: state.currentBet === 0 ? 'BET' : 'RAISE', amount });
           }}
         >
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-2 md:col-span-2">
             {presets.map((p) => (
               <button
                 key={p.label}
@@ -60,7 +60,7 @@ export function ActionPanel({
               step={Math.max(1, Math.round(state.bigBlind / 2))}
               value={amount}
               onChange={(e) => setAmount(Number(e.target.value))}
-              className="h-11 flex-1 accent-accent"
+              className="h-11 min-w-0 flex-1 accent-accent"
             />
             <label className="sr-only" htmlFor="bet-amount">
               Amount
@@ -80,11 +80,16 @@ export function ActionPanel({
             />
           </div>
           {!valid && (
-            <p className="text-[13px] text-danger-text">
+            <p className="text-[13px] text-danger-text md:order-last md:col-span-2">
               Between {formatChips(legal.minRaiseTo)} and {formatChips(legal.maxRaiseTo)}
             </p>
           )}
-          <Button type="submit" loading={busy} disabled={!valid} className="h-12 text-[17px]">
+          <Button
+            type="submit"
+            loading={busy}
+            disabled={!valid}
+            className="h-12 text-[17px] md:h-11 md:px-6"
+          >
             {betVerb(state, amount)} {formatChips(amount)}
           </Button>
         </form>
