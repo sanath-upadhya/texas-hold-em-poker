@@ -14,6 +14,7 @@ Start with [Getting started](getting-started.md) to run it, then [Architecture](
 | [Bots and the trained model](bots-and-training.md) | Bot difficulties and styles, nightly tuning, the trained model (head start, PPO self-play, ONNX, acceptance), the Train bot model workflow, and how admins pick a brain |
 | [Security](security.md) | Sign-up and login, tokens, roles, locking and deleting accounts, secrets, what is logged |
 | [Operations](operations.md) | Docker Compose services and volumes, configuration, CI and the other workflows, logs in Grafana/Loki, production settings and HTTPS, deploying, backups and restarts |
+| [Alerts](alerts.md) | What alerts exist and where they go (email, Telegram, quiet hours), their settings, and what to do when each one fires |
 | [Setting up the production server](vps-setup.md) | Step by step from a fresh Debian VPS to the app on HTTPS: SSH, firewall, Docker, DNS, backups, first deploy |
 | [Contributing](contributing.md) | Branches, checks, pull requests, and the conventions the code follows |
 | [Roadmap and known gaps](roadmap.md) | What is still to do, and what must change before real production |

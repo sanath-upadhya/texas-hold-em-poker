@@ -9,6 +9,9 @@
 #   RCLONE_CONFIG          rclone's config file with the destination's credentials.
 #   BACKUP_KEEP_LOCAL      copies kept in /backups (default 3)
 #   BACKUP_KEEP_DAILY / _WEEKLY / _MONTHLY   copies kept off the machine (default 7 / 4 / 6)
+#   HEALTHCHECKS_BACKUP_URL  Healthchecks.io ping URL: pinged when a backup is done, and its /fail
+#                          when one fails, so a missed or failed backup is noticed even if this
+#                          server is down. Empty: no ping.
 #
 # Off the machine, every backup goes to daily/, Sunday's also to weekly/ and the 1st of the
 # month's also to monthly/; each folder keeps its newest N.
@@ -26,10 +29,22 @@ export RCLONE_CONFIG="${RCLONE_CONFIG:-/dev/null}"
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
 
+# Tells Healthchecks.io how it went; never fails the backup itself.
+hc_ping() {
+  [ -n "${HEALTHCHECKS_BACKUP_URL:-}" ] || return 0
+  curl -fsS -m 10 --retry 3 -o /dev/null "${HEALTHCHECKS_BACKUP_URL%/}$1" \
+    || log "Backup ping to Healthchecks.io failed"
+}
+
 stamp=$(date -u +%Y-%m-%dT%H%MZ)
 name="holdem-$stamp.dump.age"
 tmp="$DIR/.$name.partial"
-trap 'rm -f "$tmp"' EXIT
+finished=0
+on_exit() {
+  rm -f "$tmp"
+  [ "$finished" = 1 ] || hc_ping /fail
+}
+trap on_exit EXIT
 
 started=$(date +%s)
 PGPASSWORD="$(cat /run/secrets/db/postgres-password)" \
@@ -69,4 +84,6 @@ if [ -n "$REMOTE" ]; then
 fi
 
 date +%s > "$DIR/.last-success"
+finished=1
 log "Backup done: file=$name"
+hc_ping ""

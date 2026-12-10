@@ -49,6 +49,7 @@ jobs:
               - 'infra/**'
               - 'scripts/check-logs.sh'
               - 'scripts/check-metrics.sh'
+              - 'scripts/check-alerts.sh'
               - 'scripts/restore-backup.sh'
               - 'scripts/deploy.sh'
               - 'scripts/deploy-helper.sh'
@@ -439,7 +440,10 @@ jobs:
           docker compose up -d --no-deps --wait backup
           sql() { docker compose exec -T db psql -U holdem -d holdem -tAc "$1"; }
           BEFORE=$(sql "SELECT count(*) || ':' || sum(chip_balance) FROM users")
-          docker compose exec -T backup backup.sh
+          # Grafana's health address stands in for Healthchecks.io: the ping after a good backup works.
+          docker compose exec -T -e HEALTHCHECKS_BACKUP_URL=http://grafana:3000/api/health backup backup.sh \
+            | tee "$RUNNER_TEMP/backup.log"
+          if grep -q "ping to Healthchecks.io failed" "$RUNNER_TEMP/backup.log"; then echo "The backup ping failed"; exit 1; fi
           FILE=$(docker compose exec -T backup sh -c 'ls /backups/offsite/daily' | tail -1)
           docker compose exec -T backup cat "/backups/offsite/daily/$FILE" > "$RUNNER_TEMP/$FILE"
           # Encrypted: no player name readable in the file.
@@ -483,6 +487,11 @@ jobs:
         run: |
           GRAFANA_PASSWORD=$(docker compose exec -T grafana cat /run/secrets/grafana/admin-password) \
             ./scripts/check-metrics.sh
+
+      - name: Alerts are set up
+        run: |
+          GRAFANA_PASSWORD=$(docker compose exec -T grafana cat /run/secrets/grafana/admin-password) \
+            ./scripts/check-alerts.sh
 
       - name: Show logs on failure
         if: failure()

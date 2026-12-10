@@ -6,7 +6,7 @@ At the end, players open **https://poker.sanathupadhya.com**: Caddy, in front of
 
 Emails (registration and password reset codes) go out through **Brevo**'s SMTP relay, from `no-reply@poker.sanathupadhya.com` ([Operations › Email](operations.md#email)). Already running a server that sends to Mailpit? See [Appendix B](#b-switching-a-running-server-to-real-email).
 
-**What isn't built yet**, and so isn't in these steps: alerts (see [step 15](#15-still-to-come-before-real-players)). Once the server runs, [step 14](#14-running-it-when-you-need-to-log-in-to-the-server) says when you need to log in to it and what to run.
+Alerts go to your email, and urgent ones to Telegram once you set it up ([Alerts](alerts.md)). Already running a server from before alerts? See [Appendix C](#c-adding-alerts-to-a-running-server). Once the server runs, [step 14](#14-running-it-when-you-need-to-log-in-to-the-server) says when you need to log in to it and what to run.
 
 Commands are for **Debian 13 (trixie), minimal image**, as on a netcup VPS. On Ubuntu they're the same except `debian` becomes `ubuntu` in the Docker step. `you@mac$` means your own computer, `you@server$` the server as your normal user, and `root@server#` a root shell (`sudo -i`, or the first login as root).
 
@@ -222,6 +222,9 @@ BACKUP_REMOTE=b2:YOUR-BUCKET-NAME/holdem
 MAIL_HOST=smtp-relay.brevo.com
 MAIL_USERNAME=THE-LOGIN-FROM-BREVO
 # MAIL_FROM=Texas Hold Em Poker <no-reply@poker.sanathupadhya.com>   (the default)
+
+# Alerts (docs/alerts.md): emailed here, sent through the same Brevo login
+ALERT_EMAIL=YOUR-EMAIL-ADDRESS
 ```
 
 `MAIL_USERNAME` is the **Login** on Brevo's [SMTP & API › SMTP](https://app.brevo.com/settings/keys/smtp) page (it looks like `1a2b3c001@smtp-brevo.com`), not your Brevo sign-in email. The sender must be one Brevo has verified; `no-reply@poker.sanathupadhya.com` is.
@@ -354,7 +357,7 @@ Most of the time you don't. The app keeps itself going, backups run every night,
 | The disk fills up | Yes | `df -h /` and `docker system df`; `docker image prune -a --filter until=720h` removes released images over 30 days old. |
 | You're locked out of SSH | No (browser) | The netcup SCP's console, as root with the root password. |
 
-**No alerts exist yet** ([step 15](#15-still-to-come-before-real-players)), so nothing tells you when the site is down. Until they do: open the site now and then, especially after netcup announces maintenance, and look at Admin › Deploy after each deploy.
+Alerts arrive by email (and Telegram, once set up): each one links to what to do in [Alerts](alerts.md). Until the outside checks are set up, nothing tells you when the whole server is down, so open the site now and then, especially after netcup announces maintenance.
 
 ### Logging in
 
@@ -401,7 +404,7 @@ Only one deploy runs at a time; one started here waits for one started from Admi
 
 Each of these will be its own change in the repository, with its own steps; this page gets updated when they land.
 
-- **Alerts.** Today nothing tells you when something breaks; check `docker compose ps` and Grafana (the **Server and containers** dashboard) now and then. The backup container turns unhealthy when the last good backup is over 26 hours old.
+- **Outside checks.** Alerts come from Grafana on the server ([Alerts](alerts.md)), so they can't report the server itself being down. UptimeRobot (the site from outside) and Healthchecks.io (Grafana's heartbeat and the nightly backup) will, with their setup steps here.
 - **Terms, a privacy policy, and consent at sign-up.**
 
 See [Roadmap › Before real production](roadmap.md#before-real-production) for the full list.
@@ -436,3 +439,12 @@ Only for a server set up with this guide before real email was added (emails cau
 4. **Deploy:** `cd /opt/holdem && ./scripts/deploy.sh`. `openbao-init`'s output (`docker compose logs openbao-init`) says "SMTP password handed to the backends."
 5. **Remove Mailpit**, which nothing uses any more: `holdem && docker compose --profile local-mail rm -sf mailpit`. Drop `-L 8025:...` from your SSH tunnel.
 6. **Try it:** on https://poker.sanathupadhya.com, log out, click **Forgot password?** and enter your own account's email. The code should arrive within a few seconds; you don't have to finish the reset.
+
+### C. Adding alerts to a running server
+
+Only for a server set up before alerts were added. **Before the next deploy** (from Admin too), as root: from that version on a deploy stops with "Set ALERT_EMAIL" until it's there.
+
+1. **`/etc/holdem/holdem.env`** (`nano /etc/holdem/holdem.env`): add `ALERT_EMAIL=YOUR-EMAIL-ADDRESS`, the address alerts go to.
+2. **Deploy:** `cd /opt/holdem && ./scripts/deploy.sh`, or Deploy latest in Admin › Deploy.
+3. **Check:** `holdem && docker compose logs grafana | grep grafana-start` lists where alerts go. In Grafana (through the tunnel), **Alerting › Alert rules** lists the rules, and **Alerting › Contact points › Email › Test** sends a test email.
+4. **Telegram (optional, for urgent alerts on your phone):** [Alerts › Setting up Telegram](alerts.md#setting-up-telegram).

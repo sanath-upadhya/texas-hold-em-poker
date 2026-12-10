@@ -17,7 +17,9 @@
 #                         db-monitor-init creates the login)
 #   /mail-secrets         production only: the SMTP key, put there by hand (a root-only host
 #                         folder, see docker-compose.prod.yml); copied for the backends as the
-#                         property spring.mail.password
+#                         property spring.mail.password, and for Grafana's alert emails
+#   /alert-secrets        production only: the Telegram bot token for alerts, put there by hand
+#                         (a root-only host folder); copied for Grafana
 set -eu
 
 export BAO_ADDR="${BAO_ADDR:-http://openbao:8200}"
@@ -167,6 +169,20 @@ if [ -s /mail-secrets/smtp-password ]; then
 else
   rm -f "$CREDS/spring.mail.password"
 fi
+
+# Grafana sends alert emails through the same SMTP server, and urgent alerts to Telegram when a bot
+# token is set up (infra/grafana/start/grafana-start.sh). Both files are optional.
+copy_for_grafana() {
+  if [ -s "$1" ]; then
+    tr -d '\r\n' < "$1" > "$GRAFANA_SECRETS/$2"
+    chown "$GRAFANA_UID" "$GRAFANA_SECRETS/$2"
+    chmod 400 "$GRAFANA_SECRETS/$2"
+  else
+    rm -f "$GRAFANA_SECRETS/$2"
+  fi
+}
+copy_for_grafana /mail-secrets/smtp-password smtp-password
+copy_for_grafana /alert-secrets/telegram-bot-token telegram-bot-token
 
 # Give the token up: the root token for good, the holdem-init one until the next run.
 bao token revoke -self >/dev/null

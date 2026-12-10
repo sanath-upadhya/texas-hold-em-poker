@@ -1,0 +1,217 @@
+# Alerts
+
+Grafana watches the metrics and logs ([Operations › Metrics](operations.md#metrics)) and sends an alert when something is wrong. This page covers how alerts are set up and, for each alert, what it means and what to do. Every alert message links to its section here.
+
+## How alerts work
+
+- **Rules**: `infra/grafana/provisioning/alerting/rules.yaml`, checked every minute. In Grafana: **Alerting › Alert rules**, folder Hold'em (read-only there; change the file). Thresholds are a first guess, to tune after a few weeks of real traffic.
+- **Levels**: each rule has a `severity` label. **Urgent** means players are affected now or soon. **Warning** means look within a day.
+- **Where they go**, written at every Grafana start by `infra/grafana/start/grafana-start.sh` from the settings below:
+  - Every alert is emailed to `ALERT_EMAIL`, at any hour. Urgent alerts are emailed again every 4 hours while they fire, and warnings once a day.
+  - Urgent alerts also go to Telegram, except in **quiet hours** (11 PM to 7 AM New York time by default). An urgent alert still firing when quiet hours end is sent then. They repeat every 2 hours while firing.
+  - When an alert clears, a "Resolved" message follows.
+- **Heartbeat**: an always-firing rule that pings Healthchecks.io about every minute. If the pings stop (server down, Docker or Grafana stopped, or VictoriaMetrics down so no rule can run), Healthchecks.io tells you, from outside. This is the **Server silent** alert.
+- **Backups**: `backup.sh` pings a second Healthchecks.io check after every good backup and its `/fail` address after a failed one. A missed backup is the **Backup missed** alert, also from Healthchecks.io.
+- Locally, alert emails land in Mailpit (http://localhost:8025) and there's no Telegram or heartbeat.
+
+`./scripts/check-alerts.sh` checks that every rule loads and evaluates, that the contact points and policy are there, and that a test email arrives in Mailpit. CI runs it.
+
+### Settings
+
+In `/etc/holdem/holdem.env` on the server (read by `scripts/deploy.sh`; a change applies on the next deploy):
+
+| Setting | What |
+|---|---|
+| `ALERT_EMAIL` | Where alerts are emailed. **Required**: a deploy stops without it |
+| `ALERT_EMAIL_FROM` | Sender (default `no-reply@poker.sanathupadhya.com`). Sent through the same Brevo SMTP login as the app's emails |
+| `TELEGRAM_CHAT_ID` | Your chat with the alert bot. Together with the token file below; without either, urgent alerts go by email only |
+| `ALERT_QUIET_HOURS` | `HH:MM-HH:MM`, default `23:00-07:00`. Empty turns quiet hours off |
+| `ALERT_TIMEZONE` | Time zone of the quiet hours, default `America/New_York` |
+| `HEALTHCHECKS_HEARTBEAT_URL` | Healthchecks.io ping URL for the heartbeat (check period 1 minute, grace 5 minutes) |
+| `HEALTHCHECKS_BACKUP_URL` | Healthchecks.io ping URL for backups (period 1 day, grace 2 hours) |
+
+The Telegram bot's token is a secret: it goes in `/etc/holdem/alerts/telegram-bot-token` (`ALERT_SECRETS_DIR`; folder mode 700, file 600, owner root), never in `holdem.env`. `openbao-init` copies it for Grafana, like the SMTP key.
+
+### Setting up Telegram
+
+1. In Telegram, talk to **@BotFather**: `/newbot`, pick a name. It answers with the bot's token.
+2. Send your new bot any message, then open `https://api.telegram.org/bot<token>/getUpdates` in a browser: `"chat":{"id":...}` is your chat id.
+3. On the server: `sudo install -d -m 700 /etc/holdem/alerts`, then put the token in `/etc/holdem/alerts/telegram-bot-token` (mode 600), and `TELEGRAM_CHAT_ID=<id>` in `holdem.env`.
+4. Deploy. Grafana's log (`docker compose logs grafana | grep grafana-start`) says `urgent alerts go to Telegram and email`. Grafana reads the token when it starts: after changing only the token, also run `docker compose restart grafana`. To try it: **Alerting › Contact points › Telegram › Test**.
+
+### Silencing an alert
+
+For planned work, **Alerting › Silences › New silence** with a matcher such as `alertname = Disk filling` and an end time. Silences survive restarts.
+
+## Site and services
+
+### Site not answering
+
+The server's own probe of the public address (`PUBLIC_ORIGIN`) has failed for 3 minutes. Players probably can't load the site.
+
+- `docker compose ps` on the server: are `caddy` and `frontend` running and healthy?
+- `docker compose logs --tail 50 caddy frontend`.
+- If the certificate is the problem, see [Certificate expiring](#certificate-expiring).
+- If everything looks fine on the server, check DNS (`dig poker.sanathupadhya.com`) and the netcup firewall.
+
+### Both backends down
+
+Neither backend answers. Nobody can log in or play.
+
+- `docker compose ps backend backend-2` and `docker compose logs --tail 100 backend`.
+- If OpenBao is sealed (after a reboot), the backends can't start: see [OpenBao sealed](#openbao-sealed).
+- If Postgres is down, see [Postgres down](#postgres-down).
+- To start them again with the running version: `./scripts/deploy.sh <running commit>` (`git rev-parse --short HEAD`).
+
+### One backend down
+
+One backend has been down for 5 minutes. The other runs every table, so players carry on, but there's no spare.
+
+- `docker compose logs --tail 100 backend-2` (or `backend`): look for the error it stopped on.
+- `docker compose up -d --no-deps backend-2` to start it again; it takes some tables back within a minute.
+
+### Postgres down
+
+The Postgres exporter can't reach the database (or the exporter itself is down: check `docker compose ps postgres-exporter`).
+
+- `docker compose ps db` and `docker compose logs --tail 100 db`. A full disk stops Postgres: see [Disk filling](#disk-filling).
+- `docker compose up -d db`, then check the backends recover.
+
+### Valkey down
+
+Valkey carries moves between the two backends. Without it, tables owned by one backend can't be played from the other.
+
+- `docker compose ps valkey`, `docker compose logs --tail 50 valkey`, then `docker compose up -d valkey`.
+
+### OpenBao sealed
+
+OpenBao is sealed or down. Running backends keep working for a while, but nothing can start or renew its secrets. This happens after every reboot.
+
+- Unseal it: `./scripts/deploy.sh <running commit>` (`git rev-parse --short HEAD`). Its `openbao-init` step unseals with the key in `/etc/holdem/openbao`.
+
+## Errors and speed
+
+### Server errors
+
+Over 5% of API requests answered with a 5xx error for 5 minutes (at least 5 errors).
+
+- Grafana's **Backend internals** dashboard shows which endpoints fail; **Hold'em logs** shows the errors (`{service=~"backend.*", level="ERROR"}`).
+- A recent deploy is the usual cause: go back with `./scripts/deploy.sh <previous commit>` if a migration doesn't stand in the way.
+
+### Many error logs
+
+The backends log over 20 ERROR lines a minute for 3 minutes.
+
+- Open **Hold'em logs** in Grafana, or Explore with `{level="ERROR"}`, and find the repeating line.
+
+### Tables slow
+
+Moves wait over 500 ms for their table's thread (95th percentile) for 5 minutes. Players notice the lag.
+
+- **Backend internals** › Wait for a table's thread and Tables per server: is one backend overloaded?
+- Check CPU on **Server and containers** and GC pauses on **Backend internals**.
+
+### Database connections running out
+
+Requests on a backend have waited for a database connection for 2 minutes.
+
+- **Backend internals** › Connections in use; **Server and containers** › Postgres connections.
+- A slow query holding connections: `docker compose exec db psql -U holdem -c "SELECT pid, now() - query_start AS age, state, left(query, 80) FROM pg_stat_activity ORDER BY age DESC NULLS LAST LIMIT 10"`.
+
+### Emails failing
+
+Over 3 emails failed in 15 minutes: sign-up and password reset codes aren't arriving.
+
+- Backend logs: `Verification email failed` warnings carry the mail server's answer.
+- Brevo's **Transactional › Logs**, and whether the SMTP key expired or was deleted for not being used ([Operations › Email](operations.md#email)).
+
+### Bot model falling back
+
+The trained bot model fell back to the rules bot over 100 times in an hour (a move threw or took over 50 ms).
+
+- **Admin › Bots** shows each server's model status and last error.
+- Switch the bots' brain back to Tuned there if it keeps happening.
+
+## Server
+
+### Disk filling
+
+The root disk is over 80% full (warning), over 90% (urgent), or will be full within 3 days at the last 6 hours' rate. Postgres stops when it's full.
+
+- `df -h /` and `sudo du -xh --max-depth=2 /var/lib/docker | sort -h | tail`.
+- Old images: `docker image prune -a` (removes images no container uses).
+- Logs are capped per container; metrics keep 30 days (about 1 GB); backups keep 3 locally.
+
+### Memory low
+
+Under 10% of the server's memory is free for 10 minutes, or over 25% of swap is in use.
+
+- **Server and containers** › Memory used shows which container grew.
+- Every container has a memory limit, so the usual fix is restarting the one that grew: `docker compose up -d --force-recreate --no-deps <service>`.
+
+### Container near its memory limit
+
+A container has used over 90% of its memory limit for 10 minutes. At 100% it's killed.
+
+- If it's a backend, see [Backend heap full](#backend-heap-full).
+- If it grows steadily, restart it; if it's just busy, raise its limit in `docker-compose.yml`.
+
+### Container killed for memory
+
+A container ran out of memory and was killed. Docker restarts it, but what it was doing is lost (for a backend: its tables move to the other backend).
+
+- `docker compose logs --tail 100 <service>` from before the kill, and raise its limit if it was simply too small.
+
+### Container restarting
+
+A container restarted more than twice in 15 minutes: it keeps crashing.
+
+- `docker compose logs --tail 100 <service>` shows why it stops.
+- Deploys restart each container once, so this doesn't fire for a normal deploy.
+
+### Backend heap full
+
+A backend's heap has been over 90% full for 10 minutes, so garbage collection can't free enough: it's about to run out of memory.
+
+- **Backend internals** › Heap used: a steady climb is a leak; a jump after a busy period may settle.
+- Restart it (its tables move to the other backend): `docker compose up -d --force-recreate --no-deps backend`.
+
+### Postgres connections high
+
+Over 80% of Postgres's connections are in use.
+
+- The backends' pools are capped, so this usually means something else connected: see the `pg_stat_activity` query under [Database connections running out](#database-connections-running-out).
+
+### Certificate expiring
+
+The HTTPS certificate has under 14 days left (warning) or under 3 (urgent). Caddy renews it with 30 days left, so its renewals are failing.
+
+- `docker compose logs caddy | grep -i -E "error|certificate"`.
+- Let's Encrypt checks over port 80: DNS must point straight at the server (Cloudflare grey cloud) and ufw must allow 80. See [Operations › HTTPS](operations.md#https).
+
+### Backup failed
+
+A nightly backup failed. It tries again every hour.
+
+- `docker compose logs --tail 50 backup`, then try one by hand: `docker compose exec backup backup.sh`.
+- Usually the off-machine copy: check `/etc/holdem/rclone.conf` and the Backblaze B2 key ([Operations › Backups](operations.md#backups)).
+
+### Backup missed
+
+From Healthchecks.io: no good backup for over a day. Same steps as [Backup failed](#backup-failed); also check the `backup` service is running at all.
+
+## Monitoring
+
+### Monitoring down
+
+Either no metrics have arrived for 10 minutes (Alloy is down, and the other alerts can't see anything), or Loki, Grafana or VictoriaMetrics isn't answering.
+
+- `docker compose ps alloy loki grafana victoriametrics` and `docker compose up -d` for the one that's down.
+- If VictoriaMetrics is down, no rule runs and the heartbeat stops: [Server silent](#server-silent) follows.
+
+### Server silent
+
+From Healthchecks.io: Grafana's heartbeat stopped. The server is down, Docker or Grafana stopped, or VictoriaMetrics is down.
+
+- Can you SSH in? If not, check the server in netcup's SCP (and reboot it there if needed, then unseal OpenBao: [OpenBao sealed](#openbao-sealed)).
+- `docker compose ps`, then `docker compose logs --tail 50 grafana victoriametrics`.
