@@ -65,16 +65,28 @@ type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
  */
 export const chatMutes: { list: unknown[] } = { list: [] };
 
+/**
+ * What `GET /api/invites` answers in every test (the profile's Invite friends card loads it).
+ * Reset by each `mockFetch`; a test can set it after.
+ */
+export const personalInvites: { response: { code: string; joined: unknown[] } } = {
+  response: { code: 'K7QM42AB', joined: [] },
+};
+
 /** Replaces fetch; each call is answered by `handler`. Returns the mock to inspect calls. */
 export function mockFetch(handler: Handler) {
   chatMutes.list = [];
-  const fn = vi.fn((input: RequestInfo | URL, init: RequestInit = {}) =>
-    Promise.resolve(
-      String(input) === '/api/chat/mutes' && (init.method ?? 'GET') === 'GET'
+  personalInvites.response = { code: 'K7QM42AB', joined: [] };
+  const fn = vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+    const get = (init.method ?? 'GET') === 'GET';
+    return Promise.resolve(
+      String(input) === '/api/chat/mutes' && get
         ? json(200, chatMutes.list)
-        : handler(String(input), init),
-    ),
-  );
+        : String(input) === '/api/invites' && get
+          ? json(200, personalInvites.response)
+          : handler(String(input), init),
+    );
+  });
   vi.stubGlobal('fetch', fn);
   return fn;
 }

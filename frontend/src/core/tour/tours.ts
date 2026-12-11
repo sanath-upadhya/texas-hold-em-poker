@@ -264,6 +264,12 @@ const PROFILE: TourDefinition = {
         'Find players by name, send friend requests and see who is online. Appear offline hides your status from your friends.',
     },
     {
+      targets: ['profile-invite'],
+      title: 'Invite friends',
+      body: () =>
+        "Your own invite link for friends who don't play yet. Whoever signs up through it becomes your friend.",
+    },
+    {
       targets: ['profile-chat'],
       title: 'Table chat',
       body: () => "Turn table chat on or off, and manage the players you've muted.",

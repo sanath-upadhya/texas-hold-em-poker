@@ -4,7 +4,7 @@ As of 8 December 2026.
 
 ## Built
 
-Accounts with emailed codes, forgot password and account deletion; profiles and avatars; the game engine with tables shared across backends; public tables by stake level with Normal and Turbo clocks; showdown choices; chip top-ups; practice tables against bots; private tables with invite links and invites by username; hand history; leaderboard; friends with online status and "appear offline"; table chat with mutes; guided tours of the main pages for new players; roles, the analytics dashboard and the admin console; bots that tune themselves nightly and a trained model pipeline; centralised logs; the footer, Terms and Privacy policy with consent at sign-up.
+Accounts with emailed codes, forgot password and account deletion; profiles and avatars; the game engine with tables shared across backends; public tables by stake level with Normal and Turbo clocks; showdown choices; chip top-ups; practice tables against bots; private tables with invite links and invites by username; hand history; leaderboard; friends with online status and "appear offline"; invite links for friends who don't play yet; table chat with mutes; guided tours of the main pages for new players; roles, the analytics dashboard and the admin console; bots that tune themselves nightly and a trained model pipeline; centralised logs; the footer, Terms and Privacy policy with consent at sign-up.
 
 ## Still to do
 

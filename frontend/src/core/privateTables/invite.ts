@@ -41,6 +41,15 @@ export function savePendingInvite(code: string): void {
   }
 }
 
+/** The remembered invite code, without forgetting it (the sign-up form sends it along). */
+export function peekPendingInvite(): string | null {
+  try {
+    return sessionStorage.getItem(PENDING_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** Returns the remembered invite code once, then forgets it. */
 export function takePendingInvite(): string | null {
   try {

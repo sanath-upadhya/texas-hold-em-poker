@@ -7,6 +7,7 @@ import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { AdminPage } from '../features/admin/AdminPage';
 import { AdminPlayerPage } from '../features/admin/AdminPlayerPage';
 import { AnalyticsPage } from '../features/analytics/AnalyticsPage';
+import { InvitePage } from '../features/invites/InvitePage';
 import { HandPage } from '../features/history/HandPage';
 import { HistoryPage } from '../features/history/HistoryPage';
 import { LeaderboardPage } from '../features/leaderboard/LeaderboardPage';
@@ -72,6 +73,8 @@ export const routes: RouteObject[] = [
           { path: '/tables/:tableId', element: <TablePage /> },
         ],
       },
+      // A player's invite link: signed out it goes to sign-up, signed in it offers Add as a friend.
+      { path: '/invite/:code', element: <InvitePage /> },
       // Public: linked from the footer, readable signed in or out.
       { path: '/terms', element: <TermsPage /> },
       { path: '/privacy', element: <PrivacyPage /> },

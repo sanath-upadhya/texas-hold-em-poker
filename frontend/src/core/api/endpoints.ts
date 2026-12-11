@@ -21,6 +21,8 @@ import type {
   HandListResponse,
   HandStatsResponse,
   InvitablePlayerResponse,
+  InviterResponse,
+  InvitesResponse,
   LeaderboardPeriod,
   LeaderboardResponse,
   LoginRequest,
@@ -324,6 +326,14 @@ export function createEndpoints(api: ApiClient) {
       api<void>(`/api/friends/requests/${requestId}`, { method: 'DELETE' }),
     removeFriend: (username: string) =>
       api<void>(`/api/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
+
+    /** Who an invite code (a player's own or a private table's) is from. No login needed; 404 if it doesn't work. */
+    inviter: (code: string) =>
+      api<InviterResponse>(`/api/invite-codes/${encodeURIComponent(code)}`),
+    /** Your invite code (the link is /invite/{code}) and who signed up through your invites. */
+    invites: () => api<InvitesResponse>('/api/invites'),
+    /** A new invite code; links with the old one stop working. */
+    newPersonalInviteCode: () => api<InvitesResponse>('/api/invites/code', { method: 'POST' }),
     /** Shows or hides table chat (and speech bubbles) at every table. */
     setShowTableChat: (showTableChat: boolean) =>
       api<UserResponse>('/api/users/me/table-chat', { method: 'PUT', json: { showTableChat } }),
