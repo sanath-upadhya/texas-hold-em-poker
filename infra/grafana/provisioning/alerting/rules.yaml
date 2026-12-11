@@ -494,6 +494,86 @@ groups:
       description: Its moves threw or took over 50 ms. See Admin > Bots for each server's model status.
       runbook_url: https://github.com/sanath-upadhya/texas-hold-em-poker/blob/master/docs/alerts.md#bot-model-falling-back
     isPaused: false
+  - uid: invite-bonuses-held
+    title: Many invite bonuses held
+    condition: C
+    data:
+    - refId: A
+      datasourceUid: metrics
+      relativeTimeRange:
+        from: 86400
+        to: 0
+      model:
+        refId: A
+        expr: sum(increase(holdem_invite_bonuses_total{job="backend",result="held"}[24h]))
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 10
+    noDataState: OK
+    execErrState: KeepLast
+    for: 0s
+    labels:
+      severity: warning
+    annotations:
+      summary: '{{ with $values.A }}{{ printf `%.0f` .Value }}{{ end }} invite bonuses were held in a day: someone may be farming chips with new accounts.'
+      description: Over 10 invite bonuses held in 24 hours. Decide them in Admin > Invites.
+      runbook_url: https://github.com/sanath-upadhya/texas-hold-em-poker/blob/master/docs/alerts.md#many-invite-bonuses-held
+    isPaused: false
+  - uid: invite-code-paused
+    title: Invite code paused
+    condition: C
+    data:
+    - refId: A
+      datasourceUid: metrics
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      model:
+        refId: A
+        expr: sum(increase(holdem_invite_code_pauses_total{job="backend"}[1h]))
+        instant: true
+        range: false
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+    noDataState: OK
+    execErrState: KeepLast
+    for: 0s
+    labels:
+      severity: warning
+    annotations:
+      summary: A player's invite code brought too many sign-ups at once and was paused.
+      description: See Admin > Invites > Paused invite codes.
+      runbook_url: https://github.com/sanath-upadhya/texas-hold-em-poker/blob/master/docs/alerts.md#invite-code-paused
+    isPaused: false
 - orgId: 1
   name: Server
   folder: Hold'em

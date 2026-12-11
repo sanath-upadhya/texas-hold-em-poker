@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  * At payment: at most {@code monthlyCap} per inviter per calendar month (UTC), and both accounts
  * must still be live and unlocked.
  *
- * <p>{@link #sweep} runs every minute on every server; each waiting row is taken by one of them
- * ({@code FOR UPDATE SKIP LOCKED}).
+ * <p>{@link #sweep} runs every minute on every server; each waiting or held row is taken by one of
+ * them ({@code FOR UPDATE SKIP LOCKED}). Held rows only have their hands counted; an admin
+ * {@link #allow allows} or {@link #deny denies} them.
  */
 @Service
 @EnableConfigurationProperties(InviteProperties.class)
@@ -97,13 +98,15 @@ public class InviteBonuses {
                 .query(Integer.class).single();
         if (fromAddress >= props.ipBurst()) {
             // Every invite sign-up from that address in the window waits for an admin, not just this one.
-            jdbc.sql("""
+            int held = jdbc.sql("""
                     UPDATE referrals SET state = 'HELD', reason = 'MANY_FROM_IP'
                     WHERE signup_ip_hash = :h AND created_at > :since AND state = 'WAITING'
                     """).param("h", signupIpHash).param("since", Timestamp.from(now.minus(props.ipBurstWindow())))
                     .update();
             log.warn("Invite bonuses held: reason=MANY_FROM_IP signUps={} latest={}", fromAddress, invitee);
-            AppMetrics.inviteBonus("held");
+            for (int i = 0; i < held; i++) {
+                AppMetrics.inviteBonus("held");
+            }
         }
     }
 
@@ -129,16 +132,16 @@ public class InviteBonuses {
     @Transactional
     public void sweep() {
         Instant now = clock.instant();
-        record Waiting(UUID invitee, UUID inviter, Instant createdAt) {}
-        List<Waiting> waiting = jdbc.sql("""
-                SELECT invitee_id, inviter_id, created_at FROM referrals
-                WHERE state = 'WAITING' ORDER BY created_at LIMIT :n FOR UPDATE SKIP LOCKED
+        // Held ones too, so an admin sees their hands; those are only counted, never paid here.
+        List<Open> open = jdbc.sql("""
+                SELECT invitee_id, inviter_id, created_at, state FROM referrals
+                WHERE state IN ('WAITING', 'HELD') ORDER BY created_at LIMIT :n FOR UPDATE SKIP LOCKED
                 """).param("n", BATCH)
-                .query((rs, i) -> new Waiting(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                        rs.getTimestamp(3).toInstant()))
+                .query((rs, i) -> new Open(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                        rs.getTimestamp(3).toInstant(), rs.getString(4).equals("HELD")))
                 .list();
-        for (Waiting w : waiting) {
-            check(w.invitee(), w.inviter(), w.createdAt(), now);
+        for (Open o : open) {
+            check(o, now);
         }
         jdbc.sql("UPDATE referrals SET signup_ip_hash = NULL WHERE signup_ip_hash IS NOT NULL AND created_at < :t")
                 .param("t", Timestamp.from(now.minus(props.ipRetention()))).update();
@@ -148,7 +151,12 @@ public class InviteBonuses {
                 """).param("t", Timestamp.from(now.minus(props.ipRetention()))).update();
     }
 
-    private void check(UUID invitee, UUID inviter, Instant createdAt, Instant now) {
+    private record Open(UUID invitee, UUID inviter, Instant createdAt, boolean held) {}
+
+    private void check(Open o, Instant now) {
+        UUID invitee = o.invitee();
+        UUID inviter = o.inviter();
+        Instant createdAt = o.createdAt();
         if (!props.bonusEnabled()) {
             decide(invitee, "NOT_PAID", "BONUS_OFF", now);
             return;
@@ -161,6 +169,21 @@ public class InviteBonuses {
             decide(invitee, "NOT_PAID", "INVITER_GONE", now);
             return;
         }
+        int hands = countHands(invitee, inviter, createdAt);
+        if (o.held()) {
+            return;
+        }
+        if (hands >= props.handsNeeded()) {
+            pay(invitee, inviter, now);
+        } else if (!now.isBefore(createdAt.plus(props.waitFor()))) {
+            decide(invitee, "EXPIRED", null, now);
+            log.info("Invite bonus expired: invitee={} inviter={} hands={}", invitee, inviter, hands);
+            AppMetrics.inviteBonus("expired");
+        }
+    }
+
+    /** Counts (and stores) the invitee's hands since sign-up without the inviter. */
+    private int countHands(UUID invitee, UUID inviter, Instant createdAt) {
         int hands = jdbc.sql("""
                 SELECT count(*) FROM hand_players hp JOIN hands h ON h.id = hp.hand_id
                 WHERE hp.user_id = :n AND h.ended_at IS NOT NULL AND h.started_at >= :since
@@ -169,13 +192,61 @@ public class InviteBonuses {
                 .query(Integer.class).single();
         jdbc.sql("UPDATE referrals SET hands_counted = :c WHERE invitee_id = :n AND hands_counted <> :c")
                 .param("c", Math.min(hands, props.handsNeeded())).param("n", invitee).update();
-        if (hands >= props.handsNeeded()) {
-            pay(invitee, inviter, now);
-        } else if (!now.isBefore(createdAt.plus(props.waitFor()))) {
+        return hands;
+    }
+
+    /**
+     * An admin lets a held bonus through: paid at once if the new player already has the hands
+     * (the monthly cap still applies), otherwise it waits for them like any other; expired if the
+     * wait is over. Returns the new state. 404 if there's no such invite, 409 if it isn't held.
+     */
+    @Transactional
+    public String allow(UUID invitee, UUID admin) {
+        Open o = lockHeld(invitee);
+        Instant now = clock.instant();
+        if (!live(invitee) || !live(o.inviter())) {
+            decide(invitee, "NOT_PAID", live(invitee) ? "INVITER_GONE" : "PLAYER_GONE", now);
+        } else if (countHands(invitee, o.inviter(), o.createdAt()) >= props.handsNeeded()) {
+            pay(invitee, o.inviter(), now);
+        } else if (!now.isBefore(o.createdAt().plus(props.waitFor()))) {
             decide(invitee, "EXPIRED", null, now);
-            log.info("Invite bonus expired: invitee={} inviter={} hands={}", invitee, inviter, hands);
             AppMetrics.inviteBonus("expired");
+        } else {
+            jdbc.sql("UPDATE referrals SET state = 'WAITING', reason = NULL WHERE invitee_id = :n")
+                    .param("n", invitee).update();
         }
+        jdbc.sql("UPDATE referrals SET decided_by = :a WHERE invitee_id = :n")
+                .param("a", admin).param("n", invitee).update();
+        String state = jdbc.sql("SELECT state FROM referrals WHERE invitee_id = :n").param("n", invitee)
+                .query(String.class).single();
+        log.info("Held invite bonus allowed: invitee={} inviter={} admin={} state={}", invitee, o.inviter(), admin,
+                state);
+        return state;
+    }
+
+    /** An admin refuses a held bonus (not paid, reason DENIED). 404 if no such invite, 409 if it isn't held. */
+    @Transactional
+    public void deny(UUID invitee, UUID admin) {
+        Open o = lockHeld(invitee);
+        Instant now = clock.instant();
+        decide(invitee, "NOT_PAID", "DENIED", now);
+        jdbc.sql("UPDATE referrals SET decided_by = :a WHERE invitee_id = :n")
+                .param("a", admin).param("n", invitee).update();
+        log.info("Held invite bonus denied: invitee={} inviter={} admin={}", invitee, o.inviter(), admin);
+        AppMetrics.inviteBonus("not_paid");
+    }
+
+    private Open lockHeld(UUID invitee) {
+        Open o = jdbc.sql("""
+                SELECT invitee_id, inviter_id, created_at, state FROM referrals WHERE invitee_id = :n FOR UPDATE
+                """).param("n", invitee)
+                .query((rs, i) -> new Open(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                        rs.getTimestamp(3).toInstant(), rs.getString(4).equals("HELD")))
+                .optional().orElseThrow(() -> new java.util.NoSuchElementException("No such invite"));
+        if (!o.held()) {
+            throw new com.poker.holdem.auth.ConflictException("invite", "This invite isn't held any more");
+        }
+        return o;
     }
 
     private void pay(UUID invitee, UUID inviter, Instant now) {

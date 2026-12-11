@@ -89,7 +89,7 @@ public class InviteController {
         Instant monthStart = YearMonth.from(clock.instant().atZone(ZoneOffset.UTC)).atDay(1)
                 .atStartOfDay(ZoneOffset.UTC).toInstant();
         return new InvitesResponse(code, joined, bonusChips(props), props.handsNeeded(), props.monthlyCap(),
-                bonuses.paidSince(me, monthStart), earned);
+                bonuses.paidSince(me, monthStart), earned, invites.pausedAt(me).isPresent());
     }
 
     private static long bonusChips(InviteProperties props) {

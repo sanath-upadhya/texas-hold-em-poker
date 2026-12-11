@@ -83,6 +83,7 @@ export function invitesResponse(overrides: Record<string, unknown> = {}) {
     monthlyCap: 10,
     paidThisMonth: 0,
     earnedChips: 0,
+    paused: false,
     ...overrides,
   };
 }

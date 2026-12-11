@@ -17,6 +17,7 @@ import java.util.List;
  * @param activePlayers accounts dealt into at least one public or private hand in the range
  * @param handsPlayed   hands finished at public and private tables in the range (practice hands
  *                      are never saved)
+ * @param invites       sign-ups from invites and invite bonuses
  * @param playingNow    accounts seated at an open table right now (not cached)
  * @param tablesInPlay  open tables with at least one of them
  * @param updatedAt     when the other numbers were worked out (at most 5 minutes ago)
@@ -25,6 +26,7 @@ import java.util.List;
 public record AnalyticsSummaryResponse(int days, String timeZone, LocalDate from, LocalDate to,
                                        long registered, long deleted, long signUps, long deletions,
                                        long deletionsByAdmin, long activePlayers, long handsPlayed,
+                                       AnalyticsInvitesResponse invites,
                                        long playingNow, long tablesInPlay, Instant updatedAt,
                                        List<AnalyticsDayResponse> daily) {
 }

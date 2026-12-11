@@ -2,6 +2,9 @@ import type { ApiClient } from './client';
 import type {
   ActionRequest,
   AdminActionPageResponse,
+  AdminInvitesResponse,
+  AdminPlayerInvitesResponse,
+  AllowInviteResponse,
   AdminUserFilter,
   AdminUserPageResponse,
   AdminUserResponse,
@@ -244,6 +247,35 @@ export function createEndpoints(api: ApiClient) {
     /** Admins only: cancels the deploy that's waiting for the server. */
     adminCancelDeploy: () =>
       api<DeployOverviewResponse>('/api/admin/deploy/cancel', { method: 'POST' }),
+    /** Admins only: held invite bonuses, this month's top inviters and paused invite codes. */
+    adminInvites: () => api<AdminInvitesResponse>('/api/admin/invites'),
+    /** Admins only: lets a held bonus through (409 if it isn't held any more or it's your own). */
+    adminAllowInvite: (id: string, reason: string) =>
+      api<AllowInviteResponse>(`/api/admin/invites/${encodeURIComponent(id)}/allow`, {
+        method: 'POST',
+        json: { reason: reason.trim() || undefined },
+      }),
+    /** Admins only: refuses a held bonus, with a reason. */
+    adminDenyInvite: (id: string, reason: string) =>
+      api<AdminInvitesResponse>(`/api/admin/invites/${encodeURIComponent(id)}/deny`, {
+        method: 'POST',
+        json: { reason: reason.trim() },
+      }),
+    /** Admins only: one player's invite code, who invited them and who they invited. */
+    adminPlayerInvites: (username: string) =>
+      api<AdminPlayerInvitesResponse>(`/api/admin/users/${encodeURIComponent(username)}/invites`),
+    /** Admins only: gives the player a new invite code; the old link stops working. */
+    adminResetInviteCode: (username: string, reason: string) =>
+      api<AdminPlayerInvitesResponse>(
+        `/api/admin/users/${encodeURIComponent(username)}/invite-code/reset`,
+        { method: 'POST', json: { reason: reason.trim() || undefined } },
+      ),
+    /** Admins only: lets a paused invite code work again. */
+    adminUnpauseInviteCode: (username: string, reason: string) =>
+      api<AdminPlayerInvitesResponse>(
+        `/api/admin/users/${encodeURIComponent(username)}/invite-code/unpause`,
+        { method: 'POST', json: { reason: reason.trim() || undefined } },
+      ),
     /** One of your hands, street by street. 404 if you didn't play in it. */
     hand: (id: number) => api<HandDetailResponse>(`/api/hands/${id}`),
     /** What a practice table can be set up with: bots, difficulties, blinds and clock speeds. */

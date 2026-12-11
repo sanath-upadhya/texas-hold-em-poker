@@ -90,6 +90,12 @@ export function InviteFriendsSection() {
       )}
       {data && (
         <>
+          {data.paused && (
+            <Alert tone="error">
+              Your invite link is paused for now: a lot of people signed up through it at once, so
+              we're checking it. It works again once we have.
+            </Alert>
+          )}
           <div className="flex gap-2">
             <input
               id={`${titleId}-link`}

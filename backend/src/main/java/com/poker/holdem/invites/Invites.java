@@ -78,7 +78,7 @@ public class Invites {
         return codes.getFirst() != null ? codes.getFirst() : setNewCode(userId);
     }
 
-    /** Gives the player a fresh code; links with the old one stop working. */
+    /** Gives the player a fresh code; links with the old one stop working. A paused code stays paused. */
     @Transactional
     public String newCode(UUID userId) {
         jdbc.sql("SELECT id FROM users WHERE id = :u FOR UPDATE").param("u", userId).query(UUID.class).single();
@@ -101,6 +101,7 @@ public class Invites {
             return jdbc.sql("""
                     SELECT id, username, avatar FROM users
                     WHERE invite_code = :c AND deleted_at IS NULL AND locked_at IS NULL
+                      AND invite_code_paused_at IS NULL
                     """).param("c", c)
                     .query((rs, i) -> new Inviter(rs.getObject("id", UUID.class), rs.getString("username"),
                             avatar(rs), null, null, Source.PERSONAL))
@@ -144,6 +145,51 @@ public class Invites {
         bonuses.checkSignUp(newPlayer, from.id(), signupIpHash);
         AppMetrics.inviteSignUp();
         log.info("Signed up from invite: user={} inviter={} source={}", newPlayer, from.id(), from.source());
+        if (from.source() == Source.PERSONAL) {
+            pauseIfBusy(from.id());
+        }
+    }
+
+    /**
+     * Pauses the inviter's personal code once it has brought {@code code-pause-sign-ups} sign-ups
+     * within {@code code-pause-window} (counting from the last unpause): a sign of a script.
+     */
+    private void pauseIfBusy(UUID inviter) {
+        InviteProperties props = bonuses.properties();
+        Instant now = clock.instant();
+        int recent = jdbc.sql("""
+                SELECT count(*) FROM referrals r JOIN users u ON u.id = r.inviter_id
+                WHERE r.inviter_id = :i AND r.source = 'PERSONAL' AND r.created_at > :since
+                  AND (u.invite_code_unpaused_at IS NULL OR r.created_at > u.invite_code_unpaused_at)
+                """).param("i", inviter).param("since", Timestamp.from(now.minus(props.codePauseWindow())))
+                .query(Integer.class).single();
+        if (recent >= props.codePauseSignUps()) {
+            int paused = jdbc.sql("""
+                    UPDATE users SET invite_code_paused_at = :now WHERE id = :i AND invite_code_paused_at IS NULL
+                    """).param("now", Timestamp.from(now)).param("i", inviter).update();
+            if (paused > 0) {
+                log.warn("Invite code paused: user={} signUps={} window={}", inviter, recent,
+                        props.codePauseWindow());
+                AppMetrics.inviteCodePaused();
+            }
+        }
+    }
+
+    /** When the player's personal code was paused for too many sign-ups; empty if it isn't. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> pausedAt(UUID userId) {
+        return jdbc.sql("SELECT invite_code_paused_at FROM users WHERE id = :u").param("u", userId)
+                .query((rs, i) -> rs.getTimestamp(1)).optional().flatMap(Optional::ofNullable)
+                .map(Timestamp::toInstant);
+    }
+
+    /** Lets a paused code work again; returns false if it wasn't paused. */
+    @Transactional
+    public boolean unpause(UUID userId) {
+        return jdbc.sql("""
+                UPDATE users SET invite_code_paused_at = NULL, invite_code_unpaused_at = :now
+                WHERE id = :u AND invite_code_paused_at IS NOT NULL
+                """).param("now", Timestamp.from(clock.instant())).param("u", userId).update() > 0;
     }
 
     /** Who signed up through the player's invites, newest first. */

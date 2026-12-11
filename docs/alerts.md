@@ -137,6 +137,20 @@ The trained bot model fell back to the rules bot over 100 times in an hour (a mo
 - **Admin › Bots** shows each server's model status and last error.
 - Switch the bots' brain back to Tuned there if it keeps happening.
 
+### Many invite bonuses held
+
+Over 10 invite bonuses were held in 24 hours (sign-ups from the inviter's own address, or many invite sign-ups from one address): someone may be making accounts to farm the 2,000 chip bonus.
+
+- **Admin › Invites** lists the held bonuses with the inviter, the new player and why. Allow the real ones, deny the rest with a reason.
+- Open the inviter's player page: their invites, and whether to reset their code or lock the account.
+- Turn bonuses off for everyone with `app.invites.bonus-enabled: false` if it's out of hand (invites still make friends).
+
+### Invite code paused
+
+A player's personal invite code brought `app.invites.code-pause-sign-ups` (20) sign-ups within a day, so its link stopped working.
+
+- **Admin › Invites** › Paused invite codes: open the player, look at who signed up. Unpause if it's real (a streamer, a club), otherwise leave it paused or reset the code.
+
 ## Server
 
 ### Disk filling

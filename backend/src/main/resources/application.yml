@@ -156,6 +156,10 @@ app:
     ip-burst: 3
     ip-burst-window: 24h
     ip-retention: 90d
+    # A personal invite code that brings code-pause-sign-ups sign-ups within code-pause-window is
+    # paused (its link stops working) until an admin unpauses it in Admin > Invites.
+    code-pause-sign-ups: 20
+    code-pause-window: 24h
   friends:
     # Friend requests by username. A player has at most max-friends friends and
     # max-waiting-requests sent requests waiting for an answer; requests don't expire.

@@ -46,6 +46,18 @@ public class AdminLog {
         insert(adminId, targetId, action, null, null, null, reason, at);
     }
 
+    /** An action on an account with a {@code detail} saying what changed (invite decisions). */
+    void recordDetail(UUID adminId, UUID targetId, AdminActionType action, String detail, String reason,
+                      Instant at) {
+        jdbc.sql("""
+                INSERT INTO admin_actions (admin_id, target_id, action, detail, reason, created_at)
+                VALUES (:admin, :target, :action, :detail, :reason, :at)
+                """)
+                .param("admin", adminId).param("target", targetId).param("action", action.name())
+                .param("detail", detail).param("reason", reason).param("at", Timestamp.from(at))
+                .update();
+    }
+
     /** A change to the bots: no target account; {@code detail} says what changed. */
     void botChanged(UUID adminId, AdminActionType action, String detail, String reason, Instant at) {
         untargeted(adminId, action, detail, reason, at);

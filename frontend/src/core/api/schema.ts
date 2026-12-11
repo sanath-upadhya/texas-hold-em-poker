@@ -676,6 +676,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/users/{username}/invite-code/unpause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['unpauseInviteCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/users/{username}/invite-code/reset': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['resetInviteCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/users/{username}/delete': {
     parameters: {
       query?: never;
@@ -702,6 +734,38 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['adjustChips'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/invites/{id}/deny': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['denyInvite'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/invites/{id}/allow': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['allowInvite'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1188,6 +1252,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/users/{username}/invites': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['playerInvites'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/staff': {
     parameters: {
       query?: never;
@@ -1196,6 +1276,22 @@ export interface paths {
       cookie?: never;
     };
     get: operations['staff'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/invites': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['invites'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1638,6 +1734,7 @@ export interface components {
       paidThisMonth: number;
       /** Format: int64 */
       earnedChips: number;
+      paused: boolean;
     };
     JoinedPlayerResponse: {
       username: string | null;
@@ -1772,7 +1869,11 @@ export interface components {
         | 'BOT_TUNING_RESUME'
         | 'BOT_TUNING_RUN'
         | 'DEPLOY'
-        | 'DEPLOY_CANCEL';
+        | 'DEPLOY_CANCEL'
+        | 'INVITE_ALLOW'
+        | 'INVITE_DENY'
+        | 'INVITE_CODE_RESET'
+        | 'INVITE_CODE_UNPAUSE';
       /** @enum {string} */
       fromRole: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
       /** @enum {string} */
@@ -1834,6 +1935,46 @@ export interface components {
     AdminReasonRequest: {
       reason: string;
     };
+    InviteDecisionRequest: {
+      reason?: string;
+    };
+    AdminInviteeResponse: {
+      id: string;
+      username: string;
+      /** Format: date-time */
+      joinedAt: string;
+      table: boolean;
+      state: string;
+      reason: string;
+      /** Format: int32 */
+      hands: number;
+      /** Format: int64 */
+      bonusChips: number;
+      decidedBy: string;
+    };
+    AdminPlayerInvitesResponse: {
+      code: string;
+      /** Format: date-time */
+      pausedAt: string;
+      invitedBy: components['schemas']['InvitedByResponse'];
+      invites: components['schemas']['AdminInviteeResponse'][];
+      /** Format: int32 */
+      paidThisMonth: number;
+      /** Format: int32 */
+      monthlyCap: number;
+      /** Format: int64 */
+      earnedChips: number;
+      /** Format: int32 */
+      handsNeeded: number;
+    };
+    InvitedByResponse: {
+      username: string;
+      table: boolean;
+      /** Format: date-time */
+      joinedAt: string;
+      state: string;
+      reason: string;
+    };
     AdminDeleteRequest: {
       reason: string;
       confirmUsername: string;
@@ -1842,6 +1983,51 @@ export interface components {
       /** Format: int64 */
       amount: number;
       reason: string;
+    };
+    AdminInvitesResponse: {
+      held: components['schemas']['HeldInviteResponse'][];
+      topInviters: components['schemas']['TopInviterResponse'][];
+      pausedCodes: components['schemas']['PausedCodeResponse'][];
+      /** Format: int64 */
+      bonusChips: number;
+      /** Format: int32 */
+      handsNeeded: number;
+      /** Format: int32 */
+      monthlyCap: number;
+      /** Format: int32 */
+      codePauseSignUps: number;
+    };
+    HeldInviteResponse: {
+      id: string;
+      inviter: string;
+      player: string;
+      /** Format: date-time */
+      joinedAt: string;
+      reason: string;
+      /** Format: int32 */
+      hands: number;
+      table: boolean;
+      self: boolean;
+    };
+    PausedCodeResponse: {
+      username: string;
+      /** Format: date-time */
+      pausedAt: string;
+      /** Format: int32 */
+      signUps: number;
+    };
+    TopInviterResponse: {
+      username: string;
+      /** Format: int32 */
+      signUps: number;
+      /** Format: int32 */
+      paid: number;
+      /** Format: int64 */
+      chips: number;
+    };
+    AllowInviteResponse: {
+      state: string;
+      invites: components['schemas']['AdminInvitesResponse'];
     };
     DeployRequest: {
       note?: string;
@@ -2305,6 +2491,20 @@ export interface components {
       handsPlayed: number;
       /** Format: int64 */
       deletions: number;
+      /** Format: int64 */
+      inviteSignUps: number;
+    };
+    AnalyticsInvitesResponse: {
+      /** Format: int64 */
+      signUps: number;
+      /** Format: int64 */
+      paid: number;
+      /** Format: int64 */
+      chipsPaid: number;
+      /** Format: int64 */
+      notPaid: number;
+      /** Format: int64 */
+      heldNow: number;
     };
     AnalyticsSummaryResponse: {
       /** Format: int32 */
@@ -2328,6 +2528,7 @@ export interface components {
       activePlayers: number;
       /** Format: int64 */
       handsPlayed: number;
+      invites: components['schemas']['AnalyticsInvitesResponse'];
       /** Format: int64 */
       playingNow: number;
       /** Format: int64 */
@@ -3462,6 +3663,58 @@ export interface operations {
       };
     };
   };
+  unpauseInviteCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InviteDecisionRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminPlayerInvitesResponse'];
+        };
+      };
+    };
+  };
+  resetInviteCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InviteDecisionRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminPlayerInvitesResponse'];
+        };
+      };
+    };
+  };
   delete: {
     parameters: {
       query?: never;
@@ -3508,6 +3761,58 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['AdminUserResponse'];
+        };
+      };
+    };
+  };
+  denyInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminReasonRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminInvitesResponse'];
+        };
+      };
+    };
+  };
+  allowInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InviteDecisionRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AllowInviteResponse'];
         };
       };
     };
@@ -4176,6 +4481,28 @@ export interface operations {
       };
     };
   };
+  playerInvites: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        username: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminPlayerInvitesResponse'];
+        };
+      };
+    };
+  };
   staff: {
     parameters: {
       query?: never;
@@ -4192,6 +4519,26 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['StaffMemberResponse'][];
+        };
+      };
+    };
+  };
+  invites: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['AdminInvitesResponse'];
         };
       };
     };

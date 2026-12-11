@@ -30,6 +30,7 @@ public final class AppMetrics {
         }
         Counter.builder("holdem.signups").register(registry);
         Counter.builder("holdem.invite.signups").register(registry);
+        Counter.builder("holdem.invite.code.pauses").register(registry);
         for (String result : new String[] {"paid", "held", "not_paid", "expired"}) {
             Counter.builder("holdem.invite.bonuses").tag("result", result).register(registry);
         }
@@ -68,6 +69,11 @@ public final class AppMetrics {
     /** A new account that came through an invite (a player's own or a private table's link). */
     public static void inviteSignUp() {
         Metrics.counter("holdem.invite.signups").increment();
+    }
+
+    /** A personal invite code paused for bringing too many sign-ups at once. */
+    public static void inviteCodePaused() {
+        Metrics.counter("holdem.invite.code.pauses").increment();
     }
 
     /** An invite bonus decided: {@code paid}, {@code held}, {@code not_paid} (monthly cap) or {@code expired}. */

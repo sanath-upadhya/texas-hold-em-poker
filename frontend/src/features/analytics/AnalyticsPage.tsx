@@ -19,6 +19,11 @@ function Tile({ label, value, note }: { label: string; value: number; note: stri
   );
 }
 
+/** "25%" of sign-ups; a dash when there were none. */
+function invitesShare(fromInvites: number, all: number): string {
+  return all > 0 ? `${Math.round((fromInvites / all) * 100)}%` : '–';
+}
+
 /** The Analytics tab (analytics staff and admins): sign-ups, active players and hands per day. */
 export function AnalyticsPage() {
   const { api } = useServices();
@@ -100,6 +105,19 @@ export function AnalyticsPage() {
             />
           </div>
 
+          <div className="grid grid-cols-2 gap-2.5 md:gap-3">
+            <Tile
+              label="Sign-ups from invites"
+              value={s.invites.signUps}
+              note={`${invitesShare(s.invites.signUps, s.signUps)} of ${formatChips(s.signUps)} sign-ups in ${s.days} days`}
+            />
+            <Tile
+              label="Invite bonuses paid"
+              value={s.invites.paid}
+              note={`${formatChips(s.invites.chipsPaid)} chips in ${s.days} days · ${formatChips(s.invites.heldNow)} held now · ${formatChips(s.invites.notPaid)} not paid`}
+            />
+          </div>
+
           <div className="grid gap-5 lg:grid-cols-2">
             <DailyChart
               title="Sign-ups per day"
@@ -107,6 +125,11 @@ export function AnalyticsPage() {
               days={s.daily}
               measure="signUps"
               kind="bar"
+              part={{
+                measure: 'inviteSignUps',
+                label: 'From invites',
+                restLabel: 'Other sign-ups',
+              }}
             />
             <DailyChart
               title="Deletions per day"

@@ -100,6 +100,34 @@ export type FriendsResponse = Omit<components['schemas']['FriendsResponse'], 'fr
 export type FriendRequestResponse = components['schemas']['FriendRequestResponse'];
 export type InviterResponse = components['schemas']['InviterResponse'];
 export type InvitesResponse = components['schemas']['InvitesResponse'];
+/** A held invite bonus in Admin › Invites; `reason` SAME_IP or MANY_FROM_IP. */
+export type HeldInviteResponse = Omit<components['schemas']['HeldInviteResponse'], 'reason'> & {
+  reason: string | null;
+};
+export type AdminInvitesResponse = Omit<components['schemas']['AdminInvitesResponse'], 'held'> & {
+  held: HeldInviteResponse[];
+};
+/** Someone a player invited, on their admin page (`state`/`reason` as in `referrals`). */
+export type AdminInviteeResponse = Omit<
+  components['schemas']['AdminInviteeResponse'],
+  'reason' | 'bonusChips' | 'decidedBy'
+> & { reason: string | null; bonusChips: number | null; decidedBy: string | null };
+export type InvitedByResponse = Omit<components['schemas']['InvitedByResponse'], 'reason'> & {
+  reason: string | null;
+};
+/** A player's invites on their admin page. */
+export type AdminPlayerInvitesResponse = Omit<
+  components['schemas']['AdminPlayerInvitesResponse'],
+  'code' | 'pausedAt' | 'invitedBy' | 'invites'
+> & {
+  code: string | null;
+  pausedAt: string | null;
+  invitedBy: InvitedByResponse | null;
+  invites: AdminInviteeResponse[];
+};
+export type AllowInviteResponse = Omit<components['schemas']['AllowInviteResponse'], 'invites'> & {
+  invites: AdminInvitesResponse;
+};
 export type JoinedPlayerResponse = components['schemas']['JoinedPlayerResponse'];
 export type InviteNoticeResponse = components['schemas']['InviteNoticeResponse'];
 export type InviteNoticesResponse = components['schemas']['InviteNoticesResponse'];
