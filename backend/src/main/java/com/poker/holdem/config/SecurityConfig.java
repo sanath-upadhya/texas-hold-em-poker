@@ -54,6 +54,8 @@ public class SecurityConfig {
                                 "/api/auth/register/resend", "/api/auth/login",
                                 "/api/auth/password-reset", "/api/auth/password-reset/confirm",
                                 "/api/auth/password-reset/resend").permitAll()
+                        // Who an invite is from, shown on the sign-up page.
+                        .requestMatchers(HttpMethod.GET, "/api/invite-codes/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         // Metrics for Alloy: only reachable inside the Compose network (nginx doesn't forward /actuator).
                         .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()

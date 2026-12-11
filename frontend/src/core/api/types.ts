@@ -98,6 +98,9 @@ export type FriendsResponse = Omit<components['schemas']['FriendsResponse'], 'fr
   friends: FriendResponse[];
 };
 export type FriendRequestResponse = components['schemas']['FriendRequestResponse'];
+export type InviterResponse = components['schemas']['InviterResponse'];
+export type InvitesResponse = components['schemas']['InvitesResponse'];
+export type JoinedPlayerResponse = components['schemas']['JoinedPlayerResponse'];
 export type FoundPlayerResponse = components['schemas']['FoundPlayerResponse'];
 export type FriendRelation = FoundPlayerResponse['relation'];
 export type TableChatSettingRequest = components['schemas']['TableChatSettingRequest'];

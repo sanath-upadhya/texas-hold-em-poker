@@ -26,7 +26,15 @@ public record RegisterRequest(
         // The sign-up form's "I'm 18 or older and agree to the Terms and Privacy policy" box.
         @NotNull(message = "Please confirm you're 18 or older and agree to the Terms and Privacy policy")
         @AssertTrue(message = "Please confirm you're 18 or older and agree to the Terms and Privacy policy")
-        Boolean acceptTerms) {
+        Boolean acceptTerms,
+
+        // Optional: a player's personal invite code (typed, or from an /invite link).
+        @Size(max = 64)
+        String inviteCode,
+
+        // Optional: the code of a private table's /join link the visitor came from.
+        @Size(max = 64)
+        String tableInviteCode) {
 
     @Override
     public String toString() {

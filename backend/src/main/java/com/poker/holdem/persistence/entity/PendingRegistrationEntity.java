@@ -49,6 +49,12 @@ public class PendingRegistrationEntity {
     @Column(name = "terms_accepted_at")
     private Instant termsAcceptedAt;
 
+    @Column(name = "invite_code", length = 16)
+    private String inviteCode;
+
+    @Column(name = "table_invite_code", length = 16)
+    private String tableInviteCode;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -86,6 +92,20 @@ public class PendingRegistrationEntity {
     public void acceptedTerms(String version, Instant at) {
         this.termsVersion = version;
         this.termsAcceptedAt = at;
+    }
+
+    /** Who invited them: a personal invite code and/or a private table's invite code (either may be null). */
+    public void invitedWith(String inviteCode, String tableInviteCode) {
+        this.inviteCode = inviteCode;
+        this.tableInviteCode = tableInviteCode;
+    }
+
+    public String getInviteCode() {
+        return inviteCode;
+    }
+
+    public String getTableInviteCode() {
+        return tableInviteCode;
     }
 
     public String getTermsVersion() {

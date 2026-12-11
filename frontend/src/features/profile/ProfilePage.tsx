@@ -20,6 +20,7 @@ import { formatChips, formatDate } from '../../ui/format';
 import { TextField } from '../../ui/TextField';
 import { ProfileChatSection } from '../chat/ProfileChatSection';
 import { FriendsSection } from '../friends/FriendsSection';
+import { InviteFriendsSection } from '../invites/InviteFriendsSection';
 import { HelpCard } from '../tour/HelpCard';
 
 /** After a successful save, the page goes back to the lobby after this long. */
@@ -187,6 +188,8 @@ function ProfileContent({ user }: { user: UserResponse }) {
       )}
 
       <FriendsSection me={user} />
+
+      <InviteFriendsSection />
 
       <ProfileChatSection me={user} />
 

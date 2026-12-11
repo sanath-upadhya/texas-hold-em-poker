@@ -5,6 +5,7 @@ import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.PendingRegistrationResponse;
 import com.poker.holdem.auth.dto.RegisterRequest;
+import com.poker.holdem.invites.Invites;
 import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.PendingRegistrationEntity;
@@ -44,18 +45,20 @@ public class RegistrationService {
     private final VerificationCodes codes;
     private final VerificationEmailSender emailSender;
     private final RegistrationProperties props;
+    private final Invites invites;
     private final Clock clock;
 
     public RegistrationService(PendingRegistrationRepository pending, AuthService authService,
                                PasswordEncoder passwordEncoder, VerificationCodes codes,
                                VerificationEmailSender emailSender, RegistrationProperties props,
-                               Clock clock) {
+                               Invites invites, Clock clock) {
         this.pending = pending;
         this.authService = authService;
         this.passwordEncoder = passwordEncoder;
         this.codes = codes;
         this.emailSender = emailSender;
         this.props = props;
+        this.invites = invites;
         this.clock = clock;
     }
 
@@ -72,6 +75,10 @@ public class RegistrationService {
             throw new InvalidFieldException("password", "must be at most " + MAX_PASSWORD_BYTES + " bytes");
         }
         authService.ensureAvailable(username, email);
+        String inviteCode = blankToNull(request.inviteCode());
+        if (inviteCode != null && invites.lookup(inviteCode).isEmpty()) {
+            throw new InvalidFieldException("inviteCode", "No invite with that code. Check it, or leave it empty.");
+        }
 
         Instant now = clock.instant();
         PendingRegistrationEntity registration = pending.findByEmailForUpdate(email)
@@ -79,6 +86,8 @@ public class RegistrationService {
         checkSendingLimits(registration, now);
         registration.update(username, passwordEncoder.encode(request.password()));
         registration.acceptedTerms(LegalTerms.VERSION, now);
+        registration.invitedWith(inviteCode == null ? null : Invites.normalize(inviteCode),
+                blankToNull(request.tableInviteCode()) == null ? null : Invites.normalize(request.tableInviteCode()));
         PendingRegistrationResponse response = sendNewCode(registration, now);
         log.info("Sign-up started: user={} email={} registration={}",
                 username, LogValues.maskEmail(email), registration.getId());
@@ -114,6 +123,7 @@ public class RegistrationService {
         AuthResponse response = authService.createAccount(
                 registration.getUsername(), registration.getEmail(), registration.getPasswordHash(),
                 registration.getTermsVersion(), registration.getTermsAcceptedAt());
+        invites.recordSignUp(response.user().id(), registration.getInviteCode(), registration.getTableInviteCode());
         pending.delete(registration);
         return response;
     }
@@ -183,5 +193,9 @@ public class RegistrationService {
             return "•••";
         }
         return email.charAt(0) + "•••" + email.substring(at);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 }

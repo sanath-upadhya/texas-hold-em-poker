@@ -235,6 +235,29 @@ public class Friends {
         log.info("Friend removed: by={}", me);
     }
 
+    /**
+     * Makes a new player and the one who invited them friends at once, with no request to answer.
+     * If either already has the most friends allowed, the new player's friend request waits for the
+     * inviter instead.
+     *
+     * @return true if they are now friends, false if a request is waiting
+     */
+    @Transactional
+    public boolean befriendInvited(UUID inviter, UUID newPlayer) {
+        lockUsers(inviter, newPlayer);
+        boolean full = friendCount(inviter) >= props.maxFriends() || friendCount(newPlayer) >= props.maxFriends();
+        Timestamp now = Timestamp.from(clock.instant());
+        // A brand-new account has no friendships yet, so this can't clash with an existing row.
+        jdbc.sql("""
+                INSERT INTO friendships (requester_id, addressee_id, status, created_at, accepted_at)
+                VALUES (:from, :to, :status, :now, CASE WHEN :full THEN NULL ELSE CAST(:now AS timestamptz) END)
+                """).param("from", newPlayer).param("to", inviter).param("status", full ? "PENDING" : "ACCEPTED")
+                .param("now", now).param("full", full).update();
+        log.info("Invited player {}: inviter={} newPlayer={}", full ? "asked to be friends" : "befriended",
+                inviter, newPlayer);
+        return !full;
+    }
+
     /** A deleted account leaves no friends or requests behind. */
     public void forgetUser(UUID userId) {
         int deleted = jdbc.sql("DELETE FROM friendships WHERE requester_id = :u OR addressee_id = :u")
@@ -268,13 +291,16 @@ public class Friends {
     }
 
     private void checkFriendLimit(UUID user, String who) {
-        int friends = jdbc.sql("""
+        if (friendCount(user) >= props.maxFriends()) {
+            throw new IllegalActionException(who + " the most friends allowed (" + props.maxFriends() + ")");
+        }
+    }
+
+    private int friendCount(UUID user) {
+        return jdbc.sql("""
                 SELECT count(*) FROM friendships
                 WHERE (requester_id = :u OR addressee_id = :u) AND status = 'ACCEPTED'
                 """).param("u", user).query(Integer.class).single();
-        if (friends >= props.maxFriends()) {
-            throw new IllegalActionException(who + " the most friends allowed (" + props.maxFriends() + ")");
-        }
     }
 
     /** Both players' rows, in a fixed order, so two requests at once can't slip past a limit. */

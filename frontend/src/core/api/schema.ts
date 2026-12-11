@@ -452,6 +452,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/invites/code': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['newPersonalInviteCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/friends/requests': {
     parameters: {
       query?: never;
@@ -940,6 +956,38 @@ export interface paths {
       cookie?: never;
     };
     get: operations['get_2'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/invites': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['myInvites'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/invite-codes/{code}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['lookupInvite'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1545,6 +1593,17 @@ export interface components {
       /** Format: int64 */
       tableId: number;
     };
+    InvitesResponse: {
+      code: string;
+      joined: components['schemas']['JoinedPlayerResponse'][];
+    };
+    JoinedPlayerResponse: {
+      username: string | null;
+      avatar: components['schemas']['Avatar'];
+      /** Format: date-time */
+      joinedAt: string;
+      fromTable: boolean;
+    };
     FriendRequestRequest: {
       username: string;
     };
@@ -1586,6 +1645,8 @@ export interface components {
       email: string;
       password: string;
       acceptTerms: boolean;
+      inviteCode?: string;
+      tableInviteCode?: string;
     };
     PendingRegistrationResponse: {
       /** Format: uuid */
@@ -2031,6 +2092,11 @@ export interface components {
       endsAt: string;
       entries: components['schemas']['LeaderboardEntryResponse'][];
       you: components['schemas']['LeaderboardEntryResponse'];
+    };
+    InviterResponse: {
+      username: string;
+      avatar: components['schemas']['Avatar'];
+      tableName: string | null;
     };
     HandListResponse: {
       hands: components['schemas']['HandSummaryResponse'][];
@@ -3006,6 +3072,26 @@ export interface operations {
       };
     };
   };
+  newPersonalInviteCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['InvitesResponse'];
+        };
+      };
+    };
+  };
   request: {
     parameters: {
       query?: never;
@@ -3722,6 +3808,48 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['LeaderboardResponse'];
+        };
+      };
+    };
+  };
+  myInvites: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['InvitesResponse'];
+        };
+      };
+    };
+  };
+  lookupInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['InviterResponse'];
         };
       };
     };

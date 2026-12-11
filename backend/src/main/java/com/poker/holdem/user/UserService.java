@@ -12,6 +12,7 @@ import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.PasswordResetRepository;
 import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
+import com.poker.holdem.invites.Invites;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.NoSuchElementException;
@@ -36,17 +37,19 @@ public class UserService {
     private final PasswordResetRepository passwordResets;
     private final Friends friends;
     private final ChatMutes chatMutes;
+    private final Invites invites;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     public UserService(UserRepository users, TableSeatRepository seats,
                        PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock,
-                       Friends friends, ChatMutes chatMutes) {
+                       Friends friends, ChatMutes chatMutes, Invites invites) {
         this.users = users;
         this.seats = seats;
         this.passwordResets = passwordResets;
         this.friends = friends;
         this.chatMutes = chatMutes;
+        this.invites = invites;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
     }
@@ -180,6 +183,7 @@ public class UserService {
         users.saveAndFlush(user);
         passwordResets.deleteByUserId(userId);
         friends.forgetUser(userId);
+        invites.forgetUser(userId);
         chatMutes.forgetUser(userId);
         log.info("Account deleted: user={} id={} chipsForfeited={}", username, userId, chips);
     }
