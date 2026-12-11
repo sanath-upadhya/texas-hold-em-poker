@@ -193,6 +193,21 @@ describe('invite links', () => {
     ).toBe(true);
   });
 
+  it('says on the profile when your link is paused', async () => {
+    mockFetch(
+      withLobby((url) => {
+        if (url === '/api/users/me') return json(200, alice);
+        if (url === '/api/friends')
+          return json(200, { pollSeconds: 30, friends: [], received: [], sent: [] });
+        return json(404, {});
+      }),
+    );
+    personalInvites.response = invitesResponse({ paused: true });
+    renderApp('/profile', validSession());
+
+    expect(await screen.findByText(/Your invite link is paused for now/)).toBeInTheDocument();
+  });
+
   it('tells the inviter in the lobby who joined and which bonuses were paid, until dismissed', async () => {
     const fetch = mockFetch(
       withLobby((url, init) => {

@@ -81,6 +81,14 @@ export function actionText(a: AdminActionResponse): string {
       return 'asked for a deploy of';
     case 'DEPLOY_CANCEL':
       return 'cancelled the deploy of';
+    case 'INVITE_ALLOW':
+      return 'allowed a held invite bonus for';
+    case 'INVITE_DENY':
+      return 'denied a held invite bonus for';
+    case 'INVITE_CODE_RESET':
+      return 'reset the invite code of';
+    case 'INVITE_CODE_UNPAUSE':
+      return 'unpaused the invite code of';
   }
 }
 

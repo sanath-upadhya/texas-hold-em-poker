@@ -100,7 +100,7 @@ Play then goes through `/api/tables/{id}` and `/ws` like any table, for its play
 | Method and path | What it does |
 |---|---|
 | `GET /api/invite-codes/{code}` (*public*) | Who an invite code is from, for the sign-up page: `username`, `avatar`, and `tableName` for a private table's code. Any case, spaces and dashes are fine; `404` if it doesn't work |
-| `GET /api/invites` | Your invite `code` (made the first time; the link is `/invite/{code}`) and `joined`: who signed up through your invites, newest first (`username` null for a deleted account, `fromTable` for your private table's link, `bonus` = `WAITING` with `handsPlayed`, `PAID` with `bonusChips`, `HELD`, `NOT_PAID` with `reason`, or `EXPIRED`), plus the rules (`bonusChips`, 0 = off; `handsNeeded`, `monthlyCap`) and `paidThisMonth`, `earnedChips` |
+| `GET /api/invites` | Your invite `code` (made the first time; the link is `/invite/{code}`) and `joined`: who signed up through your invites, newest first (`username` null for a deleted account, `fromTable` for your private table's link, `bonus` = `WAITING` with `handsPlayed`, `PAID` with `bonusChips`, `HELD`, `NOT_PAID` with `reason`, or `EXPIRED`), plus the rules (`bonusChips`, 0 = off; `handsNeeded`, `monthlyCap`), `paidThisMonth`, `earnedChips`, and `paused` (the code brought too many sign-ups at once; its link doesn't work until an admin unpauses it) |
 | `GET /api/invites/notices`, `POST /api/invites/notices/dismiss` | The lobby's notices for an inviter (`JOINED`, `PAID` with `chips`) until dismissed |
 | `POST /api/invites/code` | A new invite code; links with the old one stop working |
 
@@ -116,7 +116,7 @@ Play then goes through `/api/tables/{id}` and `/ws` like any table, for its play
 | `GET /api/hands/stats` | Your totals |
 | `GET /api/hands/{handId}` | One hand with every action; `404` if you weren't dealt in |
 | `GET /api/leaderboard?period=week\|month\|all` | Top 50 and your own line (`you`) |
-| `GET /api/analytics/summary?days=7\|30\|90&tz=<IANA zone>` | Analytics role: sign-ups, active players, hands, deletions, per day in the viewer's zone, and who is playing now |
+| `GET /api/analytics/summary?days=7\|30\|90&tz=<IANA zone>` | Analytics role: sign-ups (and `inviteSignUps` per day), active players, hands, deletions, per day in the viewer's zone, `invites` (sign-ups from invites, bonuses paid and their chips, not paid, held now), and who is playing now |
 
 ## Admin (`/api/admin`, Admin role)
 
@@ -139,8 +139,13 @@ Play then goes through `/api/tables/{id}` and `/ws` like any table, for its play
 | `GET /deploy` | What's live, the newest released version and the merges between them, the deploy helper's last check-in, the deploy waiting or running (with its step) and the latest 10 deploys |
 | `POST /deploy` | Deploy latest (optional `note`): asks the server's deploy helper to deploy the newest release (`409` if the helper isn't checking in, the site is up to date, or a deploy is waiting or running) |
 | `POST /deploy/cancel` | Cancel the deploy that's waiting (`409` once the server started it) |
+| `GET /invites` | Admin › Invites: `held` bonuses (oldest first: inviter, player, `reason` `SAME_IP`/`MANY_FROM_IP`, hands so far, `self` = your own invite), this month's `topInviters` (sign-ups, bonuses paid, chips), `pausedCodes`, and the rules |
+| `POST /invites/{id}/allow` | Let a held bonus through (optional `reason`): paid now if the player already has the hands (the monthly cap still applies), else it waits for them; expired if the 30 days are over. Returns the new `state` and the updated tab. `404` no such invite, `409` not held or your own |
+| `POST /invites/{id}/deny` | Refuse a held bonus (required `reason`); not paid, reason `DENIED`. Same errors |
+| `GET /users/{username}/invites` | A player's invites: `code`, `pausedAt`, `invitedBy`, who they invited with each bonus (and `decidedBy`), this month's count and chips earned |
+| `POST /users/{username}/invite-code/reset`, `/unpause` | A new invite code for the player (a paused one stays paused), or let a paused code work again (optional `reason`; `409` if it isn't paused or it's your own) |
 
-An admin can't change, adjust, lock or delete their own account, or remove the last active admin. Every change is written to the append-only activity log.
+An admin can't change, adjust, lock or delete their own account, decide their own invite bonus or unpause their own code, or remove the last active admin. Every change is written to the append-only activity log.
 
 ## Other public endpoints
 

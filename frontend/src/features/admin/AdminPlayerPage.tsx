@@ -21,6 +21,7 @@ import { TextField } from '../../ui/TextField';
 import { sentAgo } from '../private/format';
 import { ActionLine } from './AdminPage';
 import { RoleBadge, StatusBadge } from './badges';
+import { PlayerInvites } from './PlayerInvites';
 
 const card = 'rounded-2xl border border-border bg-surface p-5 md:p-6';
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';
@@ -144,6 +145,8 @@ export function AdminPlayerPage() {
           {panel === 'delete' && <DeletePanel u={user.data} onCancel={() => setPanel(null)} />}
         </section>
       )}
+
+      {user.data && <PlayerInvites username={user.data.username} self={user.data.self} />}
 
       {user.data && <History u={user.data} />}
     </main>

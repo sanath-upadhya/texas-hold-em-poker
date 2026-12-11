@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type {
   AdminActionResponse,
+  AdminPlayerInvitesResponse,
   AdminUserPageResponse,
   AdminUserResponse,
 } from '../../core/api/types';
@@ -82,6 +83,17 @@ const logEntry: AdminActionResponse = {
   detail: null,
 };
 
+const bobInvites: AdminPlayerInvitesResponse = {
+  code: 'K7QM42AB',
+  pausedAt: null,
+  invitedBy: null,
+  invites: [],
+  paidThisMonth: 0,
+  monthlyCap: 10,
+  earnedChips: 0,
+  handsNeeded: 5,
+};
+
 function adminFetch(
   handler: (url: string, init: RequestInit) => Response | undefined = () => undefined,
 ) {
@@ -91,6 +103,7 @@ function adminFetch(
       if (answer) return answer;
       if (url.startsWith('/api/admin/users?')) return json(200, list);
       if (url === '/api/admin/users/bob') return json(200, bobPage());
+      if (url === '/api/admin/users/bob/invites') return json(200, bobInvites);
       if (url.startsWith('/api/admin/actions'))
         return json(200, { actions: [logEntry], nextBefore: null });
       return json(200, admin);

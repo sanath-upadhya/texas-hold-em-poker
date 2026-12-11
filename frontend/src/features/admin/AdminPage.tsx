@@ -22,17 +22,20 @@ import { sentAgo } from '../private/format';
 import { RoleBadge, StatusBadge } from './badges';
 import { BotsTab } from './BotsTab';
 import { DeployTab } from './DeployTab';
+import { InvitesTab } from './InvitesTab';
 
 const card = 'rounded-2xl border border-border bg-surface';
 
-type Tab = 'players' | 'activity' | 'bots' | 'deploy';
+type Tab = 'players' | 'invites' | 'activity' | 'bots' | 'deploy';
 
 /** The Admin tab (admins only): find players, the practice bots' brains, deploys, and the log of what admins changed. */
 export function AdminPage() {
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab');
   const tab: Tab =
-    asked === 'activity' || asked === 'bots' || asked === 'deploy' ? asked : 'players';
+    asked === 'invites' || asked === 'activity' || asked === 'bots' || asked === 'deploy'
+      ? asked
+      : 'players';
   const deleted = (useLocation().state as { deleted?: string } | null)?.deleted;
 
   return (
@@ -40,8 +43,9 @@ export function AdminPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Admin</h1>
         <p className="text-[14px] text-muted">
-          Find players, change roles, adjust chips, lock or delete accounts, choose how the practice
-          bots play, and deploy new releases. Only admins see this tab, and every change is logged.
+          Find players, change roles, adjust chips, lock or delete accounts, check invite bonuses,
+          choose how the practice bots play, and deploy new releases. Only admins see this tab, and
+          every change is logged.
         </p>
       </div>
       {deleted && <Alert tone="success">Deleted {deleted}'s account.</Alert>}
@@ -53,6 +57,7 @@ export function AdminPage() {
         {(
           [
             ['players', 'Players'],
+            ['invites', 'Invites'],
             ['bots', 'Bots'],
             ['deploy', 'Deploy'],
             ['activity', 'Activity log'],
@@ -76,6 +81,8 @@ export function AdminPage() {
       </div>
       {tab === 'players' ? (
         <Players />
+      ) : tab === 'invites' ? (
+        <InvitesTab />
       ) : tab === 'bots' ? (
         <BotsTab />
       ) : tab === 'deploy' ? (

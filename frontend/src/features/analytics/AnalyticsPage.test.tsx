@@ -14,6 +14,7 @@ function summary(days: number): AnalyticsSummaryResponse {
       activePlayers: 10 + i,
       handsPlayed: 100 + i,
       deletions: i % 3,
+      inviteSignUps: i % 2,
     };
   });
   return {
@@ -28,6 +29,7 @@ function summary(days: number): AnalyticsSummaryResponse {
     deletionsByAdmin: 2,
     activePlayers: 428,
     handsPlayed: 61_212,
+    invites: { signUps: 100, paid: 30, chipsPaid: 60_000, notPaid: 4, heldNow: 2 },
     playingNow: 64,
     tablesInPlay: 11,
     updatedAt: '2026-12-05T13:05:00Z',
@@ -66,6 +68,10 @@ describe('Analytics', () => {
     expect(screen.getByRole('img', { name: /Deletions per day, 30 days/ })).toBeInTheDocument();
     expect(screen.getByText('seated at 11 tables')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Sign-ups per day, 30 days/ })).toBeInTheDocument();
+    expect(screen.getByText('25% of 400 sign-ups in 30 days')).toBeInTheDocument();
+    expect(
+      screen.getByText('60,000 chips in 30 days · 2 held now · 4 not paid'),
+    ).toBeInTheDocument();
     const call = fetch.mock.calls.map(([url]) => String(url)).find((u) => u.includes('analytics'));
     expect(call).toMatch(/^\/api\/analytics\/summary\?days=30&tz=[\w%]+/);
   });
@@ -90,6 +96,7 @@ describe('Analytics', () => {
 
     const rows = within(within(chart).getByRole('table')).getAllByRole('row');
     expect(rows).toHaveLength(8);
+    expect(rows[0]).toHaveTextContent('From invites');
     expect(rows[1]).toHaveTextContent('Dec 57');
     expect(rows[7]).toHaveTextContent('Nov 291');
     await user.click(within(chart).getByRole('button', { name: 'Show chart' }));

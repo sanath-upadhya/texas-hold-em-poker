@@ -1218,6 +1218,80 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Invites",
+      "description": "Sign-ups through an invite, invite bonuses by result, and paused invite codes, per hour. Held ones wait in Admin > Invites.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "metrics"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "sum(increase(holdem_invite_signups_total{job=\"backend\"}[1h]))",
+          "legendFormat": "invite sign-ups",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "sum by (result) (increase(holdem_invite_bonuses_total{job=\"backend\"}[1h]))",
+          "legendFormat": "bonus {{result}}",
+          "range": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "sum(increase(holdem_invite_code_pauses_total{job=\"backend\"}[1h]))",
+          "legendFormat": "codes paused",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "stacking": {
+              "mode": "none"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     }
   ],
   "links": [

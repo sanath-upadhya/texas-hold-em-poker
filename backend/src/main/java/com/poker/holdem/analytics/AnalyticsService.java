@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * Site-wide numbers for the Analytics tab: sign-ups, deletions, active players and hands played per day, cut
+ * Site-wide numbers for the Analytics tab: sign-ups (and those from invites), invite bonuses, deletions, active players and hands played per day, cut
  * in the viewer's time zone. Bots aren't accounts and practice hands aren't saved, so neither
  * counts. Worked out at most once every 5 minutes per range and time zone on each server; who is
  * seated right now is always live.
@@ -60,6 +60,20 @@ public class AnalyticsService {
             WHERE u.deleted_at >= :start AND u.deleted_at < :end
               AND EXISTS (SELECT 1 FROM admin_actions a WHERE a.target_id = u.id AND a.action = 'DELETE')
             """;
+    /** Accounts created through an invite (a player's own link or code, or a private table's link). */
+    private static final String INVITE_SIGN_UPS = """
+            SELECT (r.created_at AT TIME ZONE :tz)::date AS day, count(*) AS n
+            FROM referrals r WHERE r.created_at >= :start AND r.created_at < :end
+            GROUP BY day
+            """;
+    /** Invite bonuses decided in the range (paid, not paid) and their chips. */
+    private static final String INVITE_BONUSES = """
+            SELECT count(*) FILTER (WHERE state = 'PAID') AS paid,
+                   coalesce(sum(bonus_chips) FILTER (WHERE state = 'PAID'), 0) AS chips,
+                   count(*) FILTER (WHERE state = 'NOT_PAID') AS not_paid
+            FROM referrals WHERE decided_at >= :start AND decided_at < :end
+            """;
+    private static final String INVITES_HELD = "SELECT count(*) FROM referrals WHERE state = 'HELD'";
     private static final String DELETED = "SELECT count(*) FROM users WHERE deleted_at < :end";
     private static final String REGISTERED = "SELECT count(*) FROM users WHERE created_at < :end";
     private static final String SEATED = """
@@ -73,7 +87,8 @@ public class AnalyticsService {
 
     private record Totals(Instant computedAt, LocalDate from, LocalDate to, long registered, long deleted,
                           long signUps, long deletions, long deletionsByAdmin, long activePlayers,
-                          long handsPlayed, List<AnalyticsDayResponse> daily) {
+                          long handsPlayed, long inviteSignUps, long invitesPaid, long inviteChipsPaid,
+                          long invitesNotPaid, List<AnalyticsDayResponse> daily) {
     }
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -92,6 +107,8 @@ public class AnalyticsService {
         return new AnalyticsSummaryResponse(range.days(), zone.getId(), totals.from(), totals.to(),
                 totals.registered(), totals.deleted(), totals.signUps(), totals.deletions(),
                 totals.deletionsByAdmin(), totals.activePlayers(), totals.handsPlayed(),
+                new AnalyticsInvitesResponse(totals.inviteSignUps(), totals.invitesPaid(), totals.inviteChipsPaid(),
+                        totals.invitesNotPaid(), count(INVITES_HELD, new MapSqlParameterSource())),
                 ((Number) seated.get("players")).longValue(), ((Number) seated.get("tables")).longValue(),
                 totals.computedAt(), totals.daily());
     }
@@ -119,10 +136,12 @@ public class AnalyticsService {
         Map<LocalDate, Long> hands = perDay(HANDS, params);
         Map<LocalDate, Long> active = perDay(ACTIVE, params);
         Map<LocalDate, Long> deletions = perDay(DELETIONS, params);
+        Map<LocalDate, Long> inviteSignUps = perDay(INVITE_SIGN_UPS, params);
+        Map<String, Object> bonuses = jdbc.queryForMap(INVITE_BONUSES, params);
         List<AnalyticsDayResponse> daily = new ArrayList<>();
         for (LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
             daily.add(new AnalyticsDayResponse(d, signUps.getOrDefault(d, 0L), active.getOrDefault(d, 0L),
-                    hands.getOrDefault(d, 0L), deletions.getOrDefault(d, 0L)));
+                    hands.getOrDefault(d, 0L), deletions.getOrDefault(d, 0L), inviteSignUps.getOrDefault(d, 0L)));
         }
         Totals totals = new Totals(now, from, today,
                 count(REGISTERED, params),
@@ -132,6 +151,9 @@ public class AnalyticsService {
                 count(DELETIONS_BY_ADMIN, params),
                 count(ACTIVE_IN_RANGE, params),
                 hands.values().stream().mapToLong(Long::longValue).sum(),
+                inviteSignUps.values().stream().mapToLong(Long::longValue).sum(),
+                ((Number) bonuses.get("paid")).longValue(), ((Number) bonuses.get("chips")).longValue(),
+                ((Number) bonuses.get("not_paid")).longValue(),
                 List.copyOf(daily));
         if (cache.size() >= MAX_CACHED) {
             cache.clear();
