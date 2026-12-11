@@ -8,5 +8,7 @@ public enum ChipTransactionType {
     BONUS,
     ADJUSTMENT,
     /** A free top-up for a player who ran low on chips. */
-    TOP_UP
+    TOP_UP,
+    /** For inviting a player who went on to play (note = who). */
+    INVITE_BONUS
 }

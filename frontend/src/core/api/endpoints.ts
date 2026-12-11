@@ -21,6 +21,7 @@ import type {
   HandListResponse,
   HandStatsResponse,
   InvitablePlayerResponse,
+  InviteNoticesResponse,
   InviterResponse,
   InvitesResponse,
   LeaderboardPeriod,
@@ -334,6 +335,9 @@ export function createEndpoints(api: ApiClient) {
     invites: () => api<InvitesResponse>('/api/invites'),
     /** A new invite code; links with the old one stop working. */
     newPersonalInviteCode: () => api<InvitesResponse>('/api/invites/code', { method: 'POST' }),
+    /** Lobby notices: who joined through your invites, and bonuses paid. */
+    inviteNotices: () => api<InviteNoticesResponse>('/api/invites/notices'),
+    dismissInviteNotices: () => api<void>('/api/invites/notices/dismiss', { method: 'POST' }),
     /** Shows or hides table chat (and speech bubbles) at every table. */
     setShowTableChat: (showTableChat: boolean) =>
       api<UserResponse>('/api/users/me/table-chat', { method: 'PUT', json: { showTableChat } }),

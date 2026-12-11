@@ -19,7 +19,7 @@ The backend serves a JSON REST API under `/api` and one WebSocket at `/ws`. This
 | `POST /register` | Step 1 of sign-up: `username` (3–32 letters, digits or `_`), `email`, `password` (8–72 characters), `acceptTerms` (must be `true`: 18 or older and agrees to the Terms and Privacy policy; the version is stored with the account); optional `inviteCode` (a player's own invite code, `400` on `inviteCode` if it doesn't work) and `tableInviteCode` (the private table link the visitor came from; ignored if it no longer works). Emails a 6-digit code; `202` with `registrationId` |
 | `POST /register/verify` | Step 2: `registrationId` and `code`. Creates the account (50,000 chips, random avatar) and logs in; `201` with the token and user. With an invite that still works, records who invited them and makes the two friends |
 | `POST /register/resend` | A new code (at most one per 60 s and 5 per hour per address) |
-| `POST /login` | `login` (username or email) and `password`; `401` for any wrong combination, `403` if the account is locked, `429` with `retryAfterSeconds` after 10 failures for the account or 30 from the address in 15 minutes |
+| `POST /login` | `login` (username or email) and `password` (a keyed hash of the address is kept 90 days for the invite bonus checks); `401` for any wrong combination, `403` if the account is locked, `429` with `retryAfterSeconds` after 10 failures for the account or 30 from the address in 15 minutes |
 | `POST /password-reset` | Emails a reset code. Unknown addresses get the same answer and no email |
 | `POST /password-reset/confirm` | Code and new password |
 | `POST /password-reset/resend` | A new reset code, same limits as registration |
@@ -100,7 +100,8 @@ Play then goes through `/api/tables/{id}` and `/ws` like any table, for its play
 | Method and path | What it does |
 |---|---|
 | `GET /api/invite-codes/{code}` (*public*) | Who an invite code is from, for the sign-up page: `username`, `avatar`, and `tableName` for a private table's code. Any case, spaces and dashes are fine; `404` if it doesn't work |
-| `GET /api/invites` | Your invite `code` (made the first time; the link is `/invite/{code}`) and `joined`: who signed up through your invites, newest first (`username` null for a deleted account, `fromTable` for your private table's link) |
+| `GET /api/invites` | Your invite `code` (made the first time; the link is `/invite/{code}`) and `joined`: who signed up through your invites, newest first (`username` null for a deleted account, `fromTable` for your private table's link, `bonus` = `WAITING` with `handsPlayed`, `PAID` with `bonusChips`, `HELD`, `NOT_PAID` with `reason`, or `EXPIRED`), plus the rules (`bonusChips`, 0 = off; `handsNeeded`, `monthlyCap`) and `paidThisMonth`, `earnedChips` |
+| `GET /api/invites/notices`, `POST /api/invites/notices/dismiss` | The lobby's notices for an inviter (`JOINED`, `PAID` with `chips`) until dismissed |
 | `POST /api/invites/code` | A new invite code; links with the old one stop working |
 
 ## Chat mutes (`/api/chat/mutes`)

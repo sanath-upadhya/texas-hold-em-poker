@@ -55,6 +55,9 @@ public class PendingRegistrationEntity {
     @Column(name = "table_invite_code", length = 16)
     private String tableInviteCode;
 
+    @Column(name = "signup_ip_hash", length = 64)
+    private String signupIpHash;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -98,6 +101,15 @@ public class PendingRegistrationEntity {
     public void invitedWith(String inviteCode, String tableInviteCode) {
         this.inviteCode = inviteCode;
         this.tableInviteCode = tableInviteCode;
+    }
+
+    /** Keyed hash of the address the sign-up came from (only used for invite checks). */
+    public void signedUpFrom(String ipHash) {
+        this.signupIpHash = ipHash;
+    }
+
+    public String getSignupIpHash() {
+        return signupIpHash;
     }
 
     public String getInviteCode() {

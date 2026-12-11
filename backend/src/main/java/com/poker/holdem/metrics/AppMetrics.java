@@ -29,6 +29,10 @@ public final class AppMetrics {
             Counter.builder("holdem.logins").tag("result", result).register(registry);
         }
         Counter.builder("holdem.signups").register(registry);
+        Counter.builder("holdem.invite.signups").register(registry);
+        for (String result : new String[] {"paid", "held", "not_paid", "expired"}) {
+            Counter.builder("holdem.invite.bonuses").tag("result", result).register(registry);
+        }
         for (String kind : new String[] {"verification", "password_reset"}) {
             for (String result : new String[] {"sent", "failed"}) {
                 Counter.builder("holdem.emails").tag("kind", kind).tag("result", result).register(registry);
@@ -59,6 +63,16 @@ public final class AppMetrics {
     /** A new account, once its email address was confirmed. */
     public static void signUp() {
         Metrics.counter("holdem.signups").increment();
+    }
+
+    /** A new account that came through an invite (a player's own or a private table's link). */
+    public static void inviteSignUp() {
+        Metrics.counter("holdem.invite.signups").increment();
+    }
+
+    /** An invite bonus decided: {@code paid}, {@code held}, {@code not_paid} (monthly cap) or {@code expired}. */
+    public static void inviteBonus(String result) {
+        Metrics.counter("holdem.invite.bonuses", "result", result).increment();
     }
 
     /** An email with a code: {@code kind} {@code verification} or {@code password_reset}, {@code sent} or not. */

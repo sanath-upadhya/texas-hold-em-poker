@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { useServices } from '../../app/services';
-import { personalInviteLink, personalInviteMessage } from '../../core/invites/invites';
+import { bonusText, personalInviteLink, personalInviteMessage } from '../../core/invites/invites';
 import { Alert } from '../../ui/Alert';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
-import { formatDate } from '../../ui/format';
+import type { InvitesResponse, JoinedPlayerResponse } from '../../core/api/types';
+import { formatChips, formatDate } from '../../ui/format';
 
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';
 
@@ -71,6 +72,15 @@ export function InviteFriendsSection() {
         <p className="text-[15px] text-text-2">
           Send this link to friends who don't play yet. When they sign up through it, you become
           friends.
+          {data && data.bonusChips > 0 && (
+            <>
+              {' '}
+              You get <strong className="text-text">
+                {formatChips(data.bonusChips)} chips
+              </strong>{' '}
+              for each one who plays {data.handsNeeded} hands, up to {data.monthlyCap} a month.
+            </>
+          )}
         </p>
       </div>
 
@@ -134,6 +144,21 @@ export function InviteFriendsSection() {
             </Button>
           )}
 
+          {data.bonusChips > 0 && (
+            <dl className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-border bg-surface-2 px-4 py-3">
+                <dt className={heading}>Bonus earned</dt>
+                <dd className="text-xl font-bold">{formatChips(data.earnedChips)}</dd>
+              </div>
+              <div className="rounded-xl border border-border bg-surface-2 px-4 py-3">
+                <dt className={heading}>This month</dt>
+                <dd className="text-xl font-bold">
+                  {data.paidThisMonth} of {data.monthlyCap}
+                </dd>
+              </div>
+            </dl>
+          )}
+
           <div className="flex flex-col gap-2">
             <h3 className={heading}>
               Joined through your invites{data.joined.length > 0 && ` · ${data.joined.length}`}
@@ -161,6 +186,7 @@ export function InviteFriendsSection() {
                         {j.fromTable && ' · from your private table'}
                       </span>
                     </div>
+                    <BonusStatus joined={j} rules={data} />
                   </li>
                 ))}
               </ul>
@@ -169,5 +195,19 @@ export function InviteFriendsSection() {
         </>
       )}
     </section>
+  );
+}
+
+/** Where a player's invite bonus stands, at the end of their line. */
+function BonusStatus({ joined, rules }: { joined: JoinedPlayerResponse; rules: InvitesResponse }) {
+  const text = bonusText(joined, rules);
+  if (!text) return null;
+  const paid = joined.bonus === 'PAID';
+  return (
+    <span
+      className={`ml-auto shrink-0 text-right text-[13px] ${paid ? 'font-semibold text-accent' : 'text-muted'}`}
+    >
+      {text}
+    </span>
   );
 }

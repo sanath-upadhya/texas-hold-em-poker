@@ -108,6 +108,7 @@ The app's own numbers (`metrics/AppMetrics`, gauges in `metrics/AppGauges`):
 | `holdem_hands_total{kind}` | Finished hands, `table` (public and private) or `practice` |
 | `holdem_logins_total{result}` | `success`, `wrong_password`, `unknown_user`, `password_too_long`, `locked`, `rate_limited` |
 | `holdem_signups_total`, `holdem_emails_total{kind,result}` | New accounts; verification and password reset emails `sent` or `failed` |
+| `holdem_invite_signups_total`, `holdem_invite_bonuses_total{result}` | New accounts that came through an invite; invite bonuses `paid`, `held`, `not_paid` (monthly cap) or `expired` |
 | `holdem_action_timeouts_total` | Players whose clock and time bank ran out |
 | `holdem_table_wait_seconds` | How long work waited for a table's thread (histogram) |
 | `holdem_table_leases_claimed_total`, `holdem_table_handoffs_total`, `holdem_bus_errors_total{what}` | Tables moving between servers; failed messages over Valkey |

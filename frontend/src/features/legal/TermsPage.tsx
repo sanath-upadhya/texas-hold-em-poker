@@ -35,6 +35,12 @@ export function TermsPage() {
             for the current amounts and how often). There's nothing to buy.
           </li>
           <li>
+            When someone you invited signs up and plays a few hands, you may get bonus chips (see
+            your profile for the current amount and limits). One bonus per real new player: inviting
+            yourself, or making accounts to collect bonuses, isn't allowed. We may hold, refuse or
+            take back bonuses we think are abused.
+          </li>
+          <li>
             Selling or buying chips or accounts, or offering anything of value for them, isn't
             allowed.
           </li>

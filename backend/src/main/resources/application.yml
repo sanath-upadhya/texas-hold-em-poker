@@ -141,6 +141,21 @@ app:
   admin:
     # The admin console: most chips one adjustment can add to or remove from a balance.
     max-chip-adjustment: 1000000
+  invites:
+    # The invite bonus: bonus-chips to the inviter once the new player has played hands-needed
+    # hands at public or private tables (not with the inviter) within wait-for of signing up. At
+    # most monthly-cap per inviter per calendar month (UTC). Sign-ups from the inviter's last login
+    # address, or ip-burst invite sign-ups from one address within ip-burst-window, are held for an
+    # admin. Address hashes are kept for ip-retention. bonus-enabled false = invites still make
+    # friends but pay nothing.
+    bonus-enabled: true
+    bonus-chips: 2000
+    hands-needed: 5
+    wait-for: 30d
+    monthly-cap: 10
+    ip-burst: 3
+    ip-burst-window: 24h
+    ip-retention: 90d
   friends:
     # Friend requests by username. A player has at most max-friends friends and
     # max-waiting-requests sent requests waiting for an answer; requests don't expire.

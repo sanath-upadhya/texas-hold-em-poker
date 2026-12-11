@@ -70,6 +70,14 @@ public class ChipTransactionEntity {
         return t;
     }
 
+    /** The invite bonus, naming the player who joined. */
+    public static ChipTransactionEntity inviteBonus(UserEntity user, long amount, String newPlayer) {
+        ChipTransactionEntity t = new ChipTransactionEntity(user, ChipTransactionType.INVITE_BONUS, amount,
+                user.getChipBalance(), null);
+        t.note = "Invited " + newPlayer;
+        return t;
+    }
+
     public Long getId() {
         return id;
     }
