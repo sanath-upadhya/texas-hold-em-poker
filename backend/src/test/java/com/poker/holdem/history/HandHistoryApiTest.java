@@ -226,7 +226,7 @@ class HandHistoryApiTest extends ApiTestBase {
     private String register(String username) throws Exception {
         String email = username + "@example.com";
         String started = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
-                {"username": "%s", "email": "%s", "password": "correct-horse"}""".formatted(username, email)))
+                {"username": "%s", "email": "%s", "password": "correct-horse", "acceptTerms": true}""".formatted(username, email)))
                 .andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString();
         String body = mvc.perform(post("/api/auth/register/verify").contentType(MediaType.APPLICATION_JSON).content("""

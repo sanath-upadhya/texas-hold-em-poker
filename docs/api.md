@@ -16,7 +16,7 @@ The backend serves a JSON REST API under `/api` and one WebSocket at `/ws`. This
 
 | Method and path | What it does |
 |---|---|
-| `POST /register` | Step 1 of sign-up: `username` (3–32 letters, digits or `_`), `email`, `password` (8–72 characters). Emails a 6-digit code; `202` with `registrationId` |
+| `POST /register` | Step 1 of sign-up: `username` (3–32 letters, digits or `_`), `email`, `password` (8–72 characters), `acceptTerms` (must be `true`: 18 or older and agrees to the Terms and Privacy policy; the version is stored with the account). Emails a 6-digit code; `202` with `registrationId` |
 | `POST /register/verify` | Step 2: `registrationId` and `code`. Creates the account (50,000 chips, random avatar) and logs in; `201` with the token and user |
 | `POST /register/resend` | A new code (at most one per 60 s and 5 per hour per address) |
 | `POST /login` | `login` (username or email) and `password`; `401` for any wrong combination, `403` if the account is locked, `429` with `retryAfterSeconds` after 10 failures for the account or 30 from the address in 15 minutes |
@@ -36,6 +36,7 @@ Codes last 10 minutes and allow 5 wrong tries.
 | `PUT /me/appear-offline` | Hide or show online status to friends |
 | `PUT /me/table-chat` | Show or hide table chat |
 | `PUT /me/tours/{tour}` | Remember that a guided tour (`lobby`, `table`, `practice`, `profile`, `history`, `leaderboard`) was finished or closed; `toursSeen` on the profile lists them. 404 for another id |
+| `PUT /me/terms` | Agree to the current Terms and Privacy policy; `termsAccepted` on the profile turns true (false = the app asks first) |
 | `POST /me/delete` | Delete the account (needs `password`). The row is anonymised and kept so history stays whole |
 | `GET /me/top-up`, `POST /me/top-up` | Whether a free top-up is available (and when the next one is), and take it |
 

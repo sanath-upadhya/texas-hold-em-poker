@@ -26,7 +26,7 @@ class LoggingApiTest extends ApiTestBase {
     void signUpAndLoginsAreLoggedWithoutSecrets(CapturedOutput output) throws Exception {
         ResultActions started = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"username": "logan", "email": "logan@example.com", "password": "secret-horse-1"}"""))
+                        {"username": "logan", "email": "logan@example.com", "password": "secret-horse-1", "acceptTerms": true}"""))
                 .andExpect(status().isAccepted());
         String id = JsonPath.read(started.andReturn().getResponse().getContentAsString(), "$.registrationId");
         String code = emails.lastCodeFor("logan@example.com");
@@ -90,6 +90,6 @@ class LoggingApiTest extends ApiTestBase {
 
     private ResultActions login(String login, String password) throws Exception {
         return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
-                {"login": "%s", "password": "%s"}""".formatted(login, password)));
+                {"login": "%s", "password": "%s", "acceptTerms": true}""".formatted(login, password)));
     }
 }

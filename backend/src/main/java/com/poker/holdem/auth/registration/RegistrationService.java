@@ -5,6 +5,7 @@ import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.PendingRegistrationResponse;
 import com.poker.holdem.auth.dto.RegisterRequest;
+import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.PendingRegistrationEntity;
 import com.poker.holdem.persistence.repository.PendingRegistrationRepository;
@@ -77,6 +78,7 @@ public class RegistrationService {
                 .orElseGet(() -> new PendingRegistrationEntity(UUID.randomUUID(), email, now));
         checkSendingLimits(registration, now);
         registration.update(username, passwordEncoder.encode(request.password()));
+        registration.acceptedTerms(LegalTerms.VERSION, now);
         PendingRegistrationResponse response = sendNewCode(registration, now);
         log.info("Sign-up started: user={} email={} registration={}",
                 username, LogValues.maskEmail(email), registration.getId());
@@ -110,7 +112,8 @@ public class RegistrationService {
 
         // Re-checks that the username and email are still free, then creates the user.
         AuthResponse response = authService.createAccount(
-                registration.getUsername(), registration.getEmail(), registration.getPasswordHash());
+                registration.getUsername(), registration.getEmail(), registration.getPasswordHash(),
+                registration.getTermsVersion(), registration.getTermsAcceptedAt());
         pending.delete(registration);
         return response;
     }

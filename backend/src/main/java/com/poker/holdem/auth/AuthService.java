@@ -14,6 +14,7 @@ import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
@@ -72,10 +73,12 @@ public class AuthService {
      * bonus and logs the user in. Called once the email address has been verified.
      */
     @Transactional
-    public AuthResponse createAccount(String username, String email, String passwordHash) {
+    public AuthResponse createAccount(String username, String email, String passwordHash,
+                                      String termsVersion, Instant termsAcceptedAt) {
         ensureAvailable(username, email);
         UserEntity user = new UserEntity(username, email, passwordHash,
                 Avatar.random(ThreadLocalRandom.current()));
+        user.acceptedTerms(termsVersion, termsAcceptedAt);
         long bonus = props.signupBonusChips();
         if (bonus > 0) {
             user.credit(bonus);
@@ -92,8 +95,9 @@ public class AuthService {
                     user, ChipTransactionType.BONUS, bonus, user.getChipBalance(), null));
         }
         AppMetrics.signUp();
-        log.info("Account created: user={} id={} email={} bonusChips={} avatar={}",
-                user.getUsername(), user.getId(), LogValues.maskEmail(user.getEmail()), bonus, user.getAvatar());
+        log.info("Account created: user={} id={} email={} bonusChips={} avatar={} terms={}",
+                user.getUsername(), user.getId(), LogValues.maskEmail(user.getEmail()), bonus, user.getAvatar(),
+                termsVersion);
         return authResponse(user);
     }
 

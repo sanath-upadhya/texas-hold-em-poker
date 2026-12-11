@@ -6,6 +6,7 @@ import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.chat.ChatMutes;
 import com.poker.holdem.friends.Friends;
 import com.poker.holdem.auth.dto.UserResponse;
+import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.PasswordResetRepository;
@@ -90,6 +91,19 @@ public class UserService {
         String username = find(userId).getUsername();
         if (users.markTourSeen(userId, tour.id()) > 0) {
             log.info("Tour seen: user={} tour={}", username, tour.id());
+        }
+        return UserResponse.from(find(userId));
+    }
+
+    /**
+     * Records that the user agreed to the current Terms and Privacy policy (the app's "Please
+     * accept" dialog, for accounts that haven't agreed to this version). Doing it twice is fine.
+     */
+    @Transactional
+    public UserResponse acceptTerms(UUID userId) {
+        String username = find(userId).getUsername();
+        if (users.acceptTerms(userId, LegalTerms.VERSION, clock.instant()) > 0) {
+            log.info("Terms accepted: user={} version={}", username, LegalTerms.VERSION);
         }
         return UserResponse.from(find(userId));
     }

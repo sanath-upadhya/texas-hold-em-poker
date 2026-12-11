@@ -331,7 +331,7 @@ class AdminConsoleApiTest extends ApiTestBase {
 
     private ResultActions register(String username, String email) throws Exception {
         String started = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
-                {"username": "%s", "email": "%s", "password": "correct-horse"}""".formatted(username, email)))
+                {"username": "%s", "email": "%s", "password": "correct-horse", "acceptTerms": true}""".formatted(username, email)))
                 .andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(started, "$.registrationId");

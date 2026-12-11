@@ -59,6 +59,20 @@ class RegistrationApiTest extends ApiTestBase {
     }
 
     @Test
+    void termsMustBeAccepted() throws Exception {
+        for (String accept : new String[] {"false", "null"}) {
+            mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"username": "alice", "email": "%s", "password": "correct-horse", "acceptTerms": %s}"""
+                    .formatted(EMAIL, accept)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.acceptTerms").value(
+                            "Please confirm you're 18 or older and agree to the Terms and Privacy policy"));
+        }
+        assertThat(emails.sent()).isEmpty();
+        assertThat(pending.findAll()).isEmpty();
+    }
+
+    @Test
     void alreadyRegisteredEmailIsRejectedImmediately() throws Exception {
         completeRegistration("alice", EMAIL);
         start("someone", "ALICE@example.com")
@@ -274,7 +288,7 @@ class RegistrationApiTest extends ApiTestBase {
 
     private ResultActions start(String username, String email) throws Exception {
         return mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
-                {"username": "%s", "email": "%s", "password": "correct-horse"}""".formatted(username, email)));
+                {"username": "%s", "email": "%s", "password": "correct-horse", "acceptTerms": true}""".formatted(username, email)));
     }
 
     private ResultActions verify(String id, String code) throws Exception {

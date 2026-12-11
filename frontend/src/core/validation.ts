@@ -22,8 +22,12 @@ export function validateRegistration(input: RegisterRequest): FieldErrors<Regist
   if (email) errors.email = email;
   const password = passwordError(input.password);
   if (password) errors.password = password;
+  if (!input.acceptTerms) errors.acceptTerms = TERMS_REQUIRED;
   return errors;
 }
+
+export const TERMS_REQUIRED =
+  "Please confirm you're 18 or older and agree to the Terms and Privacy policy";
 
 export function validateEmail(email: string): string | undefined {
   return EMAIL_PATTERN.test(email.trim()) ? undefined : 'Enter a valid email address';

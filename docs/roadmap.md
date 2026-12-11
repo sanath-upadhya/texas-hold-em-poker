@@ -4,7 +4,7 @@ As of 8 December 2026.
 
 ## Built
 
-Accounts with emailed codes, forgot password and account deletion; profiles and avatars; the game engine with tables shared across backends; public tables by stake level with Normal and Turbo clocks; showdown choices; chip top-ups; practice tables against bots; private tables with invite links and invites by username; hand history; leaderboard; friends with online status and "appear offline"; table chat with mutes; guided tours of the main pages for new players; roles, the analytics dashboard and the admin console; bots that tune themselves nightly and a trained model pipeline; centralised logs; the footer and terms page.
+Accounts with emailed codes, forgot password and account deletion; profiles and avatars; the game engine with tables shared across backends; public tables by stake level with Normal and Turbo clocks; showdown choices; chip top-ups; practice tables against bots; private tables with invite links and invites by username; hand history; leaderboard; friends with online status and "appear offline"; table chat with mutes; guided tours of the main pages for new players; roles, the analytics dashboard and the admin console; bots that tune themselves nightly and a trained model pipeline; centralised logs; the footer, Terms and Privacy policy with consent at sign-up.
 
 ## Still to do
 
@@ -21,4 +21,4 @@ The stack is built for running on one machine. A review on 6 December 2026 found
 | Gap | Why it matters | What to do |
 |---|---|---|
 | OpenBao's unseal key is on the same machine (root-only folder; no root token is kept) | Root on the machine can read every secret | Auto-unseal with a cloud KMS, TLS on OpenBao |
-| Terms page is a placeholder; no privacy policy or consent at sign-up | Required before taking real users' data | Write both and ask for consent at registration |
+| The Terms and Privacy policy have no contact email yet | GDPR needs a way to reach the site's operator | Set `CONTACT_EMAIL` in `frontend/src/core/legal/legal.ts` |

@@ -1,7 +1,9 @@
 package com.poker.holdem.auth.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -19,10 +21,15 @@ public record RegisterRequest(
         // BCrypt only uses the first 72 bytes; AuthService also checks the byte length.
         @NotBlank
         @Size(min = 8, max = 72)
-        String password) {
+        String password,
+
+        // The sign-up form's "I'm 18 or older and agree to the Terms and Privacy policy" box.
+        @NotNull(message = "Please confirm you're 18 or older and agree to the Terms and Privacy policy")
+        @AssertTrue(message = "Please confirm you're 18 or older and agree to the Terms and Privacy policy")
+        Boolean acceptTerms) {
 
     @Override
     public String toString() {
-        return "RegisterRequest[username=" + username + ", email=" + email + ", password=***]";
+        return "RegisterRequest[username=" + username + ", email=" + email + ", password=***, acceptTerms=" + acceptTerms + "]";
     }
 }

@@ -75,6 +75,15 @@ public class UserController {
     }
 
     /**
+     * The user agrees to the current Terms and Privacy policy ({@code termsAccepted} turns true).
+     * Sign-up records it already; this is for accounts asked to accept a newer version.
+     */
+    @PutMapping("/me/terms")
+    public UserResponse acceptTerms(@AuthenticationPrincipal Jwt jwt) {
+        return userService.acceptTerms(userId(jwt));
+    }
+
+    /**
      * Changes the logged-in user's password. The current password must be given; a wrong one is a
      * field error on {@code currentPassword} (400, not 401, so the app doesn't sign the user out).
      */

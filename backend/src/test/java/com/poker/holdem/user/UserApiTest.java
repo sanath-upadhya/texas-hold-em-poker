@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.repository.UserRepository;
+import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.support.ApiTestBase;
 import java.util.Arrays;
 import java.util.List;
@@ -23,6 +24,8 @@ class UserApiTest extends ApiTestBase {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired jakarta.persistence.EntityManager entityManager;
 
     @Test
     void newAccountGetsAPresetAvatar() throws Exception {
@@ -146,7 +149,7 @@ class UserApiTest extends ApiTestBase {
 
     private ResultActions login(String login, String password) throws Exception {
         return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
-                {"login": "%s", "password": "%s"}""".formatted(login, password)));
+                {"login": "%s", "password": "%s", "acceptTerms": true}""".formatted(login, password)));
     }
 
     private ResultActions updateAvatar(String token, String avatarJson) throws Exception {
@@ -195,13 +198,52 @@ class UserApiTest extends ApiTestBase {
         mvc.perform(put("/api/users/me/tours/lobby")).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void newAccountHasAcceptedTheCurrentTerms() throws Exception {
+        String body = register("alice", "alice@example.com").andReturn().getResponse().getContentAsString();
+
+        assertThat((Boolean) JsonPath.read(body, "$.user.termsAccepted")).isTrue();
+        var alice = users.findByUsernameIgnoreCase("alice").orElseThrow();
+        assertThat(alice.getTermsVersion()).isEqualTo(LegalTerms.VERSION);
+        assertThat(alice.getTermsAcceptedAt()).isEqualTo(clock.instant());
+    }
+
+    @Test
+    void accountFromBeforeTheTermsAcceptsThemOnce() throws Exception {
+        String token = token(register("alice", "alice@example.com"));
+        jdbc.update("update users set terms_version = null, terms_accepted_at = null where username = 'alice'");
+        entityManager.clear();
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.termsAccepted").value(false));
+        long version = users.findByUsernameIgnoreCase("alice").orElseThrow().getVersion();
+
+        acceptTerms(token).andExpect(status().isOk()).andExpect(jsonPath("$.termsAccepted").value(true));
+        var acceptedAt = users.findByUsernameIgnoreCase("alice").orElseThrow().getTermsAcceptedAt();
+        clock.advance(java.time.Duration.ofMinutes(5));
+        acceptTerms(token).andExpect(status().isOk()).andExpect(jsonPath("$.termsAccepted").value(true));
+
+        var alice = users.findByUsernameIgnoreCase("alice").orElseThrow();
+        assertThat(alice.getTermsVersion()).isEqualTo(LegalTerms.VERSION);
+        assertThat(alice.getTermsAcceptedAt()).isEqualTo(acceptedAt);
+        assertThat(alice.getVersion()).isEqualTo(version);
+    }
+
+    @Test
+    void acceptingTermsNeedsALogin() throws Exception {
+        mvc.perform(put("/api/users/me/terms")).andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions acceptTerms(String token) throws Exception {
+        return mvc.perform(put("/api/users/me/terms").header("Authorization", "Bearer " + token));
+    }
+
     private ResultActions tourSeen(String token, String tour) throws Exception {
         return mvc.perform(put("/api/users/me/tours/" + tour).header("Authorization", "Bearer " + token));
     }
 
     private ResultActions register(String username, String email) throws Exception {
         String started = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
-                {"username": "%s", "email": "%s", "password": "correct-horse"}""".formatted(username, email)))
+                {"username": "%s", "email": "%s", "password": "correct-horse", "acceptTerms": true}""".formatted(username, email)))
                 .andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(started, "$.registrationId");

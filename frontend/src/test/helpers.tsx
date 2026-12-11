@@ -19,6 +19,7 @@ export const alice = {
   showTableChat: true,
   // An account from before the tours: the lobby tour doesn't start by itself.
   toursSeen: ['lobby', 'table'] as string[],
+  termsAccepted: true,
 };
 
 export function authResponse(user = alice) {

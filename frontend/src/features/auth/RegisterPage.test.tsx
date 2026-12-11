@@ -1,14 +1,19 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { json, mockFetch, pendingResponse, renderApp } from '../../test/helpers';
 
 async function fillForm(
   user: ReturnType<typeof renderApp>['user'],
-  values = { username: 'alice', email: 'alice@example.com', password: 'correct-horse' },
+  values: { username: string; email: string; password: string; acceptTerms?: boolean } = {
+    username: 'alice',
+    email: 'alice@example.com',
+    password: 'correct-horse',
+  },
 ) {
   await user.type(screen.getByLabelText('Username'), values.username);
   await user.type(screen.getByLabelText('Email'), values.email);
   await user.type(screen.getByLabelText('Password'), values.password);
+  if (values.acceptTerms !== false) await user.click(screen.getByRole('checkbox'));
   await user.click(screen.getByRole('button', { name: 'Create account' }));
 }
 
@@ -24,6 +29,58 @@ describe('RegisterPage', () => {
     expect(router.state.location.pathname).toBe('/register/verify');
     expect(services.auth.getState().token).toBeNull();
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('sends the Terms agreement with the details', async () => {
+    const fetch = mockFetch(() => json(202, pendingResponse()));
+    const { user } = renderApp('/register');
+
+    await fillForm(user);
+
+    await screen.findByRole('heading', { name: 'Check your email' });
+    const [, init] = fetch.mock.calls[0];
+    expect(JSON.parse(String(init?.body))).toEqual({
+      username: 'alice',
+      email: 'alice@example.com',
+      password: 'correct-horse',
+      acceptTerms: true,
+    });
+  });
+
+  it('needs the Terms box ticked before calling the server', async () => {
+    const fetch = mockFetch(() => json(202, pendingResponse()));
+    const { user } = renderApp('/register');
+
+    await fillForm(user, {
+      username: 'alice',
+      email: 'alice@example.com',
+      password: 'correct-horse',
+      acceptTerms: false,
+    });
+
+    const box = screen.getByRole('checkbox', {
+      name: "I'm 18 or older and agree to the Terms and Conditions and Privacy policy.",
+    });
+    expect(box).toHaveAccessibleDescription(
+      "Please confirm you're 18 or older and agree to the Terms and Privacy policy",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+
+    await user.click(box);
+    expect(box).not.toHaveAccessibleDescription();
+  });
+
+  it('links to the Terms and Privacy policy in a new tab', () => {
+    renderApp('/register');
+    const form = screen.getByRole('checkbox').closest('div')!.parentElement!;
+    expect(within(form).getByRole('link', { name: 'Terms and Conditions' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+    expect(within(form).getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    );
   });
 
   it('shows the wait time when codes are being requested too often', async () => {

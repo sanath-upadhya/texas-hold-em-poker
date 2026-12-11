@@ -23,7 +23,7 @@ class OpenApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.paths['/api/users/me'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/users/me/avatar'].put").exists())
                 .andExpect(jsonPath("$.components.schemas.Avatar.enum.length()").value(16))
-                .andExpect(jsonPath("$.components.schemas.UserResponse.required.length()").value(10))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.required.length()").value(11))
                 .andExpect(jsonPath("$.components.schemas.AuthResponse.required.length()").value(4));
     }
 }
