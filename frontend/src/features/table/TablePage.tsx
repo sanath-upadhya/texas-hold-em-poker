@@ -730,11 +730,13 @@ function Felt({
 
   // From md up the felt is sized by the window's height too, so your cards and the action
   // buttons (about 300 px with the header) stay on screen: never under 640 px wide (nine seats
-  // fit), at most 1120 px.
+  // fit), at most 1120 px. On phones the side seats of 8 and 9 seat tables would hang past the
+  // screen edge, so below md a seat never sits closer to the edge than half its width
+  // (--seat-inset; 0 from md up, where the page padding has room).
   return (
     <div
       data-tour="felt"
-      className="relative mx-auto aspect-[3/4] w-full max-w-[480px] md:aspect-[16/9] md:w-[min(100%,max(640px,calc((100dvh_-_300px)*16/9)))] md:max-w-[1120px]"
+      className="relative mx-auto aspect-[3/4] w-full max-w-[480px] [--seat-inset:42px] md:aspect-[16/9] md:[--seat-inset:0px] md:w-[min(100%,max(640px,calc((100dvh_-_300px)*16/9)))] md:max-w-[1120px]"
     >
       <div
         className="absolute inset-[9%] rounded-[50%] border-[10px] border-[#0b1f14] bg-[radial-gradient(ellipse_at_50%_45%,var(--color-felt-light)_0%,var(--color-felt-dark)_72%)] shadow-[0_0_0_2px_var(--color-border),inset_0_0_30px_rgba(0,0,0,.45),0_20px_40px_rgba(0,0,0,.5)]"
@@ -785,7 +787,10 @@ function Felt({
             )}
             <div
               className="absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${x}%`, top: `${y}%` }}
+              style={{
+                left: `clamp(var(--seat-inset), ${x}%, calc(100% - var(--seat-inset)))`,
+                top: `${y}%`,
+              }}
             >
               {player && said.has(player.name) && (
                 <SeatBubble x={x} text={said.get(player.name)!} />
