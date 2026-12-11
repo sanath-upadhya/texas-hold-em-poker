@@ -12,6 +12,8 @@ import com.poker.holdem.auth.dto.ResendResetCodeRequest;
 import com.poker.holdem.auth.dto.ResetPasswordRequest;
 import com.poker.holdem.auth.registration.RegistrationService;
 import com.poker.holdem.auth.reset.PasswordResetService;
+import com.poker.holdem.invites.InviteBonuses;
+import com.poker.holdem.invites.IpHasher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -28,19 +30,26 @@ public class AuthController {
     private final AuthService authService;
     private final RegistrationService registrationService;
     private final PasswordResetService passwordResetService;
+    private final InviteBonuses inviteBonuses;
+    private final IpHasher ipHasher;
 
     public AuthController(AuthService authService, RegistrationService registrationService,
-                          PasswordResetService passwordResetService) {
+                          PasswordResetService passwordResetService, InviteBonuses inviteBonuses,
+                          IpHasher ipHasher) {
         this.authService = authService;
         this.registrationService = registrationService;
         this.passwordResetService = passwordResetService;
+        this.inviteBonuses = inviteBonuses;
+        this.ipHasher = ipHasher;
     }
 
     /** Step 1 of registration: emails a 6-digit code. No account exists yet. */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public PendingRegistrationResponse register(@Valid @RequestBody RegisterRequest request) {
-        return registrationService.start(request);
+    public PendingRegistrationResponse register(@Valid @RequestBody RegisterRequest request,
+                                                HttpServletRequest http) {
+        // The address (as a keyed hash) is only kept for sign-ups through an invite.
+        return registrationService.start(request, ipHasher.hash(http.getRemoteAddr()));
     }
 
     /** Step 2: with the right code (within 10 minutes) the account is created and logged in. */
@@ -86,6 +95,9 @@ public class AuthController {
      */
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return authService.login(request, http.getRemoteAddr());
+        AuthResponse response = authService.login(request, http.getRemoteAddr());
+        // For the invite bonus: a later sign-up from the same address as its inviter is held.
+        inviteBonuses.rememberLogin(response.user().id(), ipHasher.hash(http.getRemoteAddr()));
+        return response;
     }
 }

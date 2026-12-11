@@ -69,14 +69,29 @@ export const chatMutes: { list: unknown[] } = { list: [] };
  * What `GET /api/invites` answers in every test (the profile's Invite friends card loads it).
  * Reset by each `mockFetch`; a test can set it after.
  */
-export const personalInvites: { response: { code: string; joined: unknown[] } } = {
-  response: { code: 'K7QM42AB', joined: [] },
+export const personalInvites: { response: Record<string, unknown>; notices: unknown[] } = {
+  response: {},
+  notices: [],
 };
+
+const RULES = { bonusChips: 2000, handsNeeded: 5 };
+export function invitesResponse(overrides: Record<string, unknown> = {}) {
+  return {
+    code: 'K7QM42AB',
+    joined: [],
+    ...RULES,
+    monthlyCap: 10,
+    paidThisMonth: 0,
+    earnedChips: 0,
+    ...overrides,
+  };
+}
 
 /** Replaces fetch; each call is answered by `handler`. Returns the mock to inspect calls. */
 export function mockFetch(handler: Handler) {
   chatMutes.list = [];
-  personalInvites.response = { code: 'K7QM42AB', joined: [] };
+  personalInvites.response = invitesResponse();
+  personalInvites.notices = [];
   const fn = vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
     const get = (init.method ?? 'GET') === 'GET';
     return Promise.resolve(
@@ -84,7 +99,9 @@ export function mockFetch(handler: Handler) {
         ? json(200, chatMutes.list)
         : String(input) === '/api/invites' && get
           ? json(200, personalInvites.response)
-          : handler(String(input), init),
+          : String(input) === '/api/invites/notices' && get
+            ? json(200, { notices: personalInvites.notices, ...RULES })
+            : handler(String(input), init),
     );
   });
   vi.stubGlobal('fetch', fn);

@@ -68,7 +68,7 @@ public class RegistrationService {
      * code, subject to the sending limits).
      */
     @Transactional
-    public PendingRegistrationResponse start(RegisterRequest request) {
+    public PendingRegistrationResponse start(RegisterRequest request, String ipHash) {
         String username = request.username().trim();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (request.password().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
@@ -86,6 +86,7 @@ public class RegistrationService {
         checkSendingLimits(registration, now);
         registration.update(username, passwordEncoder.encode(request.password()));
         registration.acceptedTerms(LegalTerms.VERSION, now);
+        registration.signedUpFrom(inviteCode != null || request.tableInviteCode() != null ? ipHash : null);
         registration.invitedWith(inviteCode == null ? null : Invites.normalize(inviteCode),
                 blankToNull(request.tableInviteCode()) == null ? null : Invites.normalize(request.tableInviteCode()));
         PendingRegistrationResponse response = sendNewCode(registration, now);
@@ -123,7 +124,8 @@ public class RegistrationService {
         AuthResponse response = authService.createAccount(
                 registration.getUsername(), registration.getEmail(), registration.getPasswordHash(),
                 registration.getTermsVersion(), registration.getTermsAcceptedAt());
-        invites.recordSignUp(response.user().id(), registration.getInviteCode(), registration.getTableInviteCode());
+        invites.recordSignUp(response.user().id(), registration.getInviteCode(), registration.getTableInviteCode(),
+                registration.getSignupIpHash());
         pending.delete(registration);
         return response;
     }

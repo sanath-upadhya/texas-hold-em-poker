@@ -114,6 +114,8 @@ export function chipChangeText(c: AdminChipChangeResponse): string {
       return 'Admin adjustment';
     case 'TOP_UP':
       return 'Free top-up';
+    case 'INVITE_BONUS':
+      return 'Invite bonus';
     case 'BONUS':
       return 'Sign-up bonus';
     case 'DEPOSIT':

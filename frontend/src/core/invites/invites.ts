@@ -1,3 +1,5 @@
+import type { InvitesResponse, JoinedPlayerResponse } from '../api/types';
+
 /**
  * Personal invite links: `/invite/{code}`. A signed-out visitor's code is remembered in this
  * browser for a week, so it still counts if they close the tab and sign up later (or open the
@@ -55,5 +57,27 @@ export function clearPendingPersonalInvite(): void {
     localStorage.removeItem(PENDING_KEY);
   } catch {
     // Nothing to clear.
+  }
+}
+
+const chips = new Intl.NumberFormat('en-US');
+
+/** Where a player's invite bonus stands, for the profile's list (null = nothing to say). */
+export function bonusText(j: JoinedPlayerResponse, rules: InvitesResponse): string | null {
+  switch (j.bonus) {
+    case 'PAID':
+      return `+${chips.format(j.bonusChips ?? 0)} chips`;
+    case 'WAITING':
+      return rules.bonusChips > 0 ? `${j.handsPlayed} of ${rules.handsNeeded} hands` : null;
+    case 'HELD':
+      return 'Bonus being checked';
+    case 'EXPIRED':
+      return 'No bonus: not enough hands in time';
+    case 'NOT_PAID':
+      if (j.reason === 'BONUS_OFF') return null;
+      if (j.reason === 'CAP') return 'No bonus: monthly limit reached';
+      return 'No bonus';
+    default:
+      return null;
   }
 }

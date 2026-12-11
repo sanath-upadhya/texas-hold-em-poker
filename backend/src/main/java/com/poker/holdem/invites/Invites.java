@@ -1,6 +1,7 @@
 package com.poker.holdem.invites;
 
 import com.poker.holdem.friends.Friends;
+import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.persistence.entity.Avatar;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
@@ -42,17 +43,27 @@ public class Invites {
     /** Who a code invites you from, for the sign-up page; {@code tableName} only for a table link. */
     public record Inviter(UUID id, String username, Avatar avatar, String tableName, Long tableId, Source source) {}
 
-    /** A player who signed up through your invite; {@code username} null for a deleted account. */
-    public record Joined(String username, Avatar avatar, Instant joinedAt, Source source) {}
+    /**
+     * A player who signed up through your invite ({@code username} null for a deleted account), with
+     * the bonus: its state and reason (see {@code V36__invite_bonus.sql}), hands counted so far and
+     * chips paid.
+     */
+    public record Joined(String username, Avatar avatar, Instant joinedAt, Source source, String state,
+                         String reason, int hands, Long bonusChips) {}
+
+    /** A lobby notice for the inviter: someone {@code JOINED}, or their bonus was {@code PAID}. */
+    public record Notice(String kind, String username, Avatar avatar, Instant at, Long chips) {}
 
     private final JdbcClient jdbc;
     private final Friends friends;
+    private final InviteBonuses bonuses;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    public Invites(JdbcClient jdbc, Friends friends, Clock clock) {
+    public Invites(JdbcClient jdbc, Friends friends, InviteBonuses bonuses, Clock clock) {
         this.jdbc = jdbc;
         this.friends = friends;
+        this.bonuses = bonuses;
         this.clock = clock;
     }
 
@@ -110,7 +121,7 @@ public class Invites {
      * code; codes that no longer work are ignored (the account is made either way).
      */
     @Transactional
-    public void recordSignUp(UUID newPlayer, String inviteCode, String tableInviteCode) {
+    public void recordSignUp(UUID newPlayer, String inviteCode, String tableInviteCode, String signupIpHash) {
         Optional<Inviter> inviter = Optional.ofNullable(inviteCode).flatMap(this::lookup)
                 .or(() -> Optional.ofNullable(tableInviteCode).flatMap(this::lookup));
         if (inviter.isEmpty()) {
@@ -130,6 +141,8 @@ public class Invites {
                 .param("table", from.tableId(), java.sql.Types.BIGINT)
                 .param("now", Timestamp.from(clock.instant())).update();
         friends.befriendInvited(from.id(), newPlayer);
+        bonuses.checkSignUp(newPlayer, from.id(), signupIpHash);
+        AppMetrics.inviteSignUp();
         log.info("Signed up from invite: user={} inviter={} source={}", newPlayer, from.id(), from.source());
     }
 
@@ -137,7 +150,8 @@ public class Invites {
     @Transactional(readOnly = true)
     public List<Joined> joined(UUID inviter) {
         return jdbc.sql("""
-                SELECT u.username, u.avatar, u.deleted_at IS NOT NULL AS deleted, r.created_at, r.source
+                SELECT u.username, u.avatar, u.deleted_at IS NOT NULL AS deleted, r.created_at, r.source,
+                       r.state, r.reason, r.hands_counted, r.bonus_chips
                 FROM referrals r JOIN users u ON u.id = r.invitee_id
                 WHERE r.inviter_id = :me
                 ORDER BY r.created_at DESC
@@ -145,9 +159,40 @@ public class Invites {
                 .query((rs, i) -> {
                     boolean deleted = rs.getBoolean("deleted");
                     return new Joined(deleted ? null : rs.getString("username"), deleted ? null : avatar(rs),
-                            rs.getTimestamp("created_at").toInstant(), Source.valueOf(rs.getString("source")));
+                            rs.getTimestamp("created_at").toInstant(), Source.valueOf(rs.getString("source")),
+                            rs.getString("state"), rs.getString("reason"), rs.getInt("hands_counted"),
+                            rs.getObject("bonus_chips", Long.class));
                 })
                 .list();
+    }
+
+    /** The inviter's lobby notices not dismissed yet, newest first (deleted accounts left out). */
+    @Transactional(readOnly = true)
+    public List<Notice> notices(UUID inviter) {
+        return jdbc.sql("""
+                SELECT 'PAID' AS kind, u.username, u.avatar, r.decided_at AS at, r.bonus_chips
+                FROM referrals r JOIN users u ON u.id = r.invitee_id
+                WHERE r.inviter_id = :me AND r.state = 'PAID' AND NOT r.paid_seen AND u.deleted_at IS NULL
+                UNION ALL
+                SELECT 'JOINED', u.username, u.avatar, r.created_at, NULL
+                FROM referrals r JOIN users u ON u.id = r.invitee_id
+                WHERE r.inviter_id = :me AND NOT r.joined_seen AND u.deleted_at IS NULL
+                  AND NOT (r.state = 'PAID' AND NOT r.paid_seen)
+                ORDER BY at DESC
+                LIMIT 20
+                """).param("me", inviter)
+                .query((rs, i) -> new Notice(rs.getString("kind"), rs.getString("username"), avatar(rs),
+                        rs.getTimestamp("at").toInstant(), rs.getObject("bonus_chips", Long.class)))
+                .list();
+    }
+
+    /** Dismisses all the inviter's lobby notices. */
+    @Transactional
+    public void dismissNotices(UUID inviter) {
+        jdbc.sql("""
+                UPDATE referrals SET joined_seen = TRUE, paid_seen = paid_seen OR state = 'PAID'
+                WHERE inviter_id = :me AND (NOT joined_seen OR (state = 'PAID' AND NOT paid_seen))
+                """).param("me", inviter).update();
     }
 
     /** A deleted account's link stops working (its referrals stay, shown as "Deleted player"). */

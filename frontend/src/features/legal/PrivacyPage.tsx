@@ -31,7 +31,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Social:</strong> friend requests and friends, private table invitations and
-            memberships, table chat messages you write, and the players you mute.
+            memberships, who invited you or whom you invited, table chat messages you write, and the
+            players you mute.
           </li>
           <li>
             <strong>Activity:</strong> when you were last active (to show friends whether you're
@@ -58,7 +59,9 @@ export function PrivacyPage() {
           <li>
             <strong>To keep the site secure, fair and working</strong> (our legitimate interests,
             Art. 6(1)(f)): request logs, limits on failed sign-ins by account and IP address,
-            spotting cheating and abuse, moderation, backups, and fixing errors.
+            spotting cheating and abuse (for invite bonuses we compare scrambled copies of the IP
+            address you signed up from and last signed in from, never the address itself),
+            moderation, backups, and fixing errors.
           </li>
           <li>
             <strong>To improve the computer players</strong> (our legitimate interests): records of
@@ -116,6 +119,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Request logs:</strong> about 14 days.
+          </li>
+          <li>
+            <strong>Scrambled IP addresses for invite bonuses:</strong> 90 days.
           </li>
           <li>
             <strong>Anonymised hand records for the bots:</strong> 90 days for practice hands.

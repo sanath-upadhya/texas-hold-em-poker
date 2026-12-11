@@ -7,6 +7,7 @@ import {
   json,
   mockFetch,
   pendingResponse,
+  invitesResponse,
   personalInvites,
   renderApp,
   validSession,
@@ -139,17 +140,38 @@ describe('invite links', () => {
         if (url === '/api/friends')
           return json(200, { pollSeconds: 30, friends: [], received: [], sent: [] });
         if (url === '/api/invites/code' && init.method === 'POST')
-          return json(200, { code: 'NEWCODE2', joined: [] });
+          return json(200, invitesResponse({ code: 'NEWCODE2' }));
         return json(404, {});
       }),
     );
-    personalInvites.response = {
-      code: 'K7QM42AB',
+    const joined = (o: Record<string, unknown>) => ({
+      fromTable: false,
+      bonus: 'WAITING',
+      reason: null,
+      handsPlayed: 0,
+      bonusChips: null,
+      ...o,
+    });
+    personalInvites.response = invitesResponse({
+      paidThisMonth: 1,
+      earnedChips: 2000,
       joined: [
-        { username: 'bob', avatar: 'OWL', joinedAt: '2026-12-10T12:00:00Z', fromTable: false },
-        { username: null, avatar: null, joinedAt: '2026-12-01T12:00:00Z', fromTable: true },
+        joined({
+          username: 'bob',
+          avatar: 'OWL',
+          joinedAt: '2026-12-10T12:00:00Z',
+          handsPlayed: 3,
+        }),
+        joined({
+          username: 'erin',
+          avatar: 'CAT',
+          joinedAt: '2026-12-05T12:00:00Z',
+          bonus: 'PAID',
+          bonusChips: 2000,
+        }),
+        joined({ username: null, avatar: null, joinedAt: '2026-12-01T12:00:00Z', fromTable: true }),
       ],
-    };
+    });
     const { user } = renderApp('/profile', validSession());
 
     expect(await screen.findByLabelText('Your invite link')).toHaveValue(
@@ -159,12 +181,46 @@ describe('invite links', () => {
     expect(screen.getByText('bob')).toBeInTheDocument();
     expect(screen.getByText('Deleted player')).toBeInTheDocument();
     expect(screen.getByText(/from your private table/)).toBeInTheDocument();
+    expect(screen.getByText('3 of 5 hands')).toBeInTheDocument();
+    expect(screen.getByText('+2,000 chips')).toBeInTheDocument();
+    expect(screen.getByText('1 of 10')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'New link' }));
     await user.click(screen.getByRole('button', { name: 'Make a new link' }));
     expect(await screen.findByText('NEWCODE2')).toBeInTheDocument();
     expect(
       fetch.mock.calls.some(([u, i]) => u === '/api/invites/code' && i?.method === 'POST'),
+    ).toBe(true);
+  });
+
+  it('tells the inviter in the lobby who joined and which bonuses were paid, until dismissed', async () => {
+    const fetch = mockFetch(
+      withLobby((url, init) => {
+        if (url === '/api/users/me') return json(200, alice);
+        if (url === '/api/friends')
+          return json(200, { pollSeconds: 30, friends: [], received: [], sent: [] });
+        if (url === '/api/invites/notices/dismiss' && init.method === 'POST')
+          return new Response(null, { status: 204 });
+        return json(404, {});
+      }),
+    );
+    personalInvites.notices = [
+      { kind: 'PAID', username: 'bob', avatar: 'OWL', at: '2026-12-11T10:00:00Z', chips: 2000 },
+      { kind: 'JOINED', username: 'carol', avatar: 'CAT', at: '2026-12-11T09:00:00Z', chips: null },
+    ];
+    const { user } = renderApp('/lobby', validSession());
+
+    const news = await screen.findByRole('region', { name: 'Invite news' });
+    expect(news).toHaveTextContent('+2,000 chips. bob played their first 5 hands.');
+    expect(news).toHaveTextContent(
+      "carol joined from your invite. You're friends now. You'll get 2,000 chips once they've played 5 hands.",
+    );
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await expect.poll(() => screen.queryByRole('region', { name: 'Invite news' })).toBeNull();
+    expect(
+      fetch.mock.calls.some(
+        ([u, i]) => u === '/api/invites/notices/dismiss' && i?.method === 'POST',
+      ),
     ).toBe(true);
   });
 });

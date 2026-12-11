@@ -452,6 +452,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/invites/notices/dismiss': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['dismissInviteNotices'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/invites/code': {
     parameters: {
       query?: never;
@@ -972,6 +988,22 @@ export interface paths {
       cookie?: never;
     };
     get: operations['myInvites'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/invites/notices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['inviteNotices'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1596,6 +1628,16 @@ export interface components {
     InvitesResponse: {
       code: string;
       joined: components['schemas']['JoinedPlayerResponse'][];
+      /** Format: int64 */
+      bonusChips: number;
+      /** Format: int32 */
+      handsNeeded: number;
+      /** Format: int32 */
+      monthlyCap: number;
+      /** Format: int32 */
+      paidThisMonth: number;
+      /** Format: int64 */
+      earnedChips: number;
     };
     JoinedPlayerResponse: {
       username: string | null;
@@ -1603,6 +1645,13 @@ export interface components {
       /** Format: date-time */
       joinedAt: string;
       fromTable: boolean;
+      /** @enum {string} */
+      bonus: 'WAITING' | 'PAID' | 'HELD' | 'NOT_PAID' | 'EXPIRED';
+      reason: string | null;
+      /** Format: int32 */
+      handsPlayed: number;
+      /** Format: int64 */
+      bonusChips: number | null;
     };
     FriendRequestRequest: {
       username: string;
@@ -1737,7 +1786,7 @@ export interface components {
       /** Format: int64 */
       id: number;
       /** @enum {string} */
-      type: 'DEPOSIT' | 'BUY_IN' | 'CASH_OUT' | 'BONUS' | 'ADJUSTMENT' | 'TOP_UP';
+      type: 'DEPOSIT' | 'BUY_IN' | 'CASH_OUT' | 'BONUS' | 'ADJUSTMENT' | 'TOP_UP' | 'INVITE_BONUS';
       /** Format: int64 */
       amount: number;
       /** Format: int64 */
@@ -2092,6 +2141,23 @@ export interface components {
       endsAt: string;
       entries: components['schemas']['LeaderboardEntryResponse'][];
       you: components['schemas']['LeaderboardEntryResponse'];
+    };
+    InviteNoticeResponse: {
+      /** @enum {string} */
+      kind: 'JOINED' | 'PAID';
+      username: string;
+      avatar: components['schemas']['Avatar'];
+      /** Format: date-time */
+      at: string;
+      /** Format: int64 */
+      chips: number | null;
+    };
+    InviteNoticesResponse: {
+      notices: components['schemas']['InviteNoticeResponse'][];
+      /** Format: int64 */
+      bonusChips: number;
+      /** Format: int32 */
+      handsNeeded: number;
     };
     InviterResponse: {
       username: string;
@@ -3072,6 +3138,24 @@ export interface operations {
       };
     };
   };
+  dismissInviteNotices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   newPersonalInviteCode: {
     parameters: {
       query?: never;
@@ -3828,6 +3912,26 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['InvitesResponse'];
+        };
+      };
+    };
+  };
+  inviteNotices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['InviteNoticesResponse'];
         };
       };
     };
