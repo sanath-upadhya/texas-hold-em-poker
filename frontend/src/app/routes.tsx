@@ -12,6 +12,7 @@ import { HistoryPage } from '../features/history/HistoryPage';
 import { LeaderboardPage } from '../features/leaderboard/LeaderboardPage';
 import { LobbyPage } from '../features/lobby/LobbyPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
+import { PrivacyPage } from '../features/legal/PrivacyPage';
 import { TermsPage } from '../features/legal/TermsPage';
 import { PracticePage } from '../features/practice/PracticePage';
 import { CreatePrivateTablePage } from '../features/private/CreatePrivateTablePage';
@@ -73,6 +74,7 @@ export const routes: RouteObject[] = [
       },
       // Public: linked from the footer, readable signed in or out.
       { path: '/terms', element: <TermsPage /> },
+      { path: '/privacy', element: <PrivacyPage /> },
       { path: '*', element: <Navigate to="/lobby" replace /> },
     ],
   },

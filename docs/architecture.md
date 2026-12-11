@@ -104,7 +104,7 @@ frontend/src/
 | `/profile` | Avatar, password, friends, table chat settings, appear offline, Help (guided tours), delete account, staff tools |
 | `/analytics` | Site numbers (Analytics and Admin roles) |
 | `/admin`, `/admin/users/:username` | Players, Bots, Deploy and Activity log tabs (Admin role) |
-| `/rules`, `/terms` | How to play; terms and conditions |
+| `/rules`, `/terms`, `/privacy` | How to play; Terms and Conditions; Privacy policy (public; text in `features/legal/`, shared facts in `core/legal/legal.ts`) |
 
 ### Design
 

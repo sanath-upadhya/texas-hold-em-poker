@@ -130,7 +130,7 @@ class TopUpApiTest extends ApiTestBase {
     /** Full two-step registration as alice; returns the access token. */
     private String register() throws Exception {
         String started = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
-                {"username": "alice", "email": "%s", "password": "correct-horse"}""".formatted(EMAIL)))
+                {"username": "alice", "email": "%s", "password": "correct-horse", "acceptTerms": true}""".formatted(EMAIL)))
                 .andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString();
         String body = mvc.perform(post("/api/auth/register/verify").contentType(MediaType.APPLICATION_JSON).content("""

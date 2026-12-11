@@ -39,8 +39,8 @@ erDiagram
 
 | Table | What it holds |
 |---|---|
-| `users` | Username, email, BCrypt password hash, `chip_balance`, `avatar`, `role` (`PLAYER`, `ANALYTICS`, `ADMIN`), `last_top_up_at`, `last_seen_at`, `appear_offline_since`, `show_table_chat`, `tours_seen` (guided tours finished or closed), `locked_at`, `deleted_at`. A deleted account keeps its row with its name and email anonymised, so hand history and the leaderboard stay whole |
-| `pending_registrations` | Sign-ups waiting for their emailed code (the code hashed, its expiry, wrong attempts, sends this hour). Removed when verified or expired |
+| `users` | Username, email, BCrypt password hash, `chip_balance`, `avatar`, `role` (`PLAYER`, `ANALYTICS`, `ADMIN`), `last_top_up_at`, `last_seen_at`, `appear_offline_since`, `show_table_chat`, `tours_seen` (guided tours finished or closed), `terms_version` + `terms_accepted_at` (the Terms version agreed to, `legal/LegalTerms.VERSION`; NULL = never, asked once in the app), `locked_at`, `deleted_at`. A deleted account keeps its row with its name and email anonymised, so hand history and the leaderboard stay whole |
+| `pending_registrations` | Sign-ups waiting for their emailed code (the code hashed, its expiry, wrong attempts, sends this hour, the Terms version ticked on the form). Removed when verified or expired |
 | `password_resets` | Password reset codes, same shape |
 | `chip_transactions` | Every change to a balance: `DEPOSIT`, `BUY_IN`, `CASH_OUT`, `BONUS` (sign-up), `TOP_UP`, `ADJUSTMENT` (by an admin, with a `note`), with `balance_after` |
 

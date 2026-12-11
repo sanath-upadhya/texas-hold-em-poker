@@ -6,7 +6,12 @@ import {
   validateRegistration,
 } from './validation';
 
-const good = { username: 'alice_1', email: 'alice@example.com', password: 'correct-horse' };
+const good = {
+  username: 'alice_1',
+  email: 'alice@example.com',
+  password: 'correct-horse',
+  acceptTerms: true,
+};
 
 describe('validateRegistration', () => {
   it('accepts valid input', () => {

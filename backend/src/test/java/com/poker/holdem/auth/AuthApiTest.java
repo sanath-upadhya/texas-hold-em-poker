@@ -187,7 +187,7 @@ class AuthApiTest extends ApiTestBase {
     /** Step 1 only: emails a code. */
     private ResultActions startRegistration(String username, String email, String password) throws Exception {
         return mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
-                {"username": "%s", "email": "%s", "password": "%s"}""".formatted(username, email, password)));
+                {"username": "%s", "email": "%s", "password": "%s", "acceptTerms": true}""".formatted(username, email, password)));
     }
 
     /** Full registration: start, then verify with the emailed code. Returns the verify result. */
@@ -204,7 +204,7 @@ class AuthApiTest extends ApiTestBase {
 
     private ResultActions login(String login, String password) throws Exception {
         return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
-                {"login": "%s", "password": "%s"}""".formatted(login, password)));
+                {"login": "%s", "password": "%s", "acceptTerms": true}""".formatted(login, password)));
     }
 
     private static String tokenFrom(ResultActions result) throws Exception {

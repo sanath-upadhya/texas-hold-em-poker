@@ -3,6 +3,7 @@ package com.poker.holdem.auth.dto;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.Role;
 import com.poker.holdem.persistence.entity.UserEntity;
+import com.poker.holdem.legal.LegalTerms;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -15,12 +16,13 @@ import java.util.UUID;
  */
 public record UserResponse(UUID id, String username, String email, long chipBalance, Avatar avatar,
                            Instant createdAt, Role role, boolean appearOffline,
-                           boolean showTableChat, List<String> toursSeen) {
+                           boolean showTableChat, List<String> toursSeen,
+                           boolean termsAccepted) {
 
     public static UserResponse from(UserEntity user) {
         return new UserResponse(user.getId(), user.getUsername(), user.getEmail(), user.getChipBalance(),
                 user.getAvatar(), user.getCreatedAt(), user.getRole(),
                 user.getAppearOfflineSince() != null, user.isShowTableChat(),
-                user.getToursSeen());
+                user.getToursSeen(), LegalTerms.isCurrent(user.getTermsVersion()));
     }
 }

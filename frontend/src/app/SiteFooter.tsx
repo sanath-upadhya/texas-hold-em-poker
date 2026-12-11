@@ -13,7 +13,7 @@ const SOCIAL_LINKS: { network: SocialNetwork; label: string; href: string }[] = 
 /** Read once at load: the copyright year doesn't need to update mid-session. */
 const YEAR = new Date().getFullYear();
 
-/** Footer on every page: social links, Terms and Conditions, copyright. */
+/** Footer on every page: social links, Terms and Conditions, Privacy policy, copyright. */
 export function SiteFooter() {
   return (
     <footer className="border-t border-border px-4 py-5 md:px-7">
@@ -40,6 +40,12 @@ export function SiteFooter() {
             className="inline-flex min-h-11 items-center underline-offset-4 hover:text-text hover:underline"
           >
             Terms and Conditions
+          </Link>
+          <Link
+            to="/privacy"
+            className="inline-flex min-h-11 items-center underline-offset-4 hover:text-text hover:underline"
+          >
+            Privacy policy
           </Link>
           <span>© {YEAR} Hold'em · Play chips only</span>
         </div>

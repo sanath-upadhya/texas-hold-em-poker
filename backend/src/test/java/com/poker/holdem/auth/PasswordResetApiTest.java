@@ -28,7 +28,7 @@ class PasswordResetApiTest extends ApiTestBase {
     @BeforeEach
     void createAlice() throws Exception {
         String started = post("/api/auth/register", """
-                {"username": "alice", "email": "%s", "password": "correct-horse"}""".formatted(EMAIL))
+                {"username": "alice", "email": "%s", "password": "correct-horse", "acceptTerms": true}""".formatted(EMAIL))
                 .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
         post("/api/auth/register/verify", """
                 {"registrationId": "%s", "code": "%s"}""".formatted(
@@ -180,7 +180,7 @@ class PasswordResetApiTest extends ApiTestBase {
 
     private ResultActions login(String password) throws Exception {
         return post("/api/auth/login", """
-                {"login": "alice", "password": "%s"}""".formatted(password));
+                {"login": "alice", "password": "%s", "acceptTerms": true}""".formatted(password));
     }
 
     private ResultActions post(String path, String json) throws Exception {

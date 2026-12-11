@@ -20,6 +20,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/users/me/terms': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['acceptTerms'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/users/me/table-chat': {
     parameters: {
       query?: never;
@@ -1257,6 +1273,7 @@ export interface components {
       appearOffline: boolean;
       showTableChat: boolean;
       toursSeen: string[];
+      termsAccepted: boolean;
     };
     TableChatSettingRequest: {
       showTableChat: boolean;
@@ -1568,6 +1585,7 @@ export interface components {
       /** Format: email */
       email: string;
       password: string;
+      acceptTerms: boolean;
     };
     PendingRegistrationResponse: {
       /** Format: uuid */
@@ -2237,6 +2255,26 @@ export interface operations {
       path: {
         tour: string;
       };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  acceptTerms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
       cookie?: never;
     };
     requestBody?: never;

@@ -43,6 +43,12 @@ public class PendingRegistrationEntity {
     @Column(name = "sends_in_window", nullable = false)
     private int sendsInWindow;
 
+    @Column(name = "terms_version", length = 32)
+    private String termsVersion;
+
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -74,6 +80,20 @@ public class PendingRegistrationEntity {
         this.attempts = 0;
         this.lastSentAt = now;
         this.sendsInWindow++;
+    }
+
+    /** The Terms version ticked on the sign-up form, and when. */
+    public void acceptedTerms(String version, Instant at) {
+        this.termsVersion = version;
+        this.termsAcceptedAt = at;
+    }
+
+    public String getTermsVersion() {
+        return termsVersion;
+    }
+
+    public Instant getTermsAcceptedAt() {
+        return termsAcceptedAt;
     }
 
     public int recordFailedAttempt() {

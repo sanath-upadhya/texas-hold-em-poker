@@ -180,7 +180,7 @@ jobs:
           if curl -fsS http://localhost:3000/actuator/prometheus | grep -q '^jvm_'; then echo "Metrics are public"; exit 1; fi
           # Registration through nginx: the code arrives by email (captured by Mailpit).
           ID=$(curl -fsS -H 'Content-Type: application/json' \
-            -d '{"username":"ci_user","email":"ci@example.com","password":"ci-password-123"}' \
+            -d '{"username":"ci_user","email":"ci@example.com","password":"ci-password-123","acceptTerms":true}' \
             http://localhost:3000/api/auth/register | jq -r .registrationId)
           for i in $(seq 1 20); do
             MSG=$(curl -fsS 'http://localhost:8025/api/v1/search?query=to:ci@example.com' | jq -r '.messages[0].ID // empty')
@@ -198,7 +198,7 @@ jobs:
             -d "$(jq -n --arg id "$ID" --arg code "$CODE" '{registrationId: $id, code: $code}')" \
             http://localhost:3000/api/auth/register/verify > /dev/null
           TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
-            -d '{"login":"ci_user","password":"ci-password-123"}' \
+            -d '{"login":"ci_user","password":"ci-password-123","acceptTerms":true}' \
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/users/me | jq .
 
@@ -228,7 +228,7 @@ jobs:
         run: |
           set -euo pipefail
           TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
-            -d '{"login":"ci_user","password":"ci-password-123"}' \
+            -d '{"login":"ci_user","password":"ci-password-123","acceptTerms":true}' \
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           AUTH="Authorization: Bearer $TOKEN"
           lease() { docker compose exec -T db psql -U holdem -d holdem -tAc "SELECT owner_node FROM table_leases WHERE table_id = $1"; }
@@ -279,7 +279,7 @@ jobs:
           for i in $(seq 1 15); do OWNER=$(sql "SELECT owner_node FROM table_leases WHERE table_id = $NEW AND expires_at > now()"); [ -n "$OWNER" ] && break; sleep 1; done
           [ -n "$OWNER" ] || { echo "Nobody runs the new table"; exit 1; }
           TOKEN=$(curl -fsS -H 'Content-Type: application/json' \
-            -d '{"login":"ci_user","password":"ci-password-123"}' \
+            -d '{"login":"ci_user","password":"ci-password-123","acceptTerms":true}' \
             http://localhost:3000/api/auth/login | jq -r .accessToken)
           curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/tables | jq -e "any(.[]; .id == $NEW)" > /dev/null
           echo "Table $NEW opened at the micro level and runs on $OWNER"
@@ -319,7 +319,7 @@ jobs:
           }
           # A second player, registered like ci_user (code from Mailpit).
           ID=$(curl -fsS -H 'Content-Type: application/json' \
-            -d '{"username":"ci_user2","email":"ci2@example.com","password":"ci-password-123"}' \
+            -d '{"username":"ci_user2","email":"ci2@example.com","password":"ci-password-123","acceptTerms":true}' \
             http://localhost:3000/api/auth/register | jq -r .registrationId)
           for i in $(seq 1 20); do
             MSG=$(curl -fsS 'http://localhost:8025/api/v1/search?query=to:ci2@example.com' | jq -r '.messages[0].ID // empty')
@@ -405,7 +405,7 @@ jobs:
           json /api/auth/password-reset/confirm "$(body "$CODE")" | jq -e '.user.username == "ci_user2"' > /dev/null
           json /api/auth/login '{"login":"ci_user2","password":"ci-new-password-456"}' > /dev/null
           STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-            -d '{"login":"ci_user2","password":"ci-password-123"}' http://localhost:3000/api/auth/login)
+            -d '{"login":"ci_user2","password":"ci-password-123","acceptTerms":true}' http://localhost:3000/api/auth/login)
           [ "$STATUS" = 401 ] || { echo "Old password returned $STATUS, expected 401"; exit 1; }
           json /api/auth/password-reset '{"email":"nobody@example.com"}' | jq -e '.resetId and .expiresInSeconds == 600' > /dev/null
           sleep 2
@@ -462,7 +462,7 @@ jobs:
           [ -z "$(sql "SELECT to_regclass('drill_junk')")" ] || { echo "Restore kept a table made after the backup"; exit 1; }
           docker compose up -d --wait backend backend-2
           curl -fsS -H 'Content-Type: application/json' \
-            -d '{"login":"ci_user","password":"ci-password-123"}' \
+            -d '{"login":"ci_user","password":"ci-password-123","acceptTerms":true}' \
             http://localhost:3000/api/auth/login | jq -e '.accessToken' > /dev/null
 
       # The deploy helper for Admin › Deploy (a systemd timer on the real server): it checks in, and a

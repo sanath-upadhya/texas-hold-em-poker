@@ -99,6 +99,8 @@ export function createEndpoints(api: ApiClient) {
      */
     markTourSeen: (tour: string) =>
       api<UserResponse>(`/api/users/me/tours/${encodeURIComponent(tour)}`, { method: 'PUT' }),
+    /** Agrees to the current Terms and Privacy policy; returns the user with `termsAccepted`. */
+    acceptTerms: () => api<UserResponse>('/api/users/me/terms', { method: 'PUT' }),
     /** Needs the current password; a wrong one is a 400 field error on `currentPassword`. */
     changePassword: (body: ChangePasswordRequest) =>
       api<void>('/api/users/me/password', { method: 'PUT', json: body }),

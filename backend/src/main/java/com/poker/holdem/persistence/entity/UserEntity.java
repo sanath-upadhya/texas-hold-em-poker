@@ -92,6 +92,17 @@ public class UserEntity {
             columnDefinition = "text[]")
     private String[] toursSeen = new String[0];
 
+    /**
+     * The Terms version ({@code legal/LegalTerms}) the user agreed to and when; NULL for accounts
+     * from before the terms. Set at sign-up; later changed only by
+     * {@link com.poker.holdem.persistence.repository.UserRepository#acceptTerms}.
+     */
+    @Column(name = "terms_version", length = 32, updatable = false)
+    private String termsVersion;
+
+    @Column(name = "terms_accepted_at", updatable = false)
+    private Instant termsAcceptedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -108,6 +119,20 @@ public class UserEntity {
         this.email = email;
         this.passwordHash = passwordHash;
         this.avatar = avatar;
+    }
+
+    /** Records the Terms version agreed to at sign-up (before the row is first saved). */
+    public void acceptedTerms(String version, Instant at) {
+        this.termsVersion = version;
+        this.termsAcceptedAt = at;
+    }
+
+    public String getTermsVersion() {
+        return termsVersion;
+    }
+
+    public Instant getTermsAcceptedAt() {
+        return termsAcceptedAt;
     }
 
     /** Adds chips to the balance. */

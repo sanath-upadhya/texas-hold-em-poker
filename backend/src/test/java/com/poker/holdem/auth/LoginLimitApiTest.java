@@ -26,7 +26,7 @@ class LoginLimitApiTest extends ApiTestBase {
 
     @BeforeEach
     void createAccount() {
-        auth.createAccount("alice", "alice@example.com", passwordEncoder.encode("correct-horse"));
+        auth.createAccount("alice", "alice@example.com", passwordEncoder.encode("correct-horse"), null, null);
     }
 
     @Test
@@ -102,6 +102,6 @@ class LoginLimitApiTest extends ApiTestBase {
                     return request;
                 })
                 .content("""
-                        {"login": "%s", "password": "%s"}""".formatted(login, password)));
+                        {"login": "%s", "password": "%s", "acceptTerms": true}""".formatted(login, password)));
     }
 }

@@ -458,7 +458,7 @@ The two outside services alert at any hour, quiet hours or not: when they fire, 
 
 ## 16. Still to come before real players
 
-- **Terms, a privacy policy, and consent at sign-up.**
+- **A contact email in the Terms and Privacy policy**: set `CONTACT_EMAIL` in `frontend/src/core/legal/legal.ts` (the pages say "coming soon" until then).
 
 See [Roadmap › Before real production](roadmap.md#before-real-production) for the full list.
 

@@ -10,12 +10,18 @@ import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/TextField';
 import { AuthLayout } from './AuthLayout';
+import { TermsCheckbox } from './TermsCheckbox';
 
 export function RegisterPage() {
   const { api } = useServices();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState<RegisterRequest>({ username: '', email: '', password: '' });
+  const [form, setForm] = useState<RegisterRequest>({
+    username: '',
+    email: '',
+    password: '',
+    acceptTerms: false,
+  });
   const [errors, setErrors] = useState<FieldErrors<RegisterRequest>>({});
 
   const mutation = useMutation({
@@ -32,10 +38,11 @@ export function RegisterPage() {
     },
   });
 
-  const update = (field: keyof RegisterRequest) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setForm((f) => ({ ...f, [field]: e.target.value }));
-    setErrors((errs) => ({ ...errs, [field]: undefined }));
-  };
+  const update =
+    (field: 'username' | 'email' | 'password') => (e: React.ChangeEvent<HTMLInputElement>) => {
+      setForm((f) => ({ ...f, [field]: e.target.value }));
+      setErrors((errs) => ({ ...errs, [field]: undefined }));
+    };
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -87,6 +94,14 @@ export function RegisterPage() {
           onChange={update('password')}
           hint="At least 8 characters"
           error={errors.password}
+        />
+        <TermsCheckbox
+          checked={form.acceptTerms}
+          onChange={(acceptTerms) => {
+            setForm((f) => ({ ...f, acceptTerms }));
+            setErrors((errs) => ({ ...errs, acceptTerms: undefined }));
+          }}
+          error={errors.acceptTerms}
         />
         <Button type="submit" loading={mutation.isPending} className="h-12 text-base">
           Create account

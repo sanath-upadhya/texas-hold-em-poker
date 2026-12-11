@@ -4,6 +4,7 @@ import com.poker.holdem.persistence.entity.Role;
 import com.poker.holdem.persistence.entity.UserEntity;
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 import java.util.UUID;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -47,4 +48,13 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     @Query(value = "UPDATE users SET tours_seen = array_append(tours_seen, CAST(:tour AS text))"
             + " WHERE id = :id AND NOT (CAST(:tour AS text) = ANY(tours_seen))", nativeQuery = true)
     int markTourSeen(@Param("id") UUID id, @Param("tour") String tour);
+
+    /**
+     * Records that the user agreed to Terms {@code version} at {@code at}; leaves {@code version}
+     * (the optimistic lock) alone so it can't clash with a chip balance change. 0 if already done.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE users SET terms_version = :version, terms_accepted_at = :at"
+            + " WHERE id = :id AND terms_version IS DISTINCT FROM :version", nativeQuery = true)
+    int acceptTerms(@Param("id") UUID id, @Param("version") String version, @Param("at") Instant at);
 }

@@ -15,7 +15,7 @@ function footer() {
 }
 
 describe('Site footer', () => {
-  it.each(['/login', '/register', '/register/verify', '/terms'])(
+  it.each(['/login', '/register', '/register/verify', '/terms', '/privacy'])(
     'is on the public page %s',
     (path) => {
       renderApp(path);
@@ -60,5 +60,12 @@ describe('Site footer', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Terms and Conditions' }),
     ).toBeInTheDocument();
+  });
+
+  it('opens the Privacy policy when signed out', async () => {
+    const { user, router } = renderApp('/login');
+    await user.click(within(footer()).getByRole('link', { name: 'Privacy policy' }));
+    expect(router.state.location.pathname).toBe('/privacy');
+    expect(screen.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeInTheDocument();
   });
 });

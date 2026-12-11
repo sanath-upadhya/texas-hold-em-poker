@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { isStaff } from '../core/analytics/analytics';
 import { savePendingInvite } from '../core/privateTables/invite';
+import { AcceptTermsGate } from '../features/legal/AcceptTermsDialog';
 import { useAuth, useServices } from './services';
 
 /**
  * Pages that need a login. Signed-out visitors go to /login. Signing in always lands in the lobby
  * (not the page they were on), so logging out and back in starts fresh. The one exception is an
- * invite link: its code is remembered, and the lobby sends the player on to it.
+ * invite link: its code is remembered, and the lobby sends the player on to it. Accounts that
+ * haven't agreed to the current Terms are asked to first (`AcceptTermsGate`).
  */
 export function RequireAuth() {
   const token = useAuth((s) => s.token);
@@ -18,7 +20,12 @@ export function RequireAuth() {
     if (invite) savePendingInvite(decodeURIComponent(invite[1]));
     return <Navigate to="/login" replace />;
   }
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <AcceptTermsGate />
+    </>
+  );
 }
 
 /**
