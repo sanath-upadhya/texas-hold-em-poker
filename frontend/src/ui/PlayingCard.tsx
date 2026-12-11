@@ -1,3 +1,5 @@
+import { CardArt } from './cardArt';
+
 export type Suit = 's' | 'h' | 'd' | 'c';
 
 const SYMBOL: Record<Suit, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -73,12 +75,23 @@ export function PlayingCard({
   const rank = code[0];
   const suit = code[1] as Suit;
   const label = `${RANK_NAME[rank] ?? rank} of ${NAME[suit]}`;
+  // Court cards and aces get artwork in place of the big suit; on the smallest cards, where
+  // there's no room for it, a gold rim marks them instead.
+  const court = 'JQKA'.includes(rank);
+  const tiny = size === 'xs';
   return (
     <div
       role="img"
       aria-label={label}
       className={`relative ${s.box} bg-white font-extrabold leading-none shadow-lg ${suitColor(suit, fourColor)} ${className}`}
     >
+      {court && !tiny && <CardArt rank={rank} suit={suit} />}
+      {court && tiny && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1.5px_#b8891c]"
+        />
+      )}
       <span
         aria-hidden="true"
         // "10" is two characters wide: tighten it so it doesn't crowd the suit below.
@@ -89,9 +102,11 @@ export function PlayingCard({
       <span aria-hidden="true" className={`absolute left-[10%] top-[28%] ${s.corner}`}>
         {SYMBOL[suit]}
       </span>
-      <span aria-hidden="true" className={`absolute bottom-[6%] right-[10%] ${s.pip}`}>
-        {SYMBOL[suit]}
-      </span>
+      {(!court || tiny) && (
+        <span aria-hidden="true" className={`absolute bottom-[6%] right-[10%] ${s.pip}`}>
+          {SYMBOL[suit]}
+        </span>
+      )}
     </div>
   );
 }
