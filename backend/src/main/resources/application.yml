@@ -93,6 +93,8 @@ app:
     # Pause between hands, and how long bots wait before acting.
     next-hand-delay: 4s
     bot-think-time: 1200ms
+    # A person whose clock runs out this many turns in a row is sat out (0 = never).
+    sit-out-after-missed-turns: 2
   cluster:
     # This server's name among the servers sharing the tables. Must be unique per running server
     # (one per Docker host). Empty: the host name plus a random suffix.

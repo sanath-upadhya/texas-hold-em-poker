@@ -37,7 +37,7 @@ All play uses **play chips**, which have no money value. A new account gets 50,0
 | Turbo | 15 s | 20 s | All tables |
 | Relaxed | No clock | None | Private and practice tables |
 
-When the decision time runs out, the player's time bank (shared across all their decisions) starts; when that is gone, they check if they can, otherwise fold. A table copies its speed's clock when it opens, so changing the settings only affects new tables. The lobby's Normal/Turbo switch is remembered on the device.
+When the decision time runs out, the player's time bank (shared across all their decisions) starts; when that is gone, they check if they can, otherwise fold. A player whose time runs out on two turns in a row is sat out (still checked or folded in that hand, then dealt out) until they press I'm back, so someone who closed the tab doesn't keep paying blinds. A table copies its speed's clock when it opens, so changing the settings only affects new tables. The lobby's Normal/Turbo switch is remembered on the device.
 
 ### Private tables
 

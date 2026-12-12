@@ -11,26 +11,32 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     out; when it is used up the player is checked or folded
  * @param nextHandDelay pause between the end of one hand and the start of the next
  * @param botThinkTime how long a bot waits before acting, so people can follow the hand
+ * @param sitOutAfterMissedTurns a person whose clock runs out this many turns in a row is sat out
+ *     (as if they pressed Sit out; they come back with I'm back), so a closed tab stops being dealt
+ *     in; 0 = never
  */
 @ConfigurationProperties("app.tables")
 public record TableRuntimeProperties(
-        Duration actionTimeout, Duration timeBank, Duration nextHandDelay, Duration botThinkTime) {
+        Duration actionTimeout, Duration timeBank, Duration nextHandDelay, Duration botThinkTime,
+        Integer sitOutAfterMissedTurns) {
 
     public TableRuntimeProperties {
         actionTimeout = actionTimeout == null ? Duration.ofSeconds(30) : actionTimeout;
         timeBank = timeBank == null ? Duration.ofSeconds(45) : timeBank;
         nextHandDelay = nextHandDelay == null ? Duration.ofSeconds(4) : nextHandDelay;
         botThinkTime = botThinkTime == null ? Duration.ofMillis(1200) : botThinkTime;
+        sitOutAfterMissedTurns = sitOutAfterMissedTurns == null ? 2 : sitOutAfterMissedTurns;
     }
 
     /** These settings with a table's own clock; a null value keeps the server default. */
     public TableRuntimeProperties withClock(Long actionTimeoutMs, Long timeBankMs) {
         return new TableRuntimeProperties(
                 actionTimeoutMs == null ? actionTimeout : Duration.ofMillis(actionTimeoutMs),
-                timeBankMs == null ? timeBank : Duration.ofMillis(timeBankMs), nextHandDelay, botThinkTime);
+                timeBankMs == null ? timeBank : Duration.ofMillis(timeBankMs), nextHandDelay, botThinkTime,
+                sitOutAfterMissedTurns);
     }
 
     public static TableRuntimeProperties defaults() {
-        return new TableRuntimeProperties(null, null, null, null);
+        return new TableRuntimeProperties(null, null, null, null, null);
     }
 }

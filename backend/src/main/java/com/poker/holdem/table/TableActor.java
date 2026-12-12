@@ -95,6 +95,8 @@ public final class TableActor {
     /** Called on the actor's thread after each hand ends (see {@link #onHandEnded}). */
     private volatile Consumer<Context> handEndedHook;
     private final Map<String, Duration> timeBanks = new HashMap<>();
+    /** Turns in a row each person's clock ran out; reset when they act or come back. */
+    private final Map<String, Integer> missedTurns = new HashMap<>();
     private boolean replaying;
     private boolean closed;
     /** Set by {@link #drain}: finish the running hand, start no new one. */
@@ -288,6 +290,12 @@ public final class TableActor {
     // ---------------------------------------------------------------------------------------
 
     private List<TableEvent> handle(Command command) {
+        switch (command) {
+            case Act a -> missedTurns.remove(a.playerId());
+            case Command.SitIn c -> missedTurns.remove(c.playerId());
+            case Command.StandUp c -> missedTurns.remove(c.playerId());
+            default -> { }
+        }
         boolean wasRunning = engine.isHandRunning();
         TableEngine.Snapshot before = command instanceof StartHand && !wasRunning ? engine.snapshot() : null;
         List<TableEvent> events = engine.apply(command); // throws IllegalActionException: nothing changed
@@ -395,9 +403,30 @@ public final class TableActor {
                 timeBanks.put(playerId, Duration.ZERO);
                 turnPlayer = null;
                 AppMetrics.actionTimeout();
+                sitOutIfAway(playerId);
                 handle(new Timeout(playerId));
             }));
         }
+    }
+
+    /**
+     * After {@code sit-out-after-missed-turns} timeouts in a row the person is sat out, like
+     * pressing Sit out: they're still checked or folded this hand, then not dealt in until they
+     * come back. Before the timeout, so it's logged within the hand and saved with its end.
+     */
+    private void sitOutIfAway(String playerId) {
+        int missed = missedTurns.merge(playerId, 1, Integer::sum);
+        int limit = props.sitOutAfterMissedTurns();
+        if (limit <= 0 || missed < limit || isSittingOut(playerId)) {
+            return;
+        }
+        log.info("Player sat out after missed turns: table={} player={} missed={}", tableId, playerId, missed);
+        handle(new Command.SitOut(playerId));
+    }
+
+    private boolean isSittingOut(String playerId) {
+        return engine.view(null).seats().stream().filter(s -> playerId.equals(s.playerId()))
+                .findFirst().map(TableView.SeatView::sittingOut).orElse(true);
     }
 
     /** Runs a timer's work on the actor thread, unless the turn it was set for is over. */
