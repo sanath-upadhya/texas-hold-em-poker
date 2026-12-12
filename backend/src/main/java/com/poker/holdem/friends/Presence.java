@@ -15,11 +15,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * Whether players are online, for their friends. Every signed-in request {@link #touch touches}
- * the player, which writes {@code users.last_seen_at} at most once per
- * {@code app.friends.last-seen-interval}; a player seen within {@code online-window} is online.
- * A player with a seat at an open table (sitting in, or seen recently) or a running practice table
- * is playing, which counts as online too. Private tables are never named. A player who chose
+ * Whether players are online, for their friends. Every signed-in request and every message on the
+ * table socket (its ping comes every 25 s) {@link #touch touches} the player, which writes
+ * {@code users.last_seen_at} at most once per {@code app.friends.last-seen-interval}; a player seen
+ * within {@code online-window} is online. A player seen that recently with a seat at an open table
+ * or a running practice table is playing, which counts as online too. A seat alone is not
+ * enough: a player who closed the tab stays seated (and sitting in) until they leave. Private tables are never named. A player who chose
  * "Appear offline" is offline, last seen no later than when they turned it on.
  */
 @Service
@@ -81,14 +82,14 @@ public class Presence {
         jdbc.sql("""
                 SELECT u.id, u.last_seen_at, u.appear_offline_since, seat.id AS table_id, seat.name AS table_name, seat.private,
                        EXISTS (SELECT 1 FROM practice_tables p JOIN server_nodes n ON n.node_id = p.owner_node
-                               WHERE p.user_id = u.id
+                               WHERE p.user_id = u.id AND u.last_seen_at > :since
                                  AND n.last_seen > now() - :windowMs * interval '1 millisecond') AS practicing
                 FROM users u
                 LEFT JOIN LATERAL (
                     SELECT t.id, t.name, t.host_user_id IS NOT NULL AS private
                     FROM table_seats s JOIN poker_tables t ON t.id = s.table_id
                     WHERE s.user_id = u.id AND t.status = 'OPEN'
-                      AND (s.status = 'ACTIVE' OR u.last_seen_at > :since)
+                      AND u.last_seen_at > :since
                     ORDER BY s.joined_at DESC LIMIT 1) seat ON true
                 WHERE u.id IN (:ids)
                 """)

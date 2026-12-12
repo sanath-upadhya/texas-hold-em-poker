@@ -30,7 +30,7 @@ class TableActorTest {
 
     private static final TableConfig CONFIG = new TableConfig(5, 10, 0, 6);
     private static final TableRuntimeProperties PROPS = new TableRuntimeProperties(
-            Duration.ofSeconds(30), Duration.ofSeconds(45), Duration.ofSeconds(4), Duration.ofSeconds(1));
+            Duration.ofSeconds(30), Duration.ofSeconds(45), Duration.ofSeconds(4), Duration.ofSeconds(1), 2);
 
     private MutableClock clock;
     private ManualTimers timers;
@@ -162,6 +162,72 @@ class TableActorTest {
         assertEquals("p0", toAct());
         timers.advance(Duration.ofSeconds(30));
         assertEquals(ActionType.CHECK, lastAction().type(), "big blind times out into a check");
+    }
+
+    @Test
+    void twoMissedTurnsInARowSitThePlayerOut() {
+        sit(0, 1, 2);
+        timers.advance(PROPS.nextHandDelay());
+        String away = toAct();
+        timers.advance(Duration.ofSeconds(75)); // clock + bank: folded, one missed turn
+        assertFalse(seat(away).sittingOut(), "one missed turn is not enough");
+        while (view().toActSeat() >= 0) {
+            act(toAct(), ActionType.FOLD);
+        }
+
+        // Next hand: missing the turn again sits them out, and they're still folded.
+        timers.advance(PROPS.nextHandDelay());
+        while (!toAct().equals(away)) {
+            callOrCheck(toAct());
+        }
+        timers.advance(Duration.ofSeconds(30)); // the bank is spent
+        assertTrue(seat(away).sittingOut());
+        assertTrue(events.stream().anyMatch(e -> e instanceof TableEvent.PlayerSatOut));
+        while (view().toActSeat() >= 0) {
+            act(toAct(), ActionType.FOLD);
+        }
+        assertTrue(saved.hands.getLast().seatsAfter().stream()
+                .filter(s -> s.playerId().equals(away)).findFirst().orElseThrow().sittingOut(),
+                "saved with the hand, so the seat shows as sitting out");
+
+        timers.advance(PROPS.nextHandDelay());
+        assertEquals(3, view().handNumber());
+        assertTrue(actor.view(away).join().seats().stream().filter(s -> s.playerId().equals(away))
+                .findFirst().orElseThrow().holeCards().isEmpty(), "not dealt in");
+    }
+
+    @Test
+    void actingInBetweenStartsTheCountAgain() {
+        sit(0, 1, 2);
+        timers.advance(PROPS.nextHandDelay());
+        String player = toAct();
+        timers.advance(Duration.ofSeconds(75));
+        while (view().toActSeat() >= 0) {
+            act(toAct(), ActionType.FOLD);
+        }
+
+        timers.advance(PROPS.nextHandDelay());
+        while (!toAct().equals(player)) {
+            callOrCheck(toAct());
+        }
+        callOrCheck(player); // back in time
+        while (!toAct().equals(player)) {
+            callOrCheck(toAct());
+        }
+        timers.advance(Duration.ofSeconds(30));
+        assertFalse(seat(player).sittingOut(), "one missed turn since they last acted");
+    }
+
+    private void callOrCheck(String player) {
+        try {
+            act(player, ActionType.CALL);
+        } catch (java.util.concurrent.CompletionException e) {
+            act(player, ActionType.CHECK);
+        }
+    }
+
+    private TableView.SeatView seat(String playerId) {
+        return view().seats().stream().filter(s -> playerId.equals(s.playerId())).findFirst().orElseThrow();
     }
 
     @Test
