@@ -93,6 +93,7 @@ class FriendPresenceApiTest extends ApiTestBase {
     void playingAtAPublicTableNamesIt() throws Exception {
         long table = table("Main Street 1", null);
         seat(table, "ACTIVE");
+        list(bob);
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(true))
                 .andExpect(jsonPath("$.friends[0].playing.kind").value("PUBLIC"))
@@ -103,11 +104,28 @@ class FriendPresenceApiTest extends ApiTestBase {
     @Test
     void aPrivateTableIsNeverNamed() throws Exception {
         seat(table("Secret game", id("alice")), "ACTIVE");
+        list(bob);
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(true))
                 .andExpect(jsonPath("$.friends[0].playing.kind").value("PRIVATE"))
                 .andExpect(jsonPath("$.friends[0].playing.tableId").isEmpty())
                 .andExpect(jsonPath("$.friends[0].playing.tableName").isEmpty());
+    }
+
+    @Test
+    void sittingInAfterClosingTheTabIsNotPlaying() throws Exception {
+        long table = table("Main Street 1", null);
+        seat(table, "ACTIVE");
+        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty())
+                .andExpect(jsonPath("$.friends[0].online").value(false));
+
+        list(bob);
+        friend().andExpect(jsonPath("$.friends[0].playing.kind").value("PUBLIC"));
+
+        // The tab closed: still seated and sitting in, but nothing from them for over 2 minutes.
+        clock.advance(Duration.ofSeconds(121));
+        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty())
+                .andExpect(jsonPath("$.friends[0].online").value(false));
     }
 
     @Test
@@ -122,9 +140,24 @@ class FriendPresenceApiTest extends ApiTestBase {
     }
 
     @Test
+    void practisingAfterClosingTheTabIsNotPlaying() throws Exception {
+        jdbc.sql("INSERT INTO server_nodes (node_id, last_seen) VALUES ('presence-test', now())").update();
+        jdbc.sql("INSERT INTO practice_tables (user_id, owner_node) VALUES (:u, 'presence-test')")
+                .param("u", bobId).update();
+        list(bob);
+        friend().andExpect(jsonPath("$.friends[0].playing.kind").value("PRACTICE"));
+
+        // The practice table runs on until it's idle for 10 minutes, but the tab is gone.
+        clock.advance(Duration.ofSeconds(121));
+        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty())
+                .andExpect(jsonPath("$.friends[0].online").value(false));
+    }
+
+    @Test
     void aClosedTableIsNotPlaying() throws Exception {
         long table = table("Main Street 1", null);
         seat(table, "ACTIVE");
+        list(bob);
         jdbc.sql("UPDATE poker_tables SET status = 'CLOSED' WHERE id = :t").param("t", table).update();
         friend().andExpect(jsonPath("$.friends[0].playing").isEmpty());
     }
@@ -134,6 +167,7 @@ class FriendPresenceApiTest extends ApiTestBase {
         jdbc.sql("INSERT INTO server_nodes (node_id, last_seen) VALUES ('presence-test', now())").update();
         jdbc.sql("INSERT INTO practice_tables (user_id, owner_node) VALUES (:u, 'presence-test')")
                 .param("u", bobId).update();
+        list(bob);
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(true))
                 .andExpect(jsonPath("$.friends[0].playing.kind").value("PRACTICE"));

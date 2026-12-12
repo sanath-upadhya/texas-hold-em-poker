@@ -3,6 +3,7 @@ package com.poker.holdem.table.api;
 import com.poker.holdem.chat.TableChat;
 import com.poker.holdem.chat.api.ChatMessageResponse;
 import com.poker.holdem.engine.IllegalActionException;
+import com.poker.holdem.friends.Presence;
 import com.poker.holdem.model.ActionType;
 import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.table.LeaseLostException;
@@ -69,6 +70,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
     private final TableBus bus;
     private final TableChat chat;
     private final UserRepository users;
+    private final Presence presence;
     private final JsonMapper json = JsonMapper.builder().build();
 
     /** Sessions watching each table, and the one bus subscription per table that feeds them. */
@@ -80,11 +82,13 @@ public class TableSocketHandler extends TextWebSocketHandler {
 
     private record Viewer(WebSocketSession session, UUID userId) {}
 
-    public TableSocketHandler(TableGateway gateway, TableBus bus, TableChat chat, UserRepository users) {
+    public TableSocketHandler(TableGateway gateway, TableBus bus, TableChat chat, UserRepository users,
+                              Presence presence) {
         this.gateway = gateway;
         this.bus = bus;
         this.chat = chat;
         this.users = users;
+        this.presence = presence;
     }
 
     /** Table WebSockets open on this server right now. */
@@ -97,6 +101,7 @@ public class TableSocketHandler extends TextWebSocketHandler {
         UUID userId = (UUID) session.getAttributes().get(USER_ID);
         WebSocketSession safe = new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, BUFFER_LIMIT_BYTES);
         bySessionId.put(session.getId(), new Viewer(safe, userId));
+        presence.touch(userId);
     }
 
     @Override
@@ -131,6 +136,8 @@ public class TableSocketHandler extends TextWebSocketHandler {
             }
             return;
         }
+        // The table page has no other requests to keep "last seen" fresh, so the ping does it.
+        presence.touch(viewer.userId());
         long tableId = msg.path("tableId").asLong(-1);
         String commandId = msg.path("commandId").asString("");
         try {
