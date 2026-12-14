@@ -336,6 +336,31 @@ public final class TableActor {
         }
     }
 
+    /**
+     * On the actor's thread (from {@link #call}): sends listeners the table as it is now, with no
+     * events, for a change outside the game that its views don't show (such as a practice coach
+     * turned on).
+     */
+    public void republish(Context ctx) {
+        tellListeners(List.of());
+    }
+
+    private void tellListeners(List<TableEvent> events) {
+        Map<String, TableView> playerViews = new HashMap<>();
+        for (TableView.SeatView seat : engine.view(null).seats()) {
+            playerViews.put(seat.playerId(), engine.view(seat.playerId()));
+        }
+        Update update = new Update(tableId, List.copyOf(events), engine.view(null), Map.copyOf(playerViews),
+                currentClock());
+        for (Consumer<Update> listener : listeners) {
+            try {
+                listener.accept(update);
+            } catch (RuntimeException e) {
+                log.warn("Table listener failed: table={} error={}", tableId, e.toString());
+            }
+        }
+    }
+
     private void afterEvents(Command command, List<TableEvent> events) {
         // Clocks first, so the update carries the new turn's clock.
         for (TableEvent event : events) {
@@ -350,19 +375,7 @@ public final class TableActor {
             turnPlayer = null;
             maybeScheduleNextHand();
         }
-        Map<String, TableView> playerViews = new HashMap<>();
-        for (TableView.SeatView seat : engine.view(null).seats()) {
-            playerViews.put(seat.playerId(), engine.view(seat.playerId()));
-        }
-        Update update = new Update(tableId, List.copyOf(events), engine.view(null), Map.copyOf(playerViews),
-                currentClock());
-        for (Consumer<Update> listener : listeners) {
-            try {
-                listener.accept(update);
-            } catch (RuntimeException e) {
-                log.warn("Table listener failed: table={} error={}", tableId, e.toString());
-            }
-        }
+        tellListeners(events);
         if (drained != null && !engine.isHandRunning()) {
             drained.complete(null);
         }

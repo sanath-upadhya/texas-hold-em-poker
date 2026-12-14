@@ -315,7 +315,10 @@ class PracticeApiTest {
         assertThat(hint.path("made").asString()).isEqualTo("PREFLOP");
         assertThat(coach.path("note").isNull()).isTrue();
 
-        // Off: no hint, saved for next time; on again on her turn: a hint at once.
+        // Off: no hint, saved for next time; on again on her turn: a hint at once. Each change is
+        // sent to her open table too.
+        List<TableActor.Update> sent = new java.util.concurrent.CopyOnWriteArrayList<>();
+        actor.subscribe(sent::add);
         coach(false).andExpect(status().isOk())
                 .andExpect(jsonPath("$.on").value(false))
                 .andExpect(jsonPath("$.table.coach.on").value(false))
@@ -326,6 +329,7 @@ class PracticeApiTest {
         coach(true).andExpect(status().isOk())
                 .andExpect(jsonPath("$.table.coach.on").value(true))
                 .andExpect(jsonPath("$.table.coach.hint.move").exists());
+        assertThat(sent).hasSize(2).allSatisfy(u -> assertThat(u.events()).isEmpty());
 
         TableView view = actor.view(alice.toString()).join();
         ActionType move = view.legalActions().orElseThrow().canCheck() ? ActionType.CHECK : ActionType.CALL;

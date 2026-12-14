@@ -395,7 +395,10 @@ public class PracticeTables {
         return Optional.of(table.coach.state());
     }
 
-    /** Turns the player's coach on or off at their table (a hint at once if it's their turn). */
+    /**
+     * Turns the player's coach on or off at their table (a hint at once if it's their turn), and
+     * sends the table to them again with it.
+     */
     public void setCoach(long tableId, UUID userId, boolean on) {
         Live table = table(tableId);
         if (!table.settings.userId().equals(userId)) {
@@ -403,6 +406,7 @@ public class PracticeTables {
         }
         join(table.actor.call(ctx -> {
             table.coach.setOn(on, ctx.engine().view(userId.toString()));
+            table.actor.republish(ctx); // so the player's open table shows the change at once
             return null;
         }));
     }
