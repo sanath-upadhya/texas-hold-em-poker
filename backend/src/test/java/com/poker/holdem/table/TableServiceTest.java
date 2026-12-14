@@ -15,6 +15,7 @@ import com.poker.holdem.persistence.entity.PokerTableEntity;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.PokerTableRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
+import com.poker.holdem.support.MutableClock;
 import com.poker.holdem.support.SharedPostgres;
 import com.poker.holdem.support.TestMailConfig;
 import java.util.ArrayList;
@@ -58,6 +59,7 @@ class TableServiceTest {
     @Autowired PokerTableRepository tables;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcClient jdbc;
+    @Autowired MutableClock clock;
 
     private long tableId;
     private UUID alice;
@@ -89,6 +91,12 @@ class TableServiceTest {
             user.credit(chips);
             return users.save(user).getId();
         });
+    }
+
+    /** Sets when the player was last seen, counted back from the app's clock (which doesn't tick in tests). */
+    private void lastSeen(UUID user, java.time.Duration ago) {
+        jdbc.sql("UPDATE users SET last_seen_at = :at WHERE id = :u")
+                .param("at", java.sql.Timestamp.from(clock.instant().minus(ago))).param("u", user).update();
     }
 
     private long balance(UUID user) {
@@ -137,8 +145,8 @@ class TableServiceTest {
     void playerWhoClosedTheAppIsStoodUpWithTheirStack() {
         service.sitDown(tableId, alice, 0, 500);
         service.sitDown(tableId, bob, 1, 500);
-        jdbc.sql("UPDATE users SET last_seen_at = now() - interval '6 minutes' WHERE id = :u").param("u", alice).update();
-        jdbc.sql("UPDATE users SET last_seen_at = now() - interval '1 minute' WHERE id = :u").param("u", bob).update();
+        lastSeen(alice, java.time.Duration.ofMinutes(6));
+        lastSeen(bob, java.time.Duration.ofMinutes(1));
 
         service.removeAwayPlayers();
         service.actor(tableId).call(ctx -> null).join();
@@ -153,7 +161,7 @@ class TableServiceTest {
         service.sitDown(tableId, alice, 0, 500);
         service.sitDown(tableId, bob, 1, 500);
         startHand(); // alice has the button and acts first heads-up
-        jdbc.sql("UPDATE users SET last_seen_at = now() - interval '6 minutes' WHERE id = :u").param("u", alice).update();
+        lastSeen(alice, java.time.Duration.ofMinutes(6));
 
         service.removeAwayPlayers(); // her turn: sat out and folded, which ends the hand
         service.actor(tableId).call(ctx -> null).join();
