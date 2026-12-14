@@ -118,4 +118,27 @@ describe('Hand history', () => {
 
     expect(await screen.findByText('Hand not found')).toBeInTheDocument();
   });
+  it('lists practice hands behind the switch, without the totals', async () => {
+    const fetch = mockFetch((url) => {
+      if (url === '/api/hands/stats') return json(200, stats);
+      if (url === '/api/hands?size=20') return json(200, list([summary()]));
+      if (url === '/api/hands?size=20&source=practice')
+        return json(
+          200,
+          list([summary({ id: -7, tableName: 'Practice', practice: true, netResult: -60 })]),
+        );
+      return json(200, alice);
+    });
+    const { user, router } = renderApp('/history', validSession());
+
+    await user.click(await screen.findByRole('radio', { name: 'Practice' }));
+
+    const row = await screen.findByRole('link', { name: /Practice table/ });
+    expect(row).toHaveTextContent('−60');
+    expect(screen.queryByText('Hands played')).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('?source=practice');
+    expect(fetch.mock.calls.map((c) => c[0])).toContain('/api/hands?size=20&source=practice');
+    await user.click(row);
+    expect(router.state.location.pathname).toBe('/history/hands/-7');
+  });
 });

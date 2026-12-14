@@ -21,7 +21,11 @@ import type {
   FoundPlayerResponse,
   FriendsResponse,
   HandDetailResponse,
+  CoachPeriod,
+  CoachReportResponse,
+  CoachSource,
   HandListResponse,
+  HandSource,
   HandStatsResponse,
   InvitablePlayerResponse,
   InviteNoticesResponse,
@@ -158,11 +162,19 @@ export function createEndpoints(api: ApiClient) {
     /** After a hand: turns face up the cards you kept hidden (won without a showdown, or mucked). */
     showCards: (tableId: number) =>
       api<TableStateResponse>(`/api/tables/${tableId}/show-cards`, { method: 'POST' }),
-    /** Your hands at public tables, newest first; pass the last id as `before` for older ones. */
-    hands: (before?: number, size = 20) =>
+    /**
+     * Your hands, newest first; pass the last id as `before` for older ones. `real` = public and
+     * private tables, `practice` = your own practice hands of the last 90 days (negative ids).
+     */
+    hands: (before?: number, size = 20, source: HandSource = 'real') =>
       api<HandListResponse>(
-        `/api/hands?size=${size}${before === undefined ? '' : `&before=${before}`}`,
+        `/api/hands?size=${size}${before === undefined ? '' : `&before=${before}`}${
+          source === 'practice' ? '&source=practice' : ''
+        }`,
       ),
+    /** The Coach: how you play and what to work on, from the chosen hands and period. */
+    coach: (source: CoachSource, period: CoachPeriod) =>
+      api<CoachReportResponse>(`/api/coach?source=${source}&period=${period}`),
     /** Hands played, hands won and net chips over all your hands. */
     handStats: () => api<HandStatsResponse>('/api/hands/stats'),
     /** The top 50 by chips won in the period, plus your own line (null if you played no hands). */

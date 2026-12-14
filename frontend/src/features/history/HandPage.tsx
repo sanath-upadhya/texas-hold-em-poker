@@ -245,9 +245,16 @@ function HandView({ hand }: { hand: HandDetailResponse }) {
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold md:text-2xl">
-              {hand.tableName} · Hand #{formatChips(hand.handNumber)}
+              {hand.practice
+                ? 'Practice hand'
+                : `${hand.tableName} · Hand #${formatChips(hand.handNumber)}`}
             </h1>
             {hand.privateTable && <PrivateBadge />}
+            {hand.practice && (
+              <span className="inline-flex shrink-0 items-center rounded-full border border-accent/60 bg-accent/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-[.08em] text-accent">
+                Against bots
+              </span>
+            )}
           </div>
           <p className="text-[14px] text-muted">
             Blinds {formatChips(hand.smallBlind)}/{formatChips(hand.bigBlind)}
@@ -303,7 +310,7 @@ export function HandPage() {
     <main className="mx-auto flex w-full max-w-[1040px] flex-1 flex-col gap-5 px-4 py-5 md:py-7">
       <div className="flex items-center justify-between gap-2">
         <Link
-          to="/history"
+          to={id !== undefined && id < 0 ? '/history?source=practice' : '/history'}
           className="inline-flex min-h-11 items-center gap-1 text-[14px] font-semibold text-text-2 hover:text-text"
         >
           <svg

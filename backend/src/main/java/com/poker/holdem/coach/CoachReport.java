@@ -112,7 +112,7 @@ public final class CoachReport {
      * @param practice practice hands in the period
      * @param trend    the chosen source's hands of the last 12 weeks
      */
-    public static CoachResponse build(String source, String period, List<HandFacts> facts, List<HandFacts> real,
+    public static CoachReportResponse build(String source, String period, List<HandFacts> facts, List<HandFacts> real,
                                       List<HandFacts> practice, List<HandFacts> trend, Instant now) {
         Totals totals = Totals.of(facts);
         List<CoachNumberResponse> numbers = totals.numbers();
@@ -126,9 +126,9 @@ public final class CoachReport {
         List<String> strengths = enough ? strengths(numbers) : List.of();
         Totals realTotals = Totals.of(real);
         Totals practiceTotals = Totals.of(practice);
-        return new CoachResponse(source, period, facts.size(), MIN_HANDS, enough ? style(byMetric) : null,
+        return new CoachReportResponse(source, period, facts.size(), MIN_HANDS, enough ? style(byMetric) : null,
                 totals.bb100(), numbers, seats, leaks, strengths,
-                new CoachResponse.CoachCompareResponse(
+                new CoachReportResponse.CoachCompareResponse(
                         new CoachSideResponse(realTotals.hands(), realTotals.bb100(), realTotals.numbers()),
                         new CoachSideResponse(practiceTotals.hands(), practiceTotals.bb100(),
                                 practiceTotals.numbers())),

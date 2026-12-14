@@ -2605,6 +2605,77 @@ export interface components {
       /** @enum {string} */
       relation: 'NONE' | 'FRIEND' | 'REQUEST_SENT' | 'REQUEST_RECEIVED';
     };
+    CoachCompareResponse: {
+      real: components['schemas']['CoachSideResponse'];
+      practice: components['schemas']['CoachSideResponse'];
+    };
+    CoachExampleResponse: {
+      /** Format: int64 */
+      handId: number;
+      practice: boolean;
+      /** Format: date-time */
+      playedAt: string;
+      cards: string[];
+      /** @enum {string} */
+      position: 'EARLY' | 'MIDDLE' | 'LATE' | 'BLINDS';
+      foldedOn: string | null;
+      showdown: boolean;
+      /** Format: int64 */
+      net: number;
+    };
+    CoachLeakResponse: {
+      code: string;
+      numbers: components['schemas']['CoachNumberResponse'][];
+      examples: components['schemas']['CoachExampleResponse'][];
+    };
+    CoachNumberResponse: {
+      key: string;
+      /** Format: double */
+      value: number | null;
+      /** Format: int32 */
+      sample: number;
+      enough: boolean;
+      /** Format: double */
+      low: number;
+      /** Format: double */
+      high: number;
+    };
+    CoachReportResponse: {
+      source: string;
+      period: string;
+      /** Format: int32 */
+      hands: number;
+      /** Format: int32 */
+      minHands: number;
+      style: string | null;
+      /** Format: double */
+      bb100: number | null;
+      numbers: components['schemas']['CoachNumberResponse'][];
+      seats: components['schemas']['CoachNumberResponse'][];
+      leaks: components['schemas']['CoachLeakResponse'][];
+      strengths: string[];
+      compare: components['schemas']['CoachCompareResponse'];
+      trend: components['schemas']['CoachWeekResponse'][];
+    };
+    CoachSideResponse: {
+      /** Format: int32 */
+      hands: number;
+      /** Format: double */
+      bb100: number | null;
+      numbers: components['schemas']['CoachNumberResponse'][];
+    };
+    CoachWeekResponse: {
+      /** Format: date */
+      weekStart: string;
+      /** Format: int32 */
+      hands: number;
+      /** Format: double */
+      vpip: number | null;
+      /** Format: double */
+      pfr: number | null;
+      /** Format: double */
+      bb100: number | null;
+    };
     MuteSearchResultResponse: {
       username: string;
       avatar: components['schemas']['Avatar'];
@@ -4543,7 +4614,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          '*/*': components['schemas']['CoachResponse'];
+          '*/*': components['schemas']['CoachReportResponse'];
         };
       };
     };

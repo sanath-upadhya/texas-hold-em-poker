@@ -112,12 +112,18 @@ const LOBBY: TourDefinition = {
       body: () => "Every hand you've played, street by street, with what you won or lost.",
     },
     {
+      targets: ['tab-coach'],
+      title: 'Coach',
+      body: () =>
+        'Your style, the numbers winning players watch, and what to work on next, from your own hands. Only you can see it.',
+    },
+    {
       targets: ['tab-leaderboard'],
       title: 'Leaderboard',
       body: () => 'The biggest winners this week, this month and of all time.',
     },
     {
-      targets: ['tab-rules'],
+      targets: ['tab-rules', 'footer-rules'],
       title: 'Rules',
       body: () => "New to Hold'em? How a hand is played and which hands win.",
     },
@@ -248,7 +254,7 @@ const PRACTICE: TourDefinition = {
       targets: ['practice-start'],
       title: 'Start practice',
       body: () =>
-        'Deals you in with practice chips. Your real chip balance is never touched, and these hands stay out of your history and the leaderboard.',
+        'Deals you in with practice chips. Your real chip balance is never touched. These hands stay off the leaderboard; you find them under History › Practice for 90 days.',
     },
   ],
 };
@@ -306,13 +312,14 @@ const HISTORY: TourDefinition = {
     {
       targets: ['history-stats'],
       title: 'Your totals',
-      body: () => 'Hands played, hands won and chips won or lost, across all your table hands.',
+      body: () =>
+        'Hands played, hands won and chips won or lost, across all your real-table hands. Switch to Practice for your practice hands.',
     },
     {
       targets: ['history-hand', 'history-empty'],
       title: 'Your hands',
       body: () =>
-        'Newest first, with your cards and what you won or lost. Open a hand to replay it street by street. Practice hands are not saved.',
+        'Newest first, with your cards and what you won or lost. Open a hand to replay it street by street.',
     },
   ],
 };

@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useServices } from '../../app/services';
-import type { HandSummaryResponse } from '../../core/api/types';
+import type { HandSource, HandSummaryResponse } from '../../core/api/types';
 import { groupByDay, signedChips, summaryText } from '../../core/history/handHistory';
 import { Alert } from '../../ui/Alert';
 import { formatChips } from '../../ui/format';
@@ -54,8 +54,8 @@ function HandRow({ hand }: { hand: HandSummaryResponse }) {
         {detail && <p className="truncate text-[14px] text-text-2 sm:hidden">{detail}</p>}
         <p className="truncate text-[13px] text-muted">
           {time.format(new Date(hand.endedAt))} · {hand.tableName}
-          {hand.privateTable && ' (private)'} · {formatChips(hand.smallBlind)}/
-          {formatChips(hand.bigBlind)}
+          {hand.privateTable && ' (private)'}
+          {hand.practice && ' table'} · {formatChips(hand.smallBlind)}/{formatChips(hand.bigBlind)}
           <span className="hidden sm:inline"> · pot {formatChips(hand.pot)}</span>
         </p>
       </div>
@@ -77,12 +77,55 @@ function HandRow({ hand }: { hand: HandSummaryResponse }) {
   );
 }
 
-/** The History tab: your totals, then your hands at public tables by day, newest first. */
+const SOURCES: [HandSource, string][] = [
+  ['real', 'Real tables'],
+  ['practice', 'Practice'],
+];
+
+function SourceSwitch({
+  value,
+  onChange,
+}: {
+  value: HandSource;
+  onChange: (s: HandSource) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Which hands"
+      data-tour="history-source"
+      className="flex rounded-[12px] border border-border bg-surface p-1 sm:self-start"
+    >
+      {SOURCES.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={value === id}
+          onClick={() => onChange(id)}
+          className={`min-h-10 flex-1 rounded-[9px] px-3 text-[14px] font-semibold sm:flex-none sm:px-4 ${
+            value === id ? 'bg-accent text-on-accent' : 'text-text-2 hover:bg-surface-2'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The History tab: your totals, then your hands by day, newest first. A switch shows your
+ * practice hands instead (kept 90 days).
+ */
 export function HistoryPage() {
   const { api } = useServices();
+  const [params, setParams] = useSearchParams();
+  const source: HandSource = params.get('source') === 'practice' ? 'practice' : 'real';
+  const practice = source === 'practice';
   const hands = useInfiniteQuery({
-    queryKey: ['hands'],
-    queryFn: ({ pageParam }) => api.hands(pageParam),
+    queryKey: ['hands', source],
+    queryFn: ({ pageParam }) => api.hands(pageParam, 20, source),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => (last.hasMore ? last.hands.at(-1)?.id : undefined),
   });
@@ -96,11 +139,18 @@ export function HistoryPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Hand history</h1>
         <p className="text-[14px] text-muted">
-          Every hand you played at the public tables. Practice hands aren&apos;t listed here.
+          {practice
+            ? 'Your hands against the bots from the last 90 days. Only you can see them.'
+            : 'Every hand you played at the public and private tables.'}
         </p>
       </div>
 
-      <Stats />
+      <SourceSwitch
+        value={source}
+        onChange={(s) => setParams(s === 'practice' ? { source: s } : {}, { replace: true })}
+      />
+
+      {!practice && <Stats />}
 
       {hands.isError && <Alert tone="error">{hands.error.message}</Alert>}
       {hands.isPending && <p className="text-muted">Loading your hands…</p>}
@@ -110,13 +160,15 @@ export function HistoryPage() {
           className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface p-5"
         >
           <p className="text-text-2">
-            No hands yet. Hands you play at the lobby&apos;s tables show up here.
+            {practice
+              ? 'No practice hands in the last 90 days. Hands you play against the bots show up here.'
+              : 'No hands yet. Hands you play at the lobby’s tables show up here.'}
           </p>
           <Link
-            to="/lobby"
+            to={practice ? '/practice' : '/lobby'}
             className="inline-flex min-h-11 items-center rounded-[10px] bg-accent px-5 text-[15px] font-bold text-on-accent hover:bg-accent-hover"
           >
-            Go to the lobby
+            {practice ? 'Practice against bots' : 'Go to the lobby'}
           </Link>
         </div>
       )}

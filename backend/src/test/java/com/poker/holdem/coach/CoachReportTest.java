@@ -43,7 +43,7 @@ class CoachReportTest {
     @Test
     void namesTheStyleAndTheLeaksWithExampleHands() {
         List<HandFacts> facts = loosePassive(60);
-        CoachResponse page = CoachReport.build("BOTH", "90", facts, facts, List.of(), facts, NOW);
+        CoachReportResponse page = CoachReport.build("BOTH", "90", facts, facts, List.of(), facts, NOW);
 
         assertThat(page.hands()).isEqualTo(60);
         assertThat(page.style()).isEqualTo("LOOSE_PASSIVE");
@@ -75,7 +75,7 @@ class CoachReportTest {
     @Test
     void saysLittleBelowTheMinimumHands() {
         List<HandFacts> facts = loosePassive(CoachReport.MIN_HANDS - 1);
-        CoachResponse page = CoachReport.build("REAL", "30", facts, facts, List.of(), facts, NOW);
+        CoachReportResponse page = CoachReport.build("REAL", "30", facts, facts, List.of(), facts, NOW);
         assertThat(page.style()).isNull();
         assertThat(page.leaks()).isEmpty();
         assertThat(page.strengths()).isEmpty();

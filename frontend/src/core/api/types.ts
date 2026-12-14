@@ -91,6 +91,17 @@ export type ReceivedInvitesResponse = Omit<
   'invites'
 > & { invites: ReceivedInviteResponse[] };
 export type HandListResponse = components['schemas']['HandListResponse'];
+/** Which hands the history lists: public and private tables, or your own practice hands. */
+export type HandSource = 'real' | 'practice';
+/** The Coach report (`GET /api/coach`). */
+export type CoachReportResponse = components['schemas']['CoachReportResponse'];
+export type CoachNumberResponse = components['schemas']['CoachNumberResponse'];
+export type CoachLeakResponse = components['schemas']['CoachLeakResponse'];
+export type CoachExampleResponse = components['schemas']['CoachExampleResponse'];
+export type CoachWeekResponse = components['schemas']['CoachWeekResponse'];
+export type CoachSideResponse = components['schemas']['CoachSideResponse'];
+export type CoachSource = 'real' | 'practice' | 'both';
+export type CoachPeriod = '30' | '90' | 'all';
 export type HandSummaryResponse = components['schemas']['HandSummaryResponse'];
 export type HandStatsResponse = components['schemas']['HandStatsResponse'];
 export type LeaderboardResponse = components['schemas']['LeaderboardResponse'];

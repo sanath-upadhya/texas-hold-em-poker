@@ -29,7 +29,7 @@ public class CoachService {
 
     private record Key(UUID user, Source source, String period) {}
 
-    private record Cached(Instant at, CoachResponse page) {}
+    private record Cached(Instant at, CoachReportResponse page) {}
 
     private final CoachHands hands;
     private final Clock clock;
@@ -44,7 +44,7 @@ public class CoachService {
      * @param source real, practice or both (any case)
      * @param period 30, 90 or all
      */
-    public CoachResponse page(UUID userId, String source, String period) {
+    public CoachReportResponse page(UUID userId, String source, String period) {
         Source s = parseSource(source);
         String p = parsePeriod(period);
         Instant now = clock.instant();
@@ -53,7 +53,7 @@ public class CoachService {
         if (cached != null && cached.at().plus(CACHE_FOR).isAfter(now)) {
             return cached.page();
         }
-        CoachResponse page = build(userId, s, p, now);
+        CoachReportResponse page = build(userId, s, p, now);
         if (cache.size() >= MAX_CACHED) {
             cache.entrySet().removeIf(e -> !e.getValue().at().plus(CACHE_FOR).isAfter(now));
             if (cache.size() >= MAX_CACHED) {
@@ -64,7 +64,7 @@ public class CoachService {
         return page;
     }
 
-    private CoachResponse build(UUID userId, Source source, String period, Instant now) {
+    private CoachReportResponse build(UUID userId, Source source, String period, Instant now) {
         Instant periodStart = "ALL".equals(period) ? Instant.EPOCH : now.minus(Duration.ofDays(Long.parseLong(period)));
         Instant trendStart = now.atZone(ZoneOffset.UTC).toLocalDate()
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))

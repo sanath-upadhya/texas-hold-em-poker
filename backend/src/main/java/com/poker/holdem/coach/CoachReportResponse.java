@@ -19,7 +19,7 @@ import java.util.List;
  * @param compare   real vs practice, over the same period (whatever {@code source} is)
  * @param trend     the last 12 weeks, oldest first, for {@code source} (the period doesn't apply)
  */
-public record CoachResponse(
+public record CoachReportResponse(
         String source,
         String period,
         int hands,
