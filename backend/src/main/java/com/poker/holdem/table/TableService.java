@@ -283,6 +283,29 @@ public class TableService {
         }
     }
 
+    /**
+     * Starts taking players who closed the app off the tables running here: no page open for
+     * {@code app.tables.stand-up-when-away} (see {@link #removeAfterHand}; their stack goes back to
+     * their balance). Players with the table, lobby or any other page open keep their seat.
+     */
+    public void removeAwayPlayers() {
+        java.time.Duration away = props.standUpWhenAway();
+        java.util.Set<Long> running = runningTables();
+        if (away.isZero() || away.isNegative() || running.isEmpty()) {
+            return;
+        }
+        for (Object[] row : seats.findAwayAt(running, clock.instant().minus(away))) {
+            long tableId = ((Number) row[0]).longValue();
+            UUID userId = (UUID) row[1];
+            removeAfterHand(tableId, userId).whenComplete((gone, error) -> {
+                if (error != null) {
+                    log.warn("Away player not removed: table={} user={} error={}", tableId, userId,
+                            error.toString());
+                }
+            });
+        }
+    }
+
     /** On the actor's thread, outside a hand: the seat goes, its stack back to the balance (live accounts). */
     private List<TableEvent> leave(TableActor.Context ctx, long tableId, UUID userId) {
         String playerId = userId.toString();

@@ -134,6 +134,38 @@ class TableServiceTest {
     }
 
     @Test
+    void playerWhoClosedTheAppIsStoodUpWithTheirStack() {
+        service.sitDown(tableId, alice, 0, 500);
+        service.sitDown(tableId, bob, 1, 500);
+        jdbc.sql("UPDATE users SET last_seen_at = now() - interval '6 minutes' WHERE id = :u").param("u", alice).update();
+        jdbc.sql("UPDATE users SET last_seen_at = now() - interval '1 minute' WHERE id = :u").param("u", bob).update();
+
+        service.removeAwayPlayers();
+        service.actor(tableId).call(ctx -> null).join();
+
+        assertEquals(0, count("SELECT count(*) FROM table_seats WHERE table_id = :t AND user_id = '" + alice + "'"));
+        assertEquals(10_000, balance(alice));
+        assertEquals(1, count("SELECT count(*) FROM table_seats WHERE table_id = :t AND user_id = '" + bob + "'"));
+    }
+
+    @Test
+    void playerWhoClosedTheAppMidHandIsFoldedForThenStoodUp() {
+        service.sitDown(tableId, alice, 0, 500);
+        service.sitDown(tableId, bob, 1, 500);
+        startHand(); // alice has the button and acts first heads-up
+        jdbc.sql("UPDATE users SET last_seen_at = now() - interval '6 minutes' WHERE id = :u").param("u", alice).update();
+
+        service.removeAwayPlayers(); // her turn: sat out and folded, which ends the hand
+        service.actor(tableId).call(ctx -> null).join();
+        assertEquals(1, count("SELECT count(*) FROM hands WHERE table_id = :t"));
+        service.removeAwayPlayers();
+        service.actor(tableId).call(ctx -> null).join();
+
+        assertEquals(0, count("SELECT count(*) FROM table_seats WHERE table_id = :t AND user_id = '" + alice + "'"));
+        assertEquals(9_995, balance(alice));
+    }
+
+    @Test
     void deletedAccountsStackIsForfeited() {
         service.sitDown(tableId, alice, 0, 500);
         service.sitDown(tableId, bob, 1, 500);

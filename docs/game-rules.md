@@ -66,7 +66,7 @@ The game is No-Limit Texas Hold'em. The engine (`engine/TableEngine`) is the sin
 - **Hand ranking.** Best five of seven cards, from high card to straight flush (the ace plays low in A-2-3-4-5).
 - **Fairness.** The deck is shuffled with `SecureRandom` on the server. Each player only ever receives their own hole cards; the deck order never leaves the server. The engine checks after every command that no chips were created or lost.
 
-Between hands there is a 4-second pause. Players can sit out (they keep their seat and are dealt out) and sit back in.
+Between hands there is a 4-second pause. Players can sit out (they keep their seat and are dealt out) and sit back in. A player whose clock runs out twice in a row is sat out. A player with no page of the site open for 5 minutes (a closed tab) is sat out, folded for on their turn, and stood up after the hand, with their chips back in their balance.
 
 ## Around the tables
 
