@@ -17,6 +17,7 @@ export const alice = {
   role: 'PLAYER' as 'PLAYER' | 'ANALYTICS' | 'ADMIN',
   appearOffline: false,
   showTableChat: true,
+  coachHints: true,
   // An account from before the tours: the lobby tour doesn't start by itself.
   toursSeen: ['lobby', 'table'] as string[],
   termsAccepted: true,

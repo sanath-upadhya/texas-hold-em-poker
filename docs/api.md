@@ -67,6 +67,9 @@ These work on every backend; the request is forwarded to the table's owner and t
 | `POST /` | Start one: `levelId`, `speed`, and `bots` (each with a difficulty and style) |
 | `DELETE /` | End it |
 | `POST /rebuy` | Free rebuy |
+| `PUT /coach` | Turn the coach on or off (`on`), saved for the player and applied to their practice table at once; returns `on` and the table's state (null without a table) |
+
+At a practice table the state's `coach` (for its player only) has `on`, `hint` on their turn (`winPercent`, `neededPercent`, `move` + `amount`, `reason`, `made`, `draw`, `startingTopPercent`, `reads` = what each bot that bet likely holds) and `note` on their last move (`played`, `suggested`, `verdict` GOOD / COULD_BE_BETTER / COSTLY, `cost` in chips) until their next move. The app words them.
 
 Play then goes through `/api/tables/{id}` and `/ws` like any table, for its player only.
 

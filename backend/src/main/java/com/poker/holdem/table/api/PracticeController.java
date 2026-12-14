@@ -3,6 +3,7 @@ package com.poker.holdem.table.api;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.table.practice.BotDifficulty;
+import com.poker.holdem.user.UserService;
 import com.poker.holdem.table.practice.BotSetup;
 import com.poker.holdem.table.practice.PracticeRoutes;
 import com.poker.holdem.table.practice.PracticeTables;
@@ -16,6 +17,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -35,13 +37,15 @@ public class PracticeController {
     private final PracticeRoutes routes;
     private final TableGateway gateway;
     private final UserRepository users;
+    private final UserService userService;
 
     public PracticeController(PracticeTables practice, PracticeRoutes routes, TableGateway gateway,
-                              UserRepository users) {
+                              UserRepository users, UserService userService) {
         this.practice = practice;
         this.routes = routes;
         this.gateway = gateway;
         this.users = users;
+        this.userService = userService;
     }
 
     /** The choices for a new practice table. */
@@ -79,7 +83,7 @@ public class PracticeController {
         try {
             long tableId = practice.open(userId, user.getUsername(), user.getAvatar(),
                     new PracticeTables.Setup(request.levelId(), request.speed(), request.bots().stream()
-                            .map(b -> new BotSetup(b.difficulty(), b.style())).toList()));
+                            .map(b -> new BotSetup(b.difficulty(), b.style())).toList()), user.isCoachHints());
             return new PracticeTableResponse(tableId);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
@@ -101,6 +105,28 @@ public class PracticeController {
         UUID user = userId(jwt);
         long tableId = routes.tableOf(user).orElseThrow(() -> new NoSuchElementException("No practice table"));
         return gateway.practiceRebuy(tableId, user);
+    }
+
+    /**
+     * Turns the caller's practice coach on or off (saved for their next practice tables too) and,
+     * if they have a practice table, there at once. {@code table} is that table's state after it
+     * (with the hint, if it's their turn), or null without one.
+     */
+    @PutMapping("/coach")
+    public PracticeCoachResponse coach(@AuthenticationPrincipal Jwt jwt,
+                                       @Valid @RequestBody PracticeCoachRequest request) {
+        UUID user = userId(jwt);
+        boolean on = userService.setCoachHints(user, request.on()).coachHints();
+        TableStateResponse table = null;
+        java.util.Optional<Long> tableId = routes.tableOf(user);
+        if (tableId.isPresent()) {
+            try {
+                table = gateway.practiceCoach(tableId.get(), user, on);
+            } catch (NoSuchElementException e) {
+                table = null; // it ended meanwhile; the setting is saved
+            }
+        }
+        return new PracticeCoachResponse(on, table);
     }
 
     private void endQuietly(long tableId, UUID user) {

@@ -82,6 +82,10 @@ public class UserEntity {
     @Column(name = "show_table_chat", nullable = false)
     private boolean showTableChat = true;
 
+    /** False when the user turned the practice coach off (hints at practice tables). */
+    @Column(name = "coach_hints", nullable = false)
+    private boolean coachHints = true;
+
     /**
      * The guided tours ({@code user/Tour} ids) the user has finished or closed. Read only here:
      * {@link com.poker.holdem.persistence.repository.UserRepository#markTourSeen} adds to it
@@ -208,6 +212,14 @@ public class UserEntity {
 
     public void setShowTableChat(boolean showTableChat) {
         this.showTableChat = showTableChat;
+    }
+
+    public boolean isCoachHints() {
+        return coachHints;
+    }
+
+    public void setCoachHints(boolean coachHints) {
+        this.coachHints = coachHints;
     }
 
     public Instant getLockedAt() {

@@ -51,6 +51,9 @@ public final class AppMetrics {
         for (BotDifficulty difficulty : BotDifficulty.values()) {
             Counter.builder("holdem.bot.model.fallbacks").tag("difficulty", difficulty.name()).register(registry);
         }
+        for (String verdict : new String[] {"GOOD", "COULD_BE_BETTER", "COSTLY"}) {
+            Counter.builder("holdem.coach.verdicts").tag("verdict", verdict).register(registry);
+        }
     }
 
     /**
@@ -125,5 +128,21 @@ public final class AppMetrics {
     /** A practice bot that should have played the trained model played its rules instead. */
     public static void botModelFallback(String difficulty) {
         Metrics.counter("holdem.bot.model.fallbacks", "difficulty", difficulty).increment();
+    }
+
+    /** How long the practice coach took to work out a hint (on the table's thread). */
+    public static void coachHint(long millis) {
+        Timer.builder("holdem.coach.hint")
+                .description("Time the practice coach took for a hint")
+                .publishPercentileHistogram()
+                .minimumExpectedValue(Duration.ofMillis(1))
+                .maximumExpectedValue(Duration.ofSeconds(1))
+                .register(Metrics.globalRegistry)
+                .record(Duration.ofMillis(millis));
+    }
+
+    /** The coach's verdict on a practice move: {@code GOOD}, {@code COULD_BE_BETTER} or {@code COSTLY}. */
+    public static void coachVerdict(String verdict) {
+        Metrics.counter("holdem.coach.verdicts", "verdict", verdict).increment();
     }
 }

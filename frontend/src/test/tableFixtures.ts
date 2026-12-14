@@ -92,6 +92,7 @@ export function tableState(overrides: Partial<TableStateResponse> = {}): TableSt
     canShowCards: false,
     practice: false,
     privateTable: false,
+    coach: null,
     ...overrides,
   };
 }

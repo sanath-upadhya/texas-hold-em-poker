@@ -30,6 +30,7 @@ flowchart LR
 - Each bot also has a **style** from 0 (cautious) to 100 (aggressive), picked when the practice table is set up.
 - Every number they decide with (thresholds, rates, bet sizes) is a `BotParam` with a safe range, for example `OPEN_SIZE` (opening raise, 2–4 big blinds) or `BLUFF_RATE` (2–25%). A set of them is a `BotParams` version; version 0 is the Rules numbers. A bot reads its numbers once per hand.
 - `BotStrengthSimulationTest` plays duplicate bot-vs-bot matches on the real engine and checks Hard > Medium > Easy. Rerun it after changing a bot.
+- Hard's reading of opponents' hands is `RangeReader`, shared with the practice **coach** (`Coach`): on the person's turn it estimates their equity (2,500 deals, a seed fixed per decision so the number doesn't move) against the bots' likely ranges and suggests Hard's move on its Rules numbers at a balanced style, without bluffs or traps; after the move `Coach.grade` compares it (good, could be better, costly; costly = giving up at least 2 big blinds and 20% of the pot on average). `CoachSimulationTest` checks hints stay quick (about 1 ms), that always following them holds its own against Hard and beats Medium and Easy, and that Easy's moves are graded costly more often than Hard's.
 
 ## What the bots learn from
 
