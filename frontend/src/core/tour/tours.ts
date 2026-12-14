@@ -171,6 +171,12 @@ const TABLE: TourDefinition = {
         "When it's your turn your clock starts and the buttons appear: Fold gives up the hand, Check or Call stays in, Bet or Raise puts in more. When the clock runs out your time bank takes over; when that runs out too, you check if you can, or fold.",
     },
     {
+      targets: ['coach-switch'],
+      title: 'Coach',
+      body: () =>
+        "On your turn the coach shows your chance of winning, what a call needs and the move it would make; tap Why? for the reasoning. After each move it tells you how it went. Turn it off here when you'd rather play on your own.",
+    },
+    {
       targets: ['chat'],
       title: 'Table chat',
       body: () =>
