@@ -178,7 +178,11 @@ describe() {
   subject=$(git log -1 --format=%s "$1")
   PR=$(printf '%s' "$subject" | sed -n 's/^Merge pull request #\([0-9]*\) from .*/\1/p')
   if [ -n "$PR" ]; then
-    TITLE=$(git log -1 --format=%b "$1" | grep -v '^ *$' | head -1)
+    # A merge made without the pull request's title has an empty body: grep then finds nothing
+    # and fails, which (pipefail, set -e) would stop the whole check-in without a word. Such a
+    # merge is named by the branch's last commit instead.
+    TITLE=$(git log -1 --format=%b "$1" | { grep -v '^ *$' || true; } | head -1)
+    [ -n "$TITLE" ] || TITLE=$(git log -1 --format=%s "$1^2" 2>/dev/null || true)
     TITLE=${TITLE:-$subject}
   else
     TITLE=$subject
