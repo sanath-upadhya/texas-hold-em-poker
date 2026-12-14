@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The coach for the person at one practice table: on their turn a {@link Coach.Hint}, after
- * their move a {@link Coach.Note} on it (kept until their next turn's hint replaces it). Fed every
+ * their move a {@link Coach.Note} on it (kept until their next move replaces it). Fed every
  * change of the table on its thread, before the change is published, so the published state
  * already carries the new hint. Readers on other threads see the latest through volatile fields.
  */
@@ -99,8 +99,9 @@ public final class CoachSession {
         try {
             Coach.Hint hint = coach.advise(view, legal);
             hintFor = decision;
-            // The note on the last move stays until this hint replaces it.
-            state = new State(true, hint, null);
+            // The note on the last move stays until the next move replaces it, so a quick reply
+            // from the bots doesn't hide it.
+            state = new State(true, hint, s.note());
         } catch (RuntimeException e) {
             log.warn("Coach hint failed: table={} hand={} error={}", tableId, view.handNumber(), e.toString());
             return;
