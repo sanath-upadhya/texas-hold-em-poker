@@ -128,6 +128,19 @@ public class UserService {
         return UserResponse.from(user);
     }
 
+    /** Turns the practice coach (hints at practice tables) on or off for the user. */
+    @Transactional
+    public UserResponse setCoachHints(UUID userId, boolean on) {
+        UserEntity user = find(userId);
+        boolean was = user.isCoachHints();
+        user.setCoachHints(on);
+        users.saveAndFlush(user);
+        if (was != on) {
+            log.info("Coach setting changed: user={} coachHints={}", user.getUsername(), on);
+        }
+        return UserResponse.from(user);
+    }
+
     /**
      * Replaces the password after checking the current one. Field errors (400): {@code
      * currentPassword} if it's wrong, {@code newPassword} if it's too long or the same as before.

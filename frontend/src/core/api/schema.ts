@@ -100,6 +100,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/practice/coach': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['coach'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/chat/mutes/{username}': {
     parameters: {
       query?: never;
@@ -1448,6 +1464,7 @@ export interface components {
       role: 'PLAYER' | 'ANALYTICS' | 'ADMIN';
       appearOffline: boolean;
       showTableChat: boolean;
+      coachHints: boolean;
       toursSeen: string[];
       termsAccepted: boolean;
     };
@@ -1463,6 +1480,171 @@ export interface components {
     };
     AppearOfflineRequest: {
       appearOffline: boolean;
+    };
+    PracticeCoachRequest: {
+      on: boolean;
+    };
+    ActionClockResponse: {
+      /** Format: int32 */
+      seat: number;
+      /** Format: int64 */
+      actionMsLeft: number;
+      /** Format: int64 */
+      timeBankMsLeft: number;
+    };
+    /** @enum {string} */
+    CoachDraw: 'NONE' | 'GUTSHOT' | 'OPEN_ENDED' | 'FLUSH_DRAW' | 'FLUSH_AND_STRAIGHT_DRAW';
+    CoachHintResponse: {
+      /** Format: int32 */
+      handNumber: number;
+      street: string;
+      /** Format: int32 */
+      winPercent: number;
+      /** Format: int32 */
+      neededPercent: number;
+      move: components['schemas']['CoachMove'];
+      /** Format: int64 */
+      amount: number;
+      reason: components['schemas']['CoachReason'];
+      made: components['schemas']['CoachMade'];
+      draw: components['schemas']['CoachDraw'];
+      /** Format: int32 */
+      startingTopPercent: number;
+      /** Format: int32 */
+      opponents: number;
+      /** Format: int64 */
+      pot: number;
+      /** Format: int64 */
+      callAmount: number;
+      reads: components['schemas']['CoachReadResponse'][];
+    };
+    /** @enum {string} */
+    CoachMade:
+      | 'PREFLOP'
+      | 'NOTHING'
+      | 'WEAK_PAIR'
+      | 'SECOND_PAIR'
+      | 'TOP_PAIR'
+      | 'OVERPAIR'
+      | 'TWO_PAIR'
+      | 'TRIPS'
+      | 'STRAIGHT'
+      | 'FLUSH'
+      | 'FULL_HOUSE'
+      | 'QUADS'
+      | 'STRAIGHT_FLUSH'
+      | 'PLAYING_THE_BOARD';
+    /** @enum {string} */
+    CoachMove: 'FOLD' | 'CHECK' | 'CALL' | 'BET' | 'RAISE' | 'ALL_IN';
+    CoachNoteResponse: {
+      /** Format: int32 */
+      handNumber: number;
+      street: string;
+      played: components['schemas']['CoachMove'];
+      /** Format: int64 */
+      amount: number;
+      suggested: components['schemas']['CoachMove'];
+      /** Format: int64 */
+      suggestedAmount: number;
+      verdict: components['schemas']['CoachVerdict'];
+      /** Format: int64 */
+      cost: number;
+      /** Format: int32 */
+      winPercent: number;
+      /** Format: int32 */
+      neededPercent: number;
+    };
+    CoachReadResponse: {
+      /** Format: int32 */
+      seat: number;
+      name: string;
+      /** Format: int32 */
+      topPercent: number;
+    };
+    /** @enum {string} */
+    CoachReason:
+      | 'OPEN_RAISE'
+      | 'FREE_CHECK'
+      | 'TOO_WEAK_TO_OPEN'
+      | 'RERAISE'
+      | 'PRICE_IS_RIGHT'
+      | 'PRICE_TOO_HIGH'
+      | 'VALUE_BET'
+      | 'VALUE_RAISE'
+      | 'CHECK_BEHIND';
+    CoachResponse: {
+      on: boolean;
+      hint: components['schemas']['CoachHintResponse'];
+      note: components['schemas']['CoachNoteResponse'];
+    };
+    /** @enum {string} */
+    CoachVerdict: 'GOOD' | 'COULD_BE_BETTER' | 'COSTLY';
+    LegalActionsResponse: {
+      yourTurn: boolean;
+      canCheck: boolean;
+      /** Format: int64 */
+      callAmount: number;
+      canRaise: boolean;
+      /** Format: int64 */
+      minRaiseTo: number;
+      /** Format: int64 */
+      maxRaiseTo: number;
+    };
+    PracticeCoachResponse: {
+      on: boolean;
+      table: components['schemas']['TableStateResponse'];
+    };
+    SeatResponse: {
+      /** Format: int32 */
+      seat: number;
+      playerId: string;
+      name: string;
+      avatar: components['schemas']['Avatar'];
+      /** Format: int64 */
+      stack: number;
+      sittingOut: boolean;
+      status: string;
+      /** Format: int64 */
+      streetBet: number;
+      holeCards: string[];
+    };
+    TableStateResponse: {
+      /** Format: int64 */
+      tableId: number;
+      name: string;
+      /** Format: int64 */
+      smallBlind: number;
+      /** Format: int64 */
+      bigBlind: number;
+      /** Format: int32 */
+      maxSeats: number;
+      /** Format: int32 */
+      handNumber: number;
+      /** Format: int32 */
+      buttonSeat: number;
+      street: string;
+      board: string[];
+      /** Format: int64 */
+      potTotal: number;
+      /** Format: int64 */
+      currentBet: number;
+      /** Format: int32 */
+      toActSeat: number;
+      /** Format: int32 */
+      yourSeat: number;
+      seats: components['schemas']['SeatResponse'][];
+      legalActions: components['schemas']['LegalActionsResponse'];
+      actionClock: components['schemas']['ActionClockResponse'];
+      speed: string;
+      speedName: string;
+      /** Format: int64 */
+      actionSeconds: number;
+      /** Format: int64 */
+      timeBankSeconds: number;
+      canShowCards: boolean;
+      practice: boolean;
+      privateTable: boolean;
+      coach: components['schemas']['CoachResponse'];
     };
     MutedPlayerResponse: {
       username: string;
@@ -1565,76 +1747,6 @@ export interface components {
     };
     DeleteAccountRequest: {
       password: string;
-    };
-    ActionClockResponse: {
-      /** Format: int32 */
-      seat: number;
-      /** Format: int64 */
-      actionMsLeft: number;
-      /** Format: int64 */
-      timeBankMsLeft: number;
-    };
-    LegalActionsResponse: {
-      yourTurn: boolean;
-      canCheck: boolean;
-      /** Format: int64 */
-      callAmount: number;
-      canRaise: boolean;
-      /** Format: int64 */
-      minRaiseTo: number;
-      /** Format: int64 */
-      maxRaiseTo: number;
-    };
-    SeatResponse: {
-      /** Format: int32 */
-      seat: number;
-      playerId: string;
-      name: string;
-      avatar: components['schemas']['Avatar'];
-      /** Format: int64 */
-      stack: number;
-      sittingOut: boolean;
-      status: string;
-      /** Format: int64 */
-      streetBet: number;
-      holeCards: string[];
-    };
-    TableStateResponse: {
-      /** Format: int64 */
-      tableId: number;
-      name: string;
-      /** Format: int64 */
-      smallBlind: number;
-      /** Format: int64 */
-      bigBlind: number;
-      /** Format: int32 */
-      maxSeats: number;
-      /** Format: int32 */
-      handNumber: number;
-      /** Format: int32 */
-      buttonSeat: number;
-      street: string;
-      board: string[];
-      /** Format: int64 */
-      potTotal: number;
-      /** Format: int64 */
-      currentBet: number;
-      /** Format: int32 */
-      toActSeat: number;
-      /** Format: int32 */
-      yourSeat: number;
-      seats: components['schemas']['SeatResponse'][];
-      legalActions: components['schemas']['LegalActionsResponse'];
-      actionClock: components['schemas']['ActionClockResponse'];
-      speed: string;
-      speedName: string;
-      /** Format: int64 */
-      actionSeconds: number;
-      /** Format: int64 */
-      timeBankSeconds: number;
-      canShowCards: boolean;
-      practice: boolean;
-      privateTable: boolean;
     };
     SitDownRequest: {
       /** Format: int32 */
@@ -2713,6 +2825,30 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['UserResponse'];
+        };
+      };
+    };
+  };
+  coach: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PracticeCoachRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['PracticeCoachResponse'];
         };
       };
     };

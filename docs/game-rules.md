@@ -51,6 +51,7 @@ When the decision time runs out, the player's time bank (shared across all their
 - One person against 1–8 bots, each with a difficulty (Easy, Medium, Hard, or "mix 'em up") and a style from cautious to aggressive. See [Bots](bots-and-training.md).
 - Everyone starts with 100 big blinds of practice chips, and the player can rebuy for free. A bot that goes broke is replaced after the hand.
 - The table closes when the player ends it, opens another, or does nothing for 10 minutes.
+- **Coach** (on until the player turns it off; the switch is saved per player). On the player's turn it shows their chance of winning against the hands the bots likely hold (read from their betting, the way the Hard bots read it), the share of the pot a call needs, and a suggested move with the reason. After each move it says whether it was good, could be better, or costly (about how many chips it gave up on average). Practice tables only.
 
 ## Poker rules the engine enforces
 

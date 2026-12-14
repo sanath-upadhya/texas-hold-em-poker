@@ -1,5 +1,6 @@
 package com.poker.holdem.table.api;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 /**
@@ -18,4 +19,5 @@ public record TableStateResponse(
         int buttonSeat, String street, List<String> board, long potTotal, long currentBet, int toActSeat,
         int yourSeat, List<SeatResponse> seats, LegalActionsResponse legalActions,
         ActionClockResponse actionClock, String speed, String speedName, long actionSeconds,
-        long timeBankSeconds, boolean canShowCards, boolean practice, boolean privateTable) {}
+        long timeBankSeconds, boolean canShowCards, boolean practice, boolean privateTable,
+        @Schema(nullable = true, types = {"object", "null"}) CoachResponse coach) {}

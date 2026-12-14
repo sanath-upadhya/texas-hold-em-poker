@@ -102,6 +102,11 @@ public class TableGateway {
         return call(tableId, Op.PRACTICE_REBUY, user, null, null, null);
     }
 
+    /** At a practice table: turns the player's coach on or off. */
+    public TableStateResponse practiceCoach(long tableId, UUID user, boolean on) {
+        return call(tableId, Op.PRACTICE_COACH, user, null, on ? 1L : 0L, null);
+    }
+
     /** Ends the player's practice table, wherever it runs. */
     public void endPractice(long tableId, UUID user) {
         BusRequest request = new BusRequest(UUID.randomUUID().toString(), leases.nodeId(), tableId,

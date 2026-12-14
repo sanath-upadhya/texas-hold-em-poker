@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -272,6 +273,77 @@ class PracticeApiTest {
                 .andExpect(jsonPath("$.seats[0].stack").value(1_000))
                 .andExpect(jsonPath("$.yourSeat").value(0));
         assertThat(users.findById(alice).orElseThrow().getChipBalance()).isEqualTo(10_000);
+    }
+
+    /** Waits (up to 5 s) until it's alice's turn, or the hand is over; true if it's her turn. */
+    private boolean waitForAlice(TableActor actor) throws InterruptedException {
+        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < until) {
+            if (actor.view(alice.toString()).join().legalActions().isPresent()) {
+                return true;
+            }
+            if (actor.view(null).join().street() == null) {
+                return false;
+            }
+            Thread.sleep(5);
+        }
+        return false;
+    }
+
+    private ResultActions coach(boolean on) throws Exception {
+        return mvc.perform(put("/api/practice/coach").header("Authorization", "Bearer " + aliceToken)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"on\":" + on + "}"));
+    }
+
+    @Test
+    void theCoachHintsOnYourTurnAndGradesYourMove() throws Exception {
+        String body = start(aliceToken, """
+                {"levelId":"low","speed":"relaxed","bots":[{"difficulty":"HARD","style":50}]}""")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long tableId = JSON.readTree(body).path("tableId").asLong();
+        TableActor actor = PracticeTestAccess.actor(practice, tableId);
+        assertThat(table(aliceToken, tableId).path("coach").path("on").asBoolean()).isTrue();
+
+        actor.submit(new Command.StartHand(unshuffledDeck())).join();
+        assertThat(waitForAlice(actor)).isTrue();
+        JsonNode coach = table(aliceToken, tableId).path("coach");
+        JsonNode hint = coach.path("hint");
+        assertThat(hint.isObject()).as(coach.toString()).isTrue();
+        assertThat(hint.path("street").asString()).isEqualTo("PRE_FLOP");
+        assertThat(hint.path("winPercent").asInt()).isBetween(0, 100);
+        assertThat(hint.path("move").asString()).isIn("FOLD", "CHECK", "CALL", "RAISE", "ALL_IN");
+        assertThat(hint.path("made").asString()).isEqualTo("PREFLOP");
+        assertThat(coach.path("note").isNull()).isTrue();
+
+        // Off: no hint, saved for next time; on again on her turn: a hint at once.
+        coach(false).andExpect(status().isOk())
+                .andExpect(jsonPath("$.on").value(false))
+                .andExpect(jsonPath("$.table.coach.on").value(false))
+                .andExpect(jsonPath("$.table.coach.hint").doesNotExist());
+        assertThat(users.findById(alice).orElseThrow().isCoachHints()).isFalse();
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + aliceToken))
+                .andExpect(jsonPath("$.coachHints").value(false));
+        coach(true).andExpect(status().isOk())
+                .andExpect(jsonPath("$.table.coach.on").value(true))
+                .andExpect(jsonPath("$.table.coach.hint.move").exists());
+
+        TableView view = actor.view(alice.toString()).join();
+        ActionType move = view.legalActions().orElseThrow().canCheck() ? ActionType.CHECK : ActionType.CALL;
+        actor.submit(new Command.Act(alice.toString(), move, 0)).join();
+        JsonNode note = table(aliceToken, tableId).path("coach").path("note");
+        assertThat(note.isObject()).isTrue();
+        assertThat(note.path("played").asString()).isEqualTo(move.name());
+        assertThat(note.path("verdict").asString()).isIn("GOOD", "COULD_BE_BETTER", "COSTLY");
+    }
+
+    @Test
+    void theCoachSwitchIsSavedWithoutAPracticeTable() throws Exception {
+        coach(false).andExpect(status().isOk())
+                .andExpect(jsonPath("$.on").value(false))
+                .andExpect(jsonPath("$.table").doesNotExist());
+        long tableId = startThreeBots();
+        assertThat(table(aliceToken, tableId).path("coach").path("on").asBoolean()).isFalse();
+        assertThat(table(aliceToken, tableId).path("coach").path("hint").isNull()).isTrue();
     }
 
     @Test

@@ -154,14 +154,18 @@ public class PracticeTables {
         final Map<String, Avatar> avatars = new ConcurrentHashMap<>();
         /** Actor thread only: each seated bot's setup (to replace it the same way) and how it decides. */
         final Map<String, SeatedBot> bots = new HashMap<>();
+        /** The person's coach (hints on their turn, a note after each move), when they turn it on. */
+        final CoachSession coach;
         volatile Instant lastSeen;
         int nextBot;
 
-        Live(Settings settings, TableActor actor, ExecutorService thread, Instant now) {
+        Live(Settings settings, TableActor actor, ExecutorService thread, Instant now, boolean coachOn) {
             this.settings = settings;
             this.actor = actor;
             this.thread = thread;
             this.lastSeen = now;
+            this.coach = new CoachSession(settings.tableId(), settings.userId().toString(), settings.bigBlind(),
+                    coachOn);
         }
     }
 
@@ -249,6 +253,11 @@ public class PracticeTables {
     }
 
     public long open(UUID userId, String username, Avatar avatar, Setup setup) {
+        return open(userId, username, avatar, setup, false);
+    }
+
+    /** Like {@link #open(UUID, String, Avatar, Setup)}, with the coach on or off to start with. */
+    public long open(UUID userId, String username, Avatar avatar, Setup setup, boolean coachOn) {
         PublicTableProperties.Level level = publicTables.levels().stream()
                 .filter(l -> l.id().equals(setup.levelId())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No stake level " + setup.levelId()));
@@ -280,8 +289,10 @@ public class PracticeTables {
         HandSaver saver = new HandSaver();
         TableActor actor = new TableActor(tableId, new TableEngine(config), saver, timers, thread,
                 clock, speed.clock(), random, null, new SecureRandom());
-        Live table = new Live(settings, actor, thread, clock.instant());
+        Live table = new Live(settings, actor, thread, clock.instant(), coachOn);
         saver.table = table;
+        // Before the listeners that publish changes, so a published change has the coach's latest.
+        actor.subscribe(table.coach::observe);
         table.avatars.put(userId.toString(), avatar);
         actor.onHandEnded(ctx -> replaceBrokeBots(table, ctx));
         try {
@@ -373,6 +384,27 @@ public class PracticeTables {
 
     public TableView view(long tableId, UUID viewerId) {
         return join(table(tableId).actor.view(viewerId == null ? null : viewerId.toString()));
+    }
+
+    /** The coach's hint and note for the viewer, if they are the table's player. */
+    public Optional<CoachSession.State> coach(long tableId, String viewerId) {
+        Live table = live.get(tableId);
+        if (table == null || viewerId == null || !table.settings.userId().toString().equals(viewerId)) {
+            return Optional.empty();
+        }
+        return Optional.of(table.coach.state());
+    }
+
+    /** Turns the player's coach on or off at their table (a hint at once if it's their turn). */
+    public void setCoach(long tableId, UUID userId, boolean on) {
+        Live table = table(tableId);
+        if (!table.settings.userId().equals(userId)) {
+            throw new NoSuchElementException("No practice table " + tableId);
+        }
+        join(table.actor.call(ctx -> {
+            table.coach.setOn(on, ctx.engine().view(userId.toString()));
+            return null;
+        }));
     }
 
     public TurnClock turnClock(long tableId) {

@@ -22,7 +22,26 @@ export type StakeLevelResponse = components['schemas']['StakeLevelResponse'];
 export type PlayResponse = components['schemas']['PlayResponse'];
 export type TopUpStatusResponse = components['schemas']['TopUpStatusResponse'];
 export type TableSpeedResponse = components['schemas']['TableSpeedResponse'];
-export type TableStateResponse = components['schemas']['TableStateResponse'];
+export type CoachHintResponse = components['schemas']['CoachHintResponse'];
+export type CoachNoteResponse = components['schemas']['CoachNoteResponse'];
+/** The practice coach at the viewer's practice table. */
+export type CoachResponse = Omit<components['schemas']['CoachResponse'], 'hint' | 'note'> & {
+  /** Null when it isn't the viewer's turn or the coach is off. */
+  hint: CoachHintResponse | null;
+  /** Null once the next turn's hint is out, or before any move. */
+  note: CoachNoteResponse | null;
+};
+export type TableStateResponse = Omit<components['schemas']['TableStateResponse'], 'coach'> & {
+  /** Null except for the player at their own practice table. */
+  coach: CoachResponse | null;
+};
+export type PracticeCoachResponse = Omit<
+  components['schemas']['PracticeCoachResponse'],
+  'table'
+> & {
+  /** Null when the player has no practice table. */
+  table: TableStateResponse | null;
+};
 export type SeatResponse = components['schemas']['SeatResponse'];
 export type LegalActionsResponse = components['schemas']['LegalActionsResponse'];
 export type SitDownRequest = components['schemas']['SitDownRequest'];

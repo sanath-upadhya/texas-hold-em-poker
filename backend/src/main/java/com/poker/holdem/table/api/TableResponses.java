@@ -9,6 +9,8 @@ import com.poker.holdem.table.PublicTableProperties;
 import com.poker.holdem.table.TableRuntimeProperties;
 import com.poker.holdem.table.TableService;
 import com.poker.holdem.table.TurnClock;
+import com.poker.holdem.table.bots.Coach;
+import com.poker.holdem.table.practice.CoachSession;
 import com.poker.holdem.table.practice.PracticeRoutes;
 import com.poker.holdem.table.practice.PracticeTables;
 import java.time.Clock;
@@ -79,7 +81,7 @@ public class TableResponses {
                 view.street() == null ? "WAITING" : view.street().name(), codes(view.board()), view.potTotal(),
                 view.currentBet(), view.toActSeat(), yourSeat, seats, legal, actionClock(turnClock), info.getSpeed(),
                 speedName(info.getSpeed()), tables.clockOf(info).actionTimeout().toSeconds(),
-                tables.clockOf(info).timeBank().toSeconds(), view.canShowCards(), false, info.isPrivateTable());
+                tables.clockOf(info).timeBank().toSeconds(), view.canShowCards(), false, info.isPrivateTable(), null);
     }
 
     private TableStateResponse practiceState(long tableId, TableView view, String viewerId, TurnClock turnClock) {
@@ -97,7 +99,32 @@ public class TableResponses {
                 view.handNumber(), view.buttonSeat(), view.street() == null ? "WAITING" : view.street().name(),
                 codes(view.board()), view.potTotal(), view.currentBet(), view.toActSeat(), yourSeat, seats,
                 legal(view), actionClock(turnClock), s.speed(), s.speedName(), s.clock().actionTimeout().toSeconds(),
-                s.clock().timeBank().toSeconds(), view.canShowCards(), true, false);
+                s.clock().timeBank().toSeconds(), view.canShowCards(), true, false,
+                practice.coach(tableId, viewerId).map(c -> coach(c, view)).orElse(null));
+    }
+
+    private static CoachResponse coach(CoachSession.State c, TableView view) {
+        Coach.Hint h = c.hint();
+        CoachHintResponse hint = null;
+        if (h != null) {
+            List<CoachReadResponse> reads = h.reads().stream()
+                    .map(r -> new CoachReadResponse(r.seat(), view.seats().stream()
+                            .filter(s -> s.seat() == r.seat()).map(TableView.SeatView::name).findFirst().orElse(""),
+                            r.topPercent()))
+                    .toList();
+            hint = new CoachHintResponse(h.handNumber(), streetName(h.street()), h.winPercent(), h.neededPercent(),
+                    h.move(), h.amount(), h.reason(), h.made(), h.draw(), h.startingTopPercent(), h.opponents(),
+                    h.pot(), h.callAmount(), reads);
+        }
+        Coach.Note n = c.note();
+        CoachNoteResponse note = n == null ? null : new CoachNoteResponse(n.handNumber(), streetName(n.street()),
+                n.played(), n.amount(), n.suggested(), n.suggestedAmount(), n.verdict(), n.cost(),
+                (int) Math.round(n.equity() * 100), (int) Math.round(n.needed() * 100));
+        return new CoachResponse(c.on(), hint, note);
+    }
+
+    private static String streetName(com.poker.holdem.model.BettingRound street) {
+        return street == null ? "WAITING" : street.name();
     }
 
     private static SeatResponse seat(TableView.SeatView s, com.poker.holdem.persistence.entity.Avatar avatar) {

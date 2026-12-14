@@ -73,7 +73,7 @@ public class TableHost {
                 case SHOW_CARDS -> tables.showCards(tableId, user);
                 case ACT -> tables.act(tableId, user, ActionType.valueOf(request.action()),
                         request.amount() == null ? 0 : request.amount());
-                case PRACTICE_REBUY, PRACTICE_END ->
+                case PRACTICE_REBUY, PRACTICE_END, PRACTICE_COACH ->
                         throw new IllegalActionException("Table " + tableId + " is not a practice table");
             }
             return BusReply.ok(request.id(), json.writeValueAsString(stateAfter(tableId, user)));
@@ -108,6 +108,7 @@ public class TableHost {
                 case ACT -> practice.act(tableId, user, ActionType.valueOf(request.action()),
                         request.amount() == null ? 0 : request.amount());
                 case PRACTICE_REBUY -> practice.rebuy(tableId, user);
+                case PRACTICE_COACH -> practice.setCoach(tableId, user, request.amount() != null && request.amount() == 1);
                 case PRACTICE_END -> {
                     practice.end(tableId);
                     return BusReply.ok(request.id(), "null");
