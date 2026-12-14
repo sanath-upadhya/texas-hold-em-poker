@@ -9,6 +9,7 @@ const TABS = [
   { to: '/lobby', label: 'Lobby' },
   { to: '/practice', label: 'Practice' },
   { to: '/history', label: 'History' },
+  { to: '/coach', label: 'Coach' },
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/rules', label: 'Rules' },
 ];
@@ -36,7 +37,9 @@ function Tabs({
         {tabs.map((tab) => (
           <li
             key={tab.to}
-            className={`flex-auto sm:flex-none ${tab === ADMIN_TAB ? 'hidden lg:block' : ''}`}
+            className={`flex-auto sm:flex-none ${
+              tab === ADMIN_TAB ? 'hidden lg:block' : tab.to === '/rules' ? 'hidden sm:block' : ''
+            }`}
           >
             <NavLink
               to={tab.to}

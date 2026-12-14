@@ -9,7 +9,7 @@ All play uses **play chips**, which have no money value. A new account gets 50,0
 | Who opens them | The server (`TableManager`) | A player (the host) | A player, for themselves |
 | Who plays | Anyone | Members: people who joined with the invite link or accepted an invite | One person against 1–8 bots |
 | Chips | Real balance | Real balance | Free practice chips (100 big blinds, free rebuy) |
-| Saved to hand history | Yes | Yes (marked private) | No (kept anonymously for the bots to learn from) |
+| Saved to hand history | Yes | Yes (marked private) | Yes, under History › Practice, for 90 days (and anonymously for the bots to learn from) |
 | Counts on the leaderboard | Yes | No | No |
 | Chat | Yes | Yes | No |
 | Speeds | Normal, Turbo | Normal, Turbo, Relaxed | Normal, Turbo, Relaxed |
@@ -72,6 +72,7 @@ Between hands there is a 4-second pause. Players can sit out (they keep their se
 
 - **Chip top-ups.** A player with under 1,000 chips in all (balance plus chips at tables) can top back up to 10,000, once per 24 hours from the last top-up. The lobby and the busted-at-a-table screen offer it.
 - **Hand history.** Every public or private hand a player was dealt into, newest first, with a replay of each action and their stats. Other players' cards show only if they were shown at the table. Deleted accounts appear as "Deleted player".
+- **Coach.** The Coach tab shows a player's style (tight or loose, aggressive or passive), the numbers winning players watch (hands played, raised and re-raised, aggression after the flop, c-bets, showdowns) against their usual winning ranges, hands played from each seat, up to three things to work on with example hands, real vs practice side by side and a 12-week graph. It reads real-table hands, practice hands or both, over 30 days, 90 days or all time, needs about 30 hands, and only the player sees it. At practice tables the Coach also gives live hints (a switch in the table header).
 - **Leaderboard.** Top 50 by net chips won in public-table hands, this week (from Monday 00:00 UTC), this month or all time, with your own line. Ties go to more hands won, then name.
 - **Friends.** Send a request by username, accept or decline, cancel, or remove a friend. Friends show as online (seen in the last 2 minutes), playing (seated at a table or practising, and seen in the last 2 minutes, so a closed tab goes offline even while still seated or a practice table is still open), or last seen. "Appear offline" on the profile hides your status from friends.
 - **Table chat.** Seated players write, everyone watching reads. Up to 200 characters; at most 5 messages per 10 seconds; swear words are masked; messages are deleted after 7 days. Mute a player from their name or the profile (they aren't told). Chat can be turned off on the profile.

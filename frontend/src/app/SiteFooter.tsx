@@ -35,6 +35,14 @@ export function SiteFooter() {
           ))}
         </ul>
         <div className="flex flex-wrap items-center justify-center gap-x-4 text-sm text-muted">
+          {/* Phones have no room for a Rules tab in the header. */}
+          <Link
+            to="/rules"
+            data-tour="footer-rules"
+            className="inline-flex min-h-11 items-center underline-offset-4 hover:text-text hover:underline sm:hidden"
+          >
+            Rules
+          </Link>
           <Link
             to="/terms"
             className="inline-flex min-h-11 items-center underline-offset-4 hover:text-text hover:underline"

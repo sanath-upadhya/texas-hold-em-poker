@@ -24,7 +24,7 @@ public class CoachController {
      * practice or both; {@code period}: 30, 90 (days) or all. 400 for anything else.
      */
     @GetMapping
-    public CoachResponse page(@AuthenticationPrincipal Jwt jwt,
+    public CoachReportResponse page(@AuthenticationPrincipal Jwt jwt,
                               @RequestParam(defaultValue = "real") String source,
                               @RequestParam(defaultValue = "90") String period) {
         return coach.page(UUID.fromString(jwt.getSubject()), source, period);
