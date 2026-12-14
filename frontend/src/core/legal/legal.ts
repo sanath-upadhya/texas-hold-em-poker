@@ -5,7 +5,7 @@
  */
 
 /** Shown as "Last updated" on both pages. */
-export const LEGAL_LAST_UPDATED = 'December 11, 2026';
+export const LEGAL_LAST_UPDATED = 'December 14, 2026';
 
 /** The youngest age allowed to play. */
 export const MINIMUM_AGE = 18;

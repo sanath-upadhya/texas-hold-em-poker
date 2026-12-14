@@ -96,7 +96,7 @@ export function HistoryPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Hand history</h1>
         <p className="text-[14px] text-muted">
-          Every hand you played at the public tables. Practice hands aren&apos;t saved.
+          Every hand you played at the public tables. Practice hands aren&apos;t listed here.
         </p>
       </div>
 

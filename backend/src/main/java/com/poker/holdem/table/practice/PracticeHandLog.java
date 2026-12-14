@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Saves practice hands ({@code bot_hands}) for the bots to learn from. A table hands over each
  * finished hand ({@link #record}); it waits in memory and is written in batches
  * ({@link #flush}), so a slow database never holds up a table. Nothing saved says who the person
- * was. Hands are deleted after {@link BotLearningProperties#retention()} ({@link #purge}).
+ * was (the player's own copy for the Coach is {@code coach.PracticeHandHistory}). Hands are deleted after {@link BotLearningProperties#retention()} ({@link #purge}).
  */
 @Service
 @EnableConfigurationProperties(BotLearningProperties.class)
@@ -90,7 +90,15 @@ public class PracticeHandLog {
      * setup; every other seat is the person. Cheap: called on the table's thread.
      */
     public void record(HandRecord hand, long smallBlind, long bigBlind, String speed, Map<String, BotSeat> bots) {
-        if (!props.recordHands() || hand.players().size() < 2) {
+        if (hand.players().size() < 2) {
+            return;
+        }
+        record(stored(hand, smallBlind, bigBlind, speed, bots), hand.endedAt());
+    }
+
+    /** Queues an already converted practice hand to be saved. */
+    public void record(StoredHand stored, Instant playedAt) {
+        if (!props.recordHands() || stored.seats().size() < 2) {
             return;
         }
         if (waitingCount.get() >= props.maxQueued()) {
@@ -100,13 +108,21 @@ public class PracticeHandLog {
             }
             return;
         }
+        long humanNet = stored.seats().stream().filter(StoredSeat::human).mapToLong(StoredSeat::net).sum();
+        waiting.add(new Row(playedAt, stored.bigBlind(), stored.seats().size(), humanNet,
+                JSON.writeValueAsString(stored)));
+        waitingCount.incrementAndGet();
+    }
+
+    /**
+     * A finished practice hand in the stored layout. {@code bots} maps each bot's player id to its
+     * setup; every other seat is the person, marked {@code human} without who they are.
+     */
+    public static StoredHand stored(HandRecord hand, long smallBlind, long bigBlind, String speed,
+                                    Map<String, BotSeat> bots) {
         List<StoredSeat> seats = new ArrayList<>();
-        long humanNet = 0;
         for (HandRecord.PlayerRecord p : hand.players()) {
             BotSeat bot = bots.get(p.playerId());
-            if (bot == null) {
-                humanNet += p.netResult();
-            }
             seats.add(new StoredSeat(p.seat(), bot == null,
                     bot == null ? null : bot.difficulty(), bot == null ? null : bot.style(),
                     bot == null ? null : bot.brain(), bot == null ? null : bot.paramsVersion(),
@@ -118,10 +134,8 @@ public class PracticeHandLog {
                 .map(a -> new StoredAction(a.seat(), a.street() == null ? null : a.street().name(), a.type().name(),
                         a.amount(), a.streetTotal()))
                 .toList();
-        StoredHand stored = new StoredHand(FORMAT, smallBlind, bigBlind, speed, hand.buttonSeat(),
-                codes(hand.board()), seats, actions);
-        waiting.add(new Row(hand.endedAt(), bigBlind, seats.size(), humanNet, JSON.writeValueAsString(stored)));
-        waitingCount.incrementAndGet();
+        return new StoredHand(FORMAT, smallBlind, bigBlind, speed, hand.buttonSeat(), codes(hand.board()), seats,
+                actions);
     }
 
     private static List<String> codes(List<Card> cards) {

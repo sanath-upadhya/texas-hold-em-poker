@@ -3,6 +3,7 @@ package com.poker.holdem.table.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.poker.holdem.coach.PracticeHandHistory;
 import com.poker.holdem.engine.Command;
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.engine.TableEvent;
@@ -107,6 +108,7 @@ class TableGatewayClusterTest {
     @Autowired JdbcClient jdbc;
     @Autowired PracticeTables practiceA;
     @Autowired PracticeHandLog practiceHandLog;
+    @Autowired PracticeHandHistory practiceHandHistory;
     @Autowired BotBrains botBrains;
     @Autowired BotModels botModels;
     @Autowired PublicTableProperties publicTables;
@@ -131,7 +133,7 @@ class TableGatewayClusterTest {
                 botPolicy, runtime, clock, tx, gameLog, leasesB);
         busB = new ValkeyTableBus(SharedValkey.url(), propsB.nodeId());
         PracticeRoutes routesB = new PracticeRoutes(jdbc);
-        practiceB = new PracticeTables(routesB, practiceHandLog, botBrains, botModels, PracticeProperties.defaults(), publicTables, runtime, timers, clock,
+        practiceB = new PracticeTables(routesB, practiceHandLog, practiceHandHistory, botBrains, botModels, PracticeProperties.defaults(), publicTables, runtime, timers, clock,
                 propsB, timerExecutor);
         TableHost hostB = new TableHost(serverB, new TableResponses(serverB, clock, publicTables,
                 TableRuntimeProperties.defaults(), practiceB), busB, practiceB);

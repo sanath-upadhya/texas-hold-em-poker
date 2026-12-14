@@ -194,6 +194,12 @@ app:
     starting-big-blinds: 100
     idle-close-after: 10m
     sweep-interval: 30s
+  coach:
+    # Each player's own practice hands are kept for the Coach (practice_hand_history), written in
+    # batches with the bots' copy and deleted after practice-retention or with the account.
+    save-practice-hands: true
+    practice-retention: 90d
+    max-queued: 10000
   bot-learning:
     # Practice hands are saved (without who the person was) for the bots to learn from, written
     # in batches every flush-interval and deleted after retention. Past max-queued waiting hands,

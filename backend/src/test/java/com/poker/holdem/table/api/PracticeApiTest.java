@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.poker.holdem.auth.TokenService;
+import com.poker.holdem.coach.PracticeHandHistory;
 import com.poker.holdem.engine.Command;
 import com.poker.holdem.engine.TableView;
 import com.poker.holdem.model.ActionType;
@@ -26,6 +27,7 @@ import com.poker.holdem.table.practice.BotDifficulty;
 import com.poker.holdem.table.practice.PracticeHandLog;
 import com.poker.holdem.table.practice.PracticeTables;
 import com.poker.holdem.table.practice.PracticeTestAccess;
+import com.poker.holdem.user.UserService;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -81,6 +83,8 @@ class PracticeApiTest {
     @Autowired JdbcClient jdbc;
     @Autowired PracticeTables practice;
     @Autowired PracticeHandLog handLog;
+    @Autowired PracticeHandHistory handHistory;
+    @Autowired UserService userService;
     @Autowired MutableClock clock;
 
     private UUID alice;
@@ -318,21 +322,12 @@ class PracticeApiTest {
                 {"levelId":"low","bots":[{"difficulty":"HARD","style":70}]}""")
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long tableId = JSON.readTree(body).path("tableId").asLong();
-        TableActor actor = PracticeTestAccess.actor(practice, tableId);
         handLog.flush();
         long before = jdbc.sql("SELECT COALESCE(MAX(id), 0) FROM bot_hands").query(Long.class).single();
 
-        actor.submit(new Command.StartHand(unshuffledDeck())).join();
-        String me = alice.toString();
-        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (actor.view(null).join().street() != null && System.nanoTime() < until) {
-            TableView view = actor.view(me).join();
-            if (view.legalActions().isPresent()) {
-                actor.submit(new Command.Act(me, ActionType.FOLD, 0)).join();
-            }
-            Thread.sleep(5);
-        }
+        playOneHandFolding(tableId);
         assertThat(handLog.flush()).isGreaterThanOrEqualTo(1);
+        String me = alice.toString();
 
         List<String> rows = jdbc.sql("SELECT hand::text FROM bot_hands WHERE id > :before ORDER BY id")
                 .param("before", before).query(String.class).list();
@@ -355,6 +350,77 @@ class PracticeApiTest {
             assertThat(hand.actions()).isNotEmpty();
         } finally {
             jdbc.sql("DELETE FROM bot_hands WHERE id > :before").param("before", before).update();
+        }
+    }
+
+    @Test
+    void finishedHandsAreKeptForThePlayerToo() throws Exception {
+        String body = start(aliceToken, """
+                {"levelId":"low","bots":[{"difficulty":"MEDIUM","style":30}]}""")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long tableId = JSON.readTree(body).path("tableId").asLong();
+        handHistory.flush();
+
+        playOneHandFolding(tableId);
+        assertThat(handHistory.flush()).isGreaterThanOrEqualTo(1);
+
+        var row = jdbc.sql("""
+                SELECT big_blind, net_result, hand::text AS hand FROM practice_hand_history
+                WHERE user_id = :u ORDER BY id DESC LIMIT 1""")
+                .param("u", alice).query((rs, n) -> new Object[] {rs.getLong(1), rs.getLong(2), rs.getString(3)})
+                .single();
+        assertThat(row[0]).isEqualTo(10L);
+        PracticeHandLog.StoredHand hand = PracticeHandLog.parse((String) row[2]);
+        PracticeHandLog.StoredSeat person = hand.seats().stream().filter(PracticeHandLog.StoredSeat::human)
+                .findFirst().orElseThrow();
+        assertThat(row[1]).isEqualTo(person.net());
+        assertThat(person.cards()).hasSize(2);
+        assertThat(hand.seats()).filteredOn(st -> !st.human()).singleElement()
+                .satisfies(bot -> assertThat(bot.difficulty()).isEqualTo(BotDifficulty.MEDIUM));
+        // Only the player's own: bob has none.
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM practice_hand_history WHERE user_id = :u").param("u", bob)
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void aPlayersOldPracticeHandsAreDeleted() {
+        long old = insertPracticeHand(alice, clock.instant().minus(Duration.ofDays(91)));
+        long recent = insertPracticeHand(alice, clock.instant().minus(Duration.ofDays(89)));
+        handHistory.purge();
+        assertThat(jdbc.sql("SELECT id FROM practice_hand_history WHERE id IN (:ids)")
+                .param("ids", List.of(old, recent)).query(Long.class).list()).containsExactly(recent);
+    }
+
+    @Test
+    void deletingTheAccountDeletesItsPracticeHands() {
+        insertPracticeHand(alice, clock.instant());
+        insertPracticeHand(bob, clock.instant());
+        tx.executeWithoutResult(s -> userService.erase(users.findById(alice).orElseThrow()));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM practice_hand_history WHERE user_id = :u").param("u", alice)
+                .query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM practice_hand_history WHERE user_id = :u").param("u", bob)
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
+    private long insertPracticeHand(UUID user, java.time.Instant at) {
+        return jdbc.sql("""
+                INSERT INTO practice_hand_history (user_id, played_at, big_blind, net_result, hand)
+                VALUES (:u, :at, 10, 0, '{}'::jsonb) RETURNING id""")
+                .param("u", user).param("at", Timestamp.from(at)).query(Long.class).single();
+    }
+
+    /** Deals one hand at the practice table, alice folding whenever it's her turn. */
+    private void playOneHandFolding(long tableId) throws Exception {
+        TableActor actor = PracticeTestAccess.actor(practice, tableId);
+        actor.submit(new Command.StartHand(unshuffledDeck())).join();
+        String me = alice.toString();
+        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (actor.view(null).join().street() != null && System.nanoTime() < until) {
+            TableView view = actor.view(me).join();
+            if (view.legalActions().isPresent()) {
+                actor.submit(new Command.Act(me, ActionType.FOLD, 0)).join();
+            }
+            Thread.sleep(5);
         }
     }
 
