@@ -1188,6 +1188,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/coach': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['page'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/chat/mutes': {
     parameters: {
       query?: never;
@@ -2471,6 +2487,7 @@ export interface components {
       id: number;
       tableName: string;
       privateTable: boolean;
+      practice: boolean;
       /** Format: int64 */
       smallBlind: number;
       /** Format: int64 */
@@ -2517,6 +2534,7 @@ export interface components {
       id: number;
       tableName: string;
       privateTable: boolean;
+      practice: boolean;
       /** Format: int32 */
       handNumber: number;
       /** Format: int64 */
@@ -4404,6 +4422,7 @@ export interface operations {
       query?: {
         before?: number;
         size?: number;
+        source?: string;
       };
       header?: never;
       path?: never;
@@ -4502,6 +4521,29 @@ export interface operations {
         };
         content: {
           '*/*': components['schemas']['FoundPlayerResponse'][];
+        };
+      };
+    };
+  };
+  page: {
+    parameters: {
+      query?: {
+        source?: string;
+        period?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          '*/*': components['schemas']['CoachResponse'];
         };
       };
     };

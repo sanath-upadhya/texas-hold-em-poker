@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Table position names (BTN, SB, BB, UTG … CO) for the seats dealt into a hand. */
-final class Positions {
+public final class Positions {
 
     /** The positions between the big blind and the button, by how many there are. */
     private static final List<List<String>> MIDDLE = List.of(
@@ -26,7 +26,7 @@ final class Positions {
      * @param seats  the seats dealt in, any order
      * @return seat to position. Heads-up the button is also the small blind and is called BTN.
      */
-    static Map<Integer, String> of(int button, List<Integer> seats) {
+    public static Map<Integer, String> of(int button, List<Integer> seats) {
         // Clockwise from the seat after the button, so the button comes last.
         List<Integer> order = seats.stream()
                 .sorted((a, b) -> Integer.compare(distance(button, a), distance(button, b)))

@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Reads past hands for the players who played them. Hidden cards never leave here: a player sees
  * their own hole cards, and other players' only if those were shown (at showdown or after the hand).
- * Deleted accounts are named "Deleted player". Practice hands are never saved, so never listed.
+ * Deleted accounts are named "Deleted player". Practice hands are {@link PracticeHands}.
  */
 @Service
 @Transactional(readOnly = true)
@@ -78,6 +78,7 @@ public class HandHistoryService {
                     hand.getId(),
                     hand.getTable().getName(),
                     hand.getTable().isPrivateTable(),
+                    false,
                     hand.getSmallBlind(),
                     hand.getBigBlind(),
                     hand.getAnte(),
@@ -159,6 +160,7 @@ public class HandHistoryService {
                 hand.getId(),
                 hand.getTable().getName(),
                 hand.getTable().isPrivateTable(),
+                false,
                 hand.getHandNumber(),
                 hand.getSmallBlind(),
                 hand.getBigBlind(),

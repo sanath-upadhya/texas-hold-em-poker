@@ -9,6 +9,7 @@ import java.util.List;
  * One of the user's hands in their history list.
  *
  * @param privateTable true if the hand was played at a private table (it doesn't count on the leaderboard)
+ * @param practice  true for a practice hand against bots (its id is negative; kept 90 days)
  * @param holeCards the user's own two cards
  * @param foldedOn  the street the user folded on; null unless {@code result} is FOLDED
  * @param handName  the user's hand at showdown, like "Pair of Kings"; null if they didn't reach it
@@ -19,6 +20,7 @@ public record HandSummaryResponse(
         long id,
         String tableName,
         boolean privateTable,
+        boolean practice,
         long smallBlind,
         long bigBlind,
         long ante,

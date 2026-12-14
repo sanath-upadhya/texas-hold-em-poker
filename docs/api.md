@@ -115,9 +115,10 @@ Play then goes through `/api/tables/{id}` and `/ws` like any table, for its play
 
 | Method and path | What it does |
 |---|---|
-| `GET /api/hands?before=&size=` | Hands you were dealt into, newest first, paged by `before` |
-| `GET /api/hands/stats` | Your totals |
-| `GET /api/hands/{handId}` | One hand with every action; `404` if you weren't dealt in |
+| `GET /api/hands?source=real\|practice&before=&size=` | Hands you were dealt into, newest first, paged by `before`. `real` (default) = public and private tables; `practice` = your own practice hands (last 90 days), with negative ids and `practice: true` |
+| `GET /api/hands/stats` | Your totals (real hands) |
+| `GET /api/hands/{handId}` | One hand with every action; `404` if you weren't dealt in. A negative id is one of your practice hands: bots are named by difficulty ("Hard bot"), their cards show only at showdown, and the pot is worked out from the chips |
+| `GET /api/coach?source=real\|practice\|both&period=30\|90\|all` | The Coach (defaults `real`, `90`): style, numbers (VPIP, PFR, 3-bet, aggression, c-bet, fold to c-bet, went to showdown, won at showdown) with their winning ranges and sample sizes, hands played by seat, up to three leaks (codes, the frontend has the words) with example hands, strengths, real vs practice side by side, and a 12-week trend. Below `minHands` (30) most fields are empty. Cached a minute per player |
 | `GET /api/leaderboard?period=week\|month\|all` | Top 50 and your own line (`you`) |
 | `GET /api/analytics/summary?days=7\|30\|90&tz=<IANA zone>` | Analytics role: sign-ups (and `inviteSignUps` per day), active players, hands, deletions, per day in the viewer's zone, `invites` (sign-ups from invites, bonuses paid and their chips, not paid, held now), and who is playing now |
 
