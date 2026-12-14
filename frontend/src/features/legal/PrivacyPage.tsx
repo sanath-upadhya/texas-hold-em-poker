@@ -27,7 +27,8 @@ export function PrivacyPage() {
           <li>
             <strong>Play:</strong> your chip balance and chip history (sign-up chips, top-ups,
             buy-ins and cash-outs), the tables you sit at, and the hands you play, including your
-            actions, cards and results.
+            actions, cards and results. This includes your hands at practice tables against the
+            bots.
           </li>
           <li>
             <strong>Social:</strong> friend requests and friends, private table invitations and
@@ -53,8 +54,9 @@ export function PrivacyPage() {
         <List>
           <li>
             <strong>To run the game you signed up for</strong> (contract, GDPR Art. 6(1)(b)): your
-            account, sign-in, tables, chips, hand history, friends, private tables and chat, and
-            emails with your codes.
+            account, sign-in, tables, chips, hand history, friends, private tables and chat, the
+            Coach (how you play and what to work on, worked out from your own hands, practice hands
+            included), and emails with your codes.
           </li>
           <li>
             <strong>To keep the site secure, fair and working</strong> (our legitimate interests,
@@ -82,7 +84,7 @@ export function PrivacyPage() {
           chat messages, and cards you show at showdown. Your username and results appear on the
           leaderboard (public tables only) and in the hand history of players who were in the same
           hand. Friends see whether you're online or playing, unless you turn on "Appear offline".
-          Your email address is never shown to other players.
+          Your email address and your Coach page are never shown to other players.
         </p>
       </Section>
       <Section id="privacy-processors" title="5. Who processes data for us">
@@ -110,9 +112,9 @@ export function PrivacyPage() {
         <List>
           <li>
             <strong>Your account:</strong> until you delete it. When you do, your username, email
-            address and password are erased at once, and your friends, mutes and invitations are
-            removed. Hands you played stay in other players' history and in chip records, shown as
-            "Deleted player".
+            address and password are erased at once, and your friends, mutes, invitations and
+            practice hands are removed. Hands you played stay in other players' history and in chip
+            records, shown as "Deleted player".
           </li>
           <li>
             <strong>Table chat:</strong> 7 days.
@@ -122,6 +124,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Scrambled IP addresses for invite bonuses:</strong> 90 days.
+          </li>
+          <li>
+            <strong>Your practice hands:</strong> 90 days, so the Coach can show you how you play.
           </li>
           <li>
             <strong>Anonymised hand records for the bots:</strong> 90 days for practice hands.

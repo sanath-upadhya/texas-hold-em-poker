@@ -1,5 +1,6 @@
 package com.poker.holdem.table.practice;
 
+import com.poker.holdem.coach.PracticeHandHistory;
 import com.poker.holdem.engine.Command;
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.engine.TableConfig;
@@ -131,7 +132,12 @@ public class PracticeTables {
             try {
                 Map<String, PracticeHandLog.BotSeat> bots = new HashMap<>();
                 t.bots.forEach((id, bot) -> bots.put(id, bot.forLog(record.handNumber())));
-                handLog.record(record, t.settings.smallBlind(), t.settings.bigBlind(), t.settings.speed(), bots);
+                if (record.players().size() >= 2) {
+                    PracticeHandLog.StoredHand stored = PracticeHandLog.stored(record, t.settings.smallBlind(),
+                            t.settings.bigBlind(), t.settings.speed(), bots);
+                    handLog.record(stored, record.endedAt());
+                    handHistory.record(t.settings.userId(), record.endedAt(), stored);
+                }
             } catch (RuntimeException e) {
                 log.warn("Practice hand not logged: table={} error={}", record.tableId(), e.toString());
             }
@@ -161,6 +167,7 @@ public class PracticeTables {
 
     private final PracticeRoutes routes;
     private final PracticeHandLog handLog;
+    private final PracticeHandHistory handHistory;
     private final BotBrains brains;
     private final BotModels models;
     private final PracticeProperties props;
@@ -175,11 +182,12 @@ public class PracticeTables {
     private final List<LongConsumer> startListeners = new CopyOnWriteArrayList<>();
     private ScheduledFuture<?> sweep;
 
-    public PracticeTables(PracticeRoutes routes, PracticeHandLog handLog, BotBrains brains, BotModels models, PracticeProperties props, PublicTableProperties publicTables,
+    public PracticeTables(PracticeRoutes routes, PracticeHandLog handLog, PracticeHandHistory handHistory, BotBrains brains, BotModels models, PracticeProperties props, PublicTableProperties publicTables,
                           TableRuntimeProperties runtime, TableTimers timers, Clock clock, ClusterProperties cluster,
                           ScheduledExecutorService tableTimerExecutor) {
         this.routes = routes;
         this.handLog = handLog;
+        this.handHistory = handHistory;
         this.brains = brains;
         this.models = models;
         this.props = props;

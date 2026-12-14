@@ -33,7 +33,7 @@ flowchart LR
 
 ## What the bots learn from
 
-- Every finished practice hand is saved to `bot_hands` as JSON, with the person's seat marked `human` and no user id, written in batches every 5 s and deleted after 90 days.
+- Every finished practice hand is saved to `bot_hands` as JSON, with the person's seat marked `human` and no user id, written in batches every 5 s and deleted after 90 days. A separate copy with the player's id goes to `practice_hand_history` for the Coach (`coach/PracticeHandHistory`); the bots never read it.
 - Public-table hands come from the hand history. Private-table hands are never used.
 - `PlayerProfile` sums up how people play (how often they put chips in before the flop, raise before the flop, bet when checked to, fold to a bet, and raise a bet). With fewer than 200 player-hands it uses a typical casual player instead.
 

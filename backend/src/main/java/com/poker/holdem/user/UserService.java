@@ -4,6 +4,7 @@ import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.chat.ChatMutes;
+import com.poker.holdem.coach.PracticeHandHistory;
 import com.poker.holdem.friends.Friends;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.legal.LegalTerms;
@@ -37,18 +38,21 @@ public class UserService {
     private final PasswordResetRepository passwordResets;
     private final Friends friends;
     private final ChatMutes chatMutes;
+    private final PracticeHandHistory practiceHands;
     private final Invites invites;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     public UserService(UserRepository users, TableSeatRepository seats,
                        PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock,
-                       Friends friends, ChatMutes chatMutes, Invites invites) {
+                       Friends friends, ChatMutes chatMutes, Invites invites,
+                       PracticeHandHistory practiceHands) {
         this.users = users;
         this.seats = seats;
         this.passwordResets = passwordResets;
         this.friends = friends;
         this.chatMutes = chatMutes;
+        this.practiceHands = practiceHands;
         this.invites = invites;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
@@ -169,7 +173,7 @@ public class UserService {
     }
 
     /**
-     * Anonymises the account and forgets its friends, mutes and password resets (account deletion,
+     * Anonymises the account and forgets its friends, mutes, password resets and practice hands (account deletion,
      * by the player or an admin). A stack still at a table is forfeited when it's stood up.
      */
     @Transactional
@@ -185,6 +189,7 @@ public class UserService {
         friends.forgetUser(userId);
         invites.forgetUser(userId);
         chatMutes.forgetUser(userId);
+        practiceHands.forgetUser(userId);
         log.info("Account deleted: user={} id={} chipsForfeited={}", username, userId, chips);
     }
 

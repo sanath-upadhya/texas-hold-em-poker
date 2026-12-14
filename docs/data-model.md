@@ -89,6 +89,7 @@ The leaderboard and analytics read these tables (with indexes added in V16 and V
 |---|---|
 | `admin_actions` | The activity log: role changes, chip adjustments, locks, unlocks, deletions, bot changes, deploys asked for or cancelled, and invite decisions (`INVITE_ALLOW`, `INVITE_DENY` against the inviter, `INVITE_CODE_RESET`, `INVITE_CODE_UNPAUSE`), with the reason. Append-only: a database trigger refuses updates and deletes. `admin_id` NULL means `scripts/set-role.sh` |
 | `bot_hands` | Finished practice hands as JSON (the person's seat is marked `human`, with no user id), for the bots to learn from. Deleted after 90 days |
+| `practice_hand_history` | Each player's own practice hands for the Coach: `user_id`, `played_at`, `big_blind`, `net_result` and the same hand JSON as `bot_hands`. Deleted after `app.coach.practice-retention` (90 days) and with the account |
 | `bot_param_sets` | Versions of each difficulty's tuned numbers (version 0 = the shipped Rules numbers) |
 | `bot_tuning_runs` | The outcome of every tuning run, per difficulty |
 | `bot_brain_settings` | The brain an admin picked per difficulty (no row = the default) |

@@ -9,7 +9,7 @@ package com.poker.holdem.legal;
 public final class LegalTerms {
 
     /** The current version, an ISO date matching the pages' "Last updated". */
-    public static final String VERSION = "2026-12-11";
+    public static final String VERSION = "2026-12-14";
 
     private LegalTerms() {
     }
