@@ -38,6 +38,7 @@ import type {
   PlayResponse,
   PracticeOptionsResponse,
   PracticeRequest,
+  PracticeCoachResponse,
   PracticeTableResponse,
   PrivateTableInviteResponse,
   PrivateTableOptionsResponse,
@@ -289,6 +290,9 @@ export function createEndpoints(api: ApiClient) {
     endPractice: () => api<void>('/api/practice', { method: 'DELETE' }),
     /** Between hands, refills your practice stack for free. 409 if it's already full. */
     practiceRebuy: () => api<TableStateResponse>('/api/practice/rebuy', { method: 'POST' }),
+    /** Turns the practice coach on or off: saved for you, and at your practice table at once. */
+    setPracticeCoach: (on: boolean) =>
+      api<PracticeCoachResponse>('/api/practice/coach', { method: 'PUT', json: { on } }),
     /** What a private table can be set up with: blinds, clock speeds and the seat range. */
     privateTableOptions: () => api<PrivateTableOptionsResponse>('/api/private-tables/options'),
     /** The open private tables you host or joined, the one you host first. */

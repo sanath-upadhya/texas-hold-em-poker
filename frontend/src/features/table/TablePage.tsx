@@ -21,6 +21,7 @@ import { formatChips } from '../../ui/format';
 import { PlayingCard } from '../../ui/PlayingCard';
 import { formatCountdown, useNow } from '../../ui/useNow';
 import { ActionPanel } from './ActionPanel';
+import { CoachHint, CoachNote, CoachSwitch } from '../coach/CoachHints';
 import { BustedPanel } from '../topup/TopUp';
 import { useTopUp } from '../topup/useTopUp';
 import { BuyInForm } from './BuyInForm';
@@ -181,6 +182,32 @@ function LiveTable({ tableId }: { tableId: number }) {
     onSuccess: () => setError(null),
     onError,
   });
+  // The practice coach: the table's own switch, saved for next time too (the table comes back
+  // over the socket with the change).
+  const [coachChoice, setCoachChoice] = useState<boolean | null>(null);
+  const coachSwitch = useMutation({
+    mutationFn: api.setPracticeCoach,
+    onSuccess: (r) => {
+      setError(null);
+      setCoachChoice(r.on);
+      queryClient.setQueryData(['me'], (old: typeof me.data) =>
+        old ? { ...old, coachHints: r.on } : old,
+      );
+    },
+    onError,
+  });
+  const coachOn = coachSwitch.isPending
+    ? coachSwitch.variables
+    : (coachChoice ?? state?.coach?.on ?? user?.coachHints ?? true);
+  const coachHint =
+    practice &&
+    coachOn &&
+    state?.legalActions.yourTurn &&
+    state.coach?.hint?.handNumber === state.handNumber
+      ? state.coach.hint
+      : null;
+  const coachNote =
+    practice && coachOn && !state?.legalActions.yourTurn ? (state?.coach?.note ?? null) : null;
 
   const mine = state?.seats.find((s) => s.seat === state.yourSeat);
   const dealtIn = !!mine && state?.street !== 'WAITING' && mine.status !== 'NOT_IN_HAND';
@@ -355,6 +382,11 @@ function LiveTable({ tableId }: { tableId: number }) {
       privateTable={isPrivate}
       onInvite={privateInfo.data ? () => setInviteOpen(true) : undefined}
       onTour={() => startTour('table', tablePath)}
+      coach={
+        practice
+          ? { on: coachOn, busy: coachSwitch.isPending, onChange: (on) => coachSwitch.mutate(on) }
+          : undefined
+      }
     >
       <TourOverlay extra={{ table: { seated, practice } }} paused={yourTurnOnClock} />
       {inviteOpen && privateInfo.data && (
@@ -452,7 +484,7 @@ function LiveTable({ tableId }: { tableId: number }) {
           {seated && mySeat && (
             <section
               aria-label="Your hand"
-              className="flex flex-col gap-3 md:mx-auto md:grid md:w-full md:max-w-[760px] md:grid-cols-[auto_1fr] md:items-center md:gap-x-6 md:pt-8"
+              className={`flex flex-col gap-3 md:mx-auto md:grid md:w-full md:max-w-[760px] md:grid-cols-[auto_1fr] md:items-center md:gap-x-6 md:pt-8 ${practice && coachOn ? 'lg:max-w-[1120px] lg:grid-cols-[auto_1fr_320px]' : ''}`}
             >
               <div className="md:col-start-1 md:row-span-3 md:row-start-1">
                 <HeroCards state={state} view={view} />
@@ -471,6 +503,19 @@ function LiveTable({ tableId }: { tableId: number }) {
                       ? 'You mucked, so nobody saw your cards.'
                       : 'Nobody saw your cards. Show them before the next hand?'}
                   </span>
+                </div>
+              )}
+              {!busted && (coachHint || coachNote) && (
+                <div className="md:col-start-2 lg:col-start-3 lg:row-span-3 lg:row-start-1 lg:self-center">
+                  {coachHint ? (
+                    <CoachHint
+                      key={`${coachHint.handNumber}-${coachHint.street}-${coachHint.pot}`}
+                      hint={coachHint}
+                      last={state.coach?.note}
+                    />
+                  ) : (
+                    coachNote && <CoachNote note={coachNote} />
+                  )}
                 </div>
               )}
               <div data-tour="your-move" className="flex flex-col gap-3 md:col-start-2">
@@ -589,6 +634,7 @@ function TableFrame({
   privateTable = false,
   onInvite,
   onTour,
+  coach,
   children,
 }: {
   title: string;
@@ -602,6 +648,8 @@ function TableFrame({
   onInvite?: () => void;
   /** Starts the table tour (the ? button). */
   onTour?: () => void;
+  /** At a practice table: the Coach switch. */
+  coach?: { on: boolean; busy: boolean; onChange: (on: boolean) => void };
   children: ReactNode;
 }) {
   return (
@@ -643,9 +691,10 @@ function TableFrame({
             ?
           </button>
         )}
+        {coach && <CoachSwitch {...coach} />}
         {practice ? (
           <span
-            className="flex h-8 shrink-0 items-center rounded-full border border-accent/60 bg-accent/10 px-3 text-[12px] font-bold uppercase tracking-[.08em] text-accent"
+            className="hidden h-8 shrink-0 items-center rounded-full border border-accent/60 bg-accent/10 px-3 text-[12px] font-bold uppercase tracking-[.08em] text-accent sm:flex"
             title="Practice chips only: your balance isn't used here"
           >
             Practice

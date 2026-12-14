@@ -292,7 +292,8 @@ describe('TablePage at a practice table', () => {
     const calls: Calls = [];
     mockFetch((url, init) => {
       const method = init.method ?? 'GET';
-      calls.push({ url, method, body: undefined });
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+      calls.push({ url, method, body });
       if (url === '/api/users/me') return json(200, alice);
       if (url === '/api/tables') return json(200, []);
       if (url === '/api/practice/options') return json(200, practiceOptions);
@@ -304,6 +305,7 @@ describe('TablePage at a practice table', () => {
       if (url === '/api/practice' && method === 'DELETE')
         return new Response(null, { status: 204 });
       if (url === '/api/practice/rebuy') return json(200, practiceState());
+      if (url === '/api/practice/coach') return json(200, { on: false, table: null });
       if (url === '/api/practice/options') return json(200, practiceOptions);
       return json(404, { status: 404, detail: 'No practice table' });
     });
@@ -349,5 +351,119 @@ describe('TablePage at a practice table', () => {
       'href',
       '/practice',
     );
+  });
+
+  const hint = {
+    handNumber: 3,
+    street: 'FLOP',
+    winPercent: 72,
+    neededPercent: 25,
+    move: 'RAISE' as const,
+    amount: 130,
+    reason: 'VALUE_RAISE' as const,
+    made: 'TOP_PAIR' as const,
+    draw: 'NONE' as const,
+    startingTopPercent: 6,
+    opponents: 1,
+    pot: 120,
+    callAmount: 40,
+    reads: [{ seat: 2, name: 'Nova', topPercent: 45 }],
+  };
+  const yourTurn = {
+    handNumber: 3,
+    street: 'FLOP',
+    board: ['Jd', '8c', '3s'],
+    potTotal: 120,
+    currentBet: 40,
+    toActSeat: 0,
+    legalActions: {
+      yourTurn: true,
+      canCheck: false,
+      callAmount: 40,
+      canRaise: true,
+      minRaiseTo: 80,
+      maxRaiseTo: 1000,
+    },
+  };
+
+  it('shows the coach on your turn, with why, and a note after your move', async () => {
+    const earlier = {
+      handNumber: 3,
+      street: 'PRE_FLOP',
+      played: 'CALL' as const,
+      amount: 10,
+      suggested: 'CALL' as const,
+      suggestedAmount: 10,
+      verdict: 'GOOD' as const,
+      cost: 0,
+      winPercent: 40,
+      neededPercent: 20,
+    };
+    practiceServer(practiceState({ ...yourTurn, coach: { on: true, hint, note: earlier } }));
+    const { user } = renderApp('/tables/-7', validSession());
+
+    const box = await screen.findByRole('region', { name: 'Coach hint' });
+    expect(within(box).getByText('Coach: raise to 130')).toBeInTheDocument();
+    expect(within(box).getByText('Top pair')).toBeInTheDocument();
+    expect(within(box).getByText('72%')).toBeInTheDocument();
+    expect(within(box).getByText('25%')).toBeInTheDocument();
+    expect(within(box).getByText('Good call')).toBeInTheDocument();
+    await user.click(within(box).getByRole('button', { name: 'Why?' }));
+    expect(
+      within(box).getByText(
+        /Nova likely holds about the best 45% of hands.*Calling 40 to win 160 needs 25 in 100/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Coach' })).toHaveAttribute('aria-checked', 'true');
+
+    const ws = await liveSocket();
+    act(() =>
+      ws.receive({
+        type: 'state',
+        tableId: -7,
+        events: [],
+        state: practiceState({
+          handNumber: 3,
+          street: 'FLOP',
+          coach: {
+            on: true,
+            hint: null,
+            note: {
+              handNumber: 3,
+              street: 'FLOP',
+              played: 'CALL',
+              amount: 40,
+              suggested: 'RAISE',
+              suggestedAmount: 130,
+              verdict: 'COULD_BE_BETTER',
+              cost: 0,
+              winPercent: 72,
+              neededPercent: 25,
+            },
+          },
+        }),
+      }),
+    );
+    expect(screen.queryByRole('region', { name: 'Coach hint' })).not.toBeInTheDocument();
+    const note = screen.getByRole('region', { name: 'Coach note on your last move' });
+    expect(within(note).getByText('Could be better: you called')).toBeInTheDocument();
+    expect(within(note).getByText(/The coach suggested you raise to 130/)).toBeInTheDocument();
+  });
+
+  it('turns the coach off from the header', async () => {
+    const calls = practiceServer(
+      practiceState({ ...yourTurn, coach: { on: true, hint, note: null } }),
+    );
+    const { user } = renderApp('/tables/-7', validSession());
+
+    await screen.findByRole('region', { name: 'Coach hint' });
+    await user.click(screen.getByRole('switch', { name: 'Coach' }));
+    expect(calls).toContainEqual({
+      url: '/api/practice/coach',
+      method: 'PUT',
+      body: { on: false },
+    });
+    expect(screen.getByRole('switch', { name: 'Coach' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('region', { name: 'Coach hint' })).not.toBeInTheDocument();
   });
 });
