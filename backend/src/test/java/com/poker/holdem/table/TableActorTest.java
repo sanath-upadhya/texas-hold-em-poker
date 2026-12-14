@@ -30,7 +30,7 @@ class TableActorTest {
 
     private static final TableConfig CONFIG = new TableConfig(5, 10, 0, 6);
     private static final TableRuntimeProperties PROPS = new TableRuntimeProperties(
-            Duration.ofSeconds(30), Duration.ofSeconds(45), Duration.ofSeconds(4), Duration.ofSeconds(1), 2);
+            Duration.ofSeconds(30), Duration.ofSeconds(45), Duration.ofSeconds(4), Duration.ofSeconds(1), 2, null);
 
     private MutableClock clock;
     private ManualTimers timers;
