@@ -3,6 +3,7 @@ package com.poker.holdem.invites;
 import com.poker.holdem.friends.Friends;
 import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.persistence.entity.Avatar;
+import io.github.sanathupadhya.users.AccountDeletedEvent;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -239,6 +241,12 @@ public class Invites {
                 UPDATE referrals SET joined_seen = TRUE, paid_seen = paid_seen OR state = 'PAID'
                 WHERE inviter_id = :me AND (NOT joined_seen OR (state = 'PAID' AND NOT paid_seen))
                 """).param("me", inviter).update();
+    }
+
+    /** Removes the account's rows when it's deleted, in the deleting transaction. */
+    @EventListener
+    public void onAccountDeleted(AccountDeletedEvent event) {
+        forgetUser(event.userId());
     }
 
     /** A deleted account's link stops working (its referrals stay, shown as "Deleted player"). */

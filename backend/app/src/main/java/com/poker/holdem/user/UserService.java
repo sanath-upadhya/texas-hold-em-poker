@@ -2,16 +2,13 @@ package com.poker.holdem.user;
 
 import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.dto.UserResponse;
-import com.poker.holdem.chat.ChatMutes;
-import com.poker.holdem.coach.PracticeHandHistory;
-import com.poker.holdem.friends.Friends;
-import com.poker.holdem.invites.Invites;
 import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.PasswordResetRepository;
 import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
+import io.github.sanathupadhya.users.AccountDeletedEvent;
 import io.github.sanathupadhya.webbasics.ConflictException;
 import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +17,7 @@ import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,24 +34,17 @@ public class UserService {
     private final UserRepository users;
     private final TableSeatRepository seats;
     private final PasswordResetRepository passwordResets;
-    private final Friends friends;
-    private final ChatMutes chatMutes;
-    private final PracticeHandHistory practiceHands;
-    private final Invites invites;
+    private final ApplicationEventPublisher events;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     public UserService(UserRepository users, TableSeatRepository seats,
                        PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock,
-                       Friends friends, ChatMutes chatMutes, Invites invites,
-                       PracticeHandHistory practiceHands) {
+                       ApplicationEventPublisher events) {
         this.users = users;
         this.seats = seats;
         this.passwordResets = passwordResets;
-        this.friends = friends;
-        this.chatMutes = chatMutes;
-        this.practiceHands = practiceHands;
-        this.invites = invites;
+        this.events = events;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
     }
@@ -199,10 +190,9 @@ public class UserService {
                 passwordEncoder.encode(UUID.randomUUID().toString()), clock.instant());
         users.saveAndFlush(user);
         passwordResets.deleteByUserId(userId);
-        friends.forgetUser(userId);
-        invites.forgetUser(userId);
-        chatMutes.forgetUser(userId);
-        practiceHands.forgetUser(userId);
+        // Friends, chat mutes, invite code and the Coach's practice hands each listen for this and
+        // remove their rows in this transaction.
+        events.publishEvent(new AccountDeletedEvent(userId, clock.instant()));
         log.info("Account deleted: user={} id={} chipsForfeited={}", username, userId, chips);
     }
 
