@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class ModelFeaturesParityTest {
 
-    private static final Path FIXTURES = Path.of("..", "training", "fixtures", "features.jsonl");
+    private static final Path FIXTURES = Path.of("..", "..", "training", "fixtures", "features.jsonl");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Test

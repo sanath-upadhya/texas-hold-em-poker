@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
  */
 class ParityFixturesTest {
 
-    private static final Path DIR = Path.of("..", "training", "fixtures");
+    private static final Path DIR = Path.of("..", "..", "training", "fixtures");
 
     @Test
     void fixturesMatchTheEngine() throws IOException {

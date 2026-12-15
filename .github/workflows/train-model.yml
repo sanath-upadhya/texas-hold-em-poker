@@ -58,7 +58,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache-dependency-path: backend/**/pom.xml
 
       - uses: actions/setup-python@v5
         with:
@@ -73,7 +73,7 @@ jobs:
       - name: Build the Hard bots for training
         working-directory: backend
         run: >-
-          ./mvnw --batch-mode -q test-compile dependency:build-classpath
+          ./mvnw --batch-mode -q -pl app test-compile dependency:build-classpath
           -Dmdep.outputFile=target/test-classpath.txt -Dmdep.includeScope=test
 
       - name: Install the training code
@@ -108,7 +108,7 @@ jobs:
           BOT_HANDS: ${{ inputs.bot_hands }}
         run: >-
           ./mvnw --batch-mode -q test -Dtest=BotHandsExport -Dsurefire.failIfNoSpecifiedTests=false
-          -DbotHands.out=../training/data/bot-hands.jsonl -DbotHands.count="$BOT_HANDS"
+          -DbotHands.out=../../training/data/bot-hands.jsonl -DbotHands.count="$BOT_HANDS"
           -DbotHands.seed=${{ github.run_number }}
 
       - name: Train
@@ -116,7 +116,7 @@ jobs:
         env:
           HOURS: ${{ inputs.hours }}
         run: |
-          backend="$GITHUB_WORKSPACE/backend/target"
+          backend="$GITHUB_WORKSPACE/backend/app/target"
           export HOLDEM_HARD_BOT="java -Xmx256m -XX:+UseSerialGC -cp $backend/test-classes:$backend/classes:$(cat "$backend/test-classpath.txt") com.poker.holdem.table.bots.HardBotServer"
           args=(--hours "$HOURS" --workers "$(nproc)" --seed "${{ github.run_number }}")
           if [ "${{ steps.checkpoint.outputs.found }}" = "true" ]; then
@@ -142,7 +142,7 @@ jobs:
         continue-on-error: true
         run: >-
           ./mvnw --batch-mode -q test -Dtest=ModelAcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false
-          -Dmodel.path=../training/models/model.onnx -Dmodel.report=../training/models/acceptance.json
+          -Dmodel.path=../../training/models/model.onnx -Dmodel.report=../../training/models/acceptance.json
 
       # Training keeps the version that did best in its checks; when that isn't the last one, the
       # last one gets the acceptance match too and the better of the two is published.
@@ -152,7 +152,7 @@ jobs:
         continue-on-error: true
         run: >-
           ./mvnw --batch-mode -q test -Dtest=ModelAcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false
-          -Dmodel.path=../training/models/last.onnx -Dmodel.report=../training/models/acceptance-last.json
+          -Dmodel.path=../../training/models/last.onnx -Dmodel.report=../../training/models/acceptance-last.json
 
       - name: Pick the better model
         id: pick

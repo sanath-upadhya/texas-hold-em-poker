@@ -29,7 +29,7 @@ class ModelBotPolicyTest {
 
     @BeforeAll
     static void load() throws Exception {
-        Path tiny = Path.of("..", "training", "fixtures", "tiny-model.onnx");
+        Path tiny = Path.of("..", "..", "training", "fixtures", "tiny-model.onnx");
         model = BotModel.load(tiny, new ModelInfo("bot-model-v7", 7, null, null, null, null, null));
     }
 
@@ -94,7 +94,7 @@ class ModelBotPolicyTest {
 
     @Test
     void aFailingModelFallsBackToTheRulesBot() throws Exception {
-        BotModel broken = BotModel.load(Path.of("..", "training", "fixtures", "tiny-model.onnx"),
+        BotModel broken = BotModel.load(Path.of("..", "..", "training", "fixtures", "tiny-model.onnx"),
                 new ModelInfo("bot-model-v1", 1, null, null, null, null, null));
         broken.close(); // a closed model throws on every move
         CountingRules rules = new CountingRules();

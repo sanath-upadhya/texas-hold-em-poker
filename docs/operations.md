@@ -40,7 +40,7 @@ Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production.
 
 ## Configuration
 
-Settings are in `backend/src/main/resources/application.yml`, each with a comment. The ones normally set from the environment:
+Settings are in `backend/app/src/main/resources/application.yml`, each with a comment. The ones normally set from the environment:
 
 | Environment variable | Default | Purpose |
 |---|---|---|

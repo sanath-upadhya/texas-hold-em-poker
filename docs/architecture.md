@@ -41,7 +41,27 @@ flowchart LR
 
 Every backend is the same program and can answer any request. What differs is which **tables** each one runs.
 
-### Backend packages (`com.poker.holdem`)
+### Modules
+
+The repository is being split into reusable modules that another project could use unchanged
+(Spring Boot starter jars and npm packages), one small step at a time, without changing how the game
+behaves. Until a module is published it lives here, next to the game:
+
+- **Backend:** `backend/pom.xml` is a Maven parent that holds the shared versions (Spring Boot,
+  Spring Cloud, springdoc, ONNX Runtime) and lists the modules. The game itself is the `app` module
+  (`backend/app/`, artifact `holdem`, the jar the Docker image runs). Reusable modules get their own
+  folder beside it (for example `backend/holdem-engine/`) and the app depends on them.
+  `cd backend && ./mvnw test` builds and tests every module; tests run with the module's folder as
+  the working directory, so paths like `../../training/fixtures` start from `backend/app`.
+- **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
+  in `frontend/packages/<name>` (published as `@sanath-upadhya/<name>`), and `npm ci` in `frontend/`
+  links them in. Each package keeps a React-free `core` entry for the planned mobile app.
+
+Planned order: the engine jar, web basics (errors, request log, clock), the UI kit and playing
+cards, publishing (`libs-v*` tags; `v*` tags stay for the game's release images), then the shared
+user directory and per-module database migrations, the app shell, friends, auth and chat.
+
+### Backend packages (`com.poker.holdem`, in `backend/app/`)
 
 | Package | Responsibility |
 |---|---|

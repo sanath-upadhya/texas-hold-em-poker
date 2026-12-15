@@ -1,6 +1,6 @@
 # Data model
 
-All data lives in one PostgreSQL 16 database. The schema is created and changed only by Flyway migrations in `backend/src/main/resources/db/migration/` (`V1__initial_schema.sql` to `V31__bot_models.sql` today). Hibernate only checks that the entities match (`ddl-auto: validate`).
+All data lives in one PostgreSQL 16 database. The schema is created and changed only by Flyway migrations in `backend/app/src/main/resources/db/migration/` (`V1__initial_schema.sql` to `V39__coach_hints.sql` today). Hibernate only checks that the entities match (`ddl-auto: validate`).
 
 ## Rules for migrations
 

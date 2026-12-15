@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
  * there are no recorded hands at hand, as on GitHub Actions. Tables of 2 to 6 bots of every
  * difficulty and style, 100 big blinds deep.
  *
- * <p>Runs only when asked: {@code -DbotHands.out=../training/data/bot-hands.jsonl}
+ * <p>Runs only when asked: {@code -DbotHands.out=../../training/data/bot-hands.jsonl}
  * ({@code -DbotHands.count=20000}, {@code -DbotHands.seed=1}).
  */
 @EnabledIfSystemProperty(named = "botHands.out", matches = ".+")

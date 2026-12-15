@@ -35,7 +35,7 @@ All logs are searchable in Grafana at **http://localhost:3001** (see [Logs](#log
 ```bash
 docker compose up -d db                     # Postgres + OpenBao only
 eval "$(./scripts/backend-dev-env.sh)"      # OpenBao login for this shell (nothing written to disk)
-cd backend && ./mvnw spring-boot:run
+cd backend && ./mvnw -pl app spring-boot:run
 ```
 
 ### Frontend dev server

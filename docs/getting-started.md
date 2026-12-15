@@ -50,7 +50,7 @@ The OpenBao and Postgres volumes must always be deleted together (`docker compos
 ```bash
 docker compose up -d db                     # Postgres and OpenBao
 eval "$(./scripts/backend-dev-env.sh)"      # OpenBao login for this shell (nothing is written to disk)
-cd backend && ./mvnw spring-boot:run        # http://localhost:8080
+cd backend && ./mvnw -pl app spring-boot:run        # http://localhost:8080
 ```
 
 Without `VALKEY_URL` the backend runs as a single server with an in-process message bus. Mail goes to `localhost:1025`, so also start `mailpit` if you want to register.
