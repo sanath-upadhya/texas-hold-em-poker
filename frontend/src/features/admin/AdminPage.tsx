@@ -11,13 +11,9 @@ import {
   formatWhen,
 } from '../../core/admin/admin';
 import type { AdminActionResponse, AdminUserSummaryResponse } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button, formatChips, Segmented, TextField } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
-import { ChipIcon } from '../../ui/ChipIcon';
-import { Segmented } from '../../ui/FormControls';
-import { formatChips } from '../../ui/format';
-import { TextField } from '../../ui/TextField';
+import { ChipIcon } from '@sanath-upadhya/playing-cards';
 import { sentAgo } from '../private/format';
 import { RoleBadge, StatusBadge } from './badges';
 import { BotsTab } from './BotsTab';

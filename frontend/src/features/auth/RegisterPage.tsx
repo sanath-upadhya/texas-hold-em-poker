@@ -12,10 +12,8 @@ import {
 } from '../../core/invites/invites';
 import { peekPendingInvite } from '../../core/privateTables/invite';
 import { validateRegistration, type FieldErrors } from '../../core/validation';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button, TextField } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
-import { TextField } from '../../ui/TextField';
 import { AuthLayout } from './AuthLayout';
 import { TermsCheckbox } from './TermsCheckbox';
 

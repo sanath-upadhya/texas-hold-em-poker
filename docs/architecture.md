@@ -60,10 +60,12 @@ behaves. Until a module is published it lives here, next to the game:
   the working directory, so paths like `../../training/fixtures` start from `backend/app`.
 - **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
   in `frontend/packages/<name>` (published as `@sanath-upadhya/<name>`), and `npm ci` in `frontend/`
-  links them in. Each package keeps a React-free `core` entry for the planned mobile app.
+  links them in. Each package keeps a React-free `core` entry for the planned mobile app and a
+  `theme.css` for Tailwind 4. `@sanath-upadhya/ui` has the design tokens, base styles and shared
+  components (buttons, fields, alerts, form controls, formatting); `@sanath-upadhya/playing-cards`
+  has `PlayingCard`, its art, the chip icon and suit colours.
 
-Planned order after these two: the UI kit and playing
-cards, publishing (`libs-v*` tags; `v*` tags stay for the game's release images), then the shared
+Planned order from here: publishing (`libs-v*` tags; `v*` tags stay for the game's release images), then the shared
 user directory and per-module database migrations, the app shell, friends, auth and chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
@@ -105,7 +107,7 @@ The design is in the [game engine plan](game-engine-plan.md); this is what was b
 frontend/src/
   core/       no React: API client and generated types, auth store, validation, live table logic
               (WebSocket connection with reconnect, state reducer, bet sizing, seat layout, chat lines)
-  ui/         shared components: buttons, fields, playing cards, avatars, chip icon
+  ui/         app-only components: avatars, logo, social icons (shared ones are in frontend/packages/)
   features/   one folder per screen: auth, lobby, table, practice, private, history, leaderboard,
               profile, friends, chat, topup, rules, legal, analytics, admin
   app/        routes, guards (RequireStaff, RequireAdmin), layout, header and footer
@@ -134,7 +136,7 @@ frontend/src/
 ### Design
 
 - Mobile first: every screen is built for a phone and widened for larger screens. Touch targets are at least 44 px, and every control is a real button or labelled field.
-- Colours, the table felt and surfaces are design tokens in `src/index.css` (`bg-surface`, `text-muted`, `bg-accent`, the felt colours); components use the tokens, not raw colours.
+- Colours, the table felt and surfaces are design tokens in `frontend/packages/ui/theme.css` and `src/index.css` (`bg-surface`, `text-muted`, `bg-accent`, the felt colours); components use the tokens, not raw colours.
 - Some screens show less on phones: the Analytics tab is in the header from `sm` up and the Admin tab from `lg` up; on smaller screens both are reached from the profile's Staff tools card. Table chat is a side panel on `lg` and a strip with a bottom sheet on phones.
 - Guided tours (`core/tour/`: steps, card placement and the running-tour store; `features/tour/TourOverlay`, mounted in the signed-in layout) point at elements by their `data-tour` name and leave out steps whose element isn't on the page. Step text uses live values. Tours: lobby, table (`/tables/:id`, mounted in `TablePage`, paused while it's the player's turn on the clock), practice, profile, history, leaderboard. A step waits briefly for its element while the page loads. The ? button is in the header from `sm` up on pages with a tour and on every table header; phones use the profile's Help card.
 - Charts on the Analytics page are hand-drawn SVG, with no chart library.

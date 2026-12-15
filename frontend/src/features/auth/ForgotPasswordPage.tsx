@@ -5,9 +5,7 @@ import { useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import { fromResetResponse, savePendingPasswordReset } from '../../core/auth/pendingPasswordReset';
 import { validateEmail } from '../../core/validation';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { TextField } from '../../ui/TextField';
+import { Alert, Button, TextField } from '@sanath-upadhya/ui';
 import { AuthLayout } from './AuthLayout';
 
 /** Forgot password, step 1: the account's email address, to send a reset code to. */

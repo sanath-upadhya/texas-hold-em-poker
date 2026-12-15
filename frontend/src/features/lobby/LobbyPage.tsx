@@ -3,13 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth, useServices, useTour } from '../../app/services';
 import { hasSeen } from '../../core/tour/tours';
-import { Alert } from '../../ui/Alert';
+import { Alert, formatChips } from '@sanath-upadhya/ui';
 import type {
   StakeLevelResponse,
   TableSpeedResponse,
   TableSummaryResponse,
 } from '../../core/api/types';
-import { formatChips } from '../../ui/format';
 import { takePendingInvite } from '../../core/privateTables/invite';
 import { LobbyFriendRequests } from '../friends/LobbyFriendRequests';
 import { LobbyInviteNotices } from '../invites/LobbyInviteNotices';

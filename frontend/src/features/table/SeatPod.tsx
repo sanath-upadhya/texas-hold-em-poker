@@ -1,7 +1,7 @@
 import type { SeatResponse } from '../../core/api/types';
 import { Avatar } from '../../ui/Avatar';
-import { formatChips } from '../../ui/format';
-import { PlayingCard } from '../../ui/PlayingCard';
+import { formatChips } from '@sanath-upadhya/ui';
+import { PlayingCard } from '@sanath-upadhya/playing-cards';
 
 export interface SeatPodProps {
   seat: SeatResponse;

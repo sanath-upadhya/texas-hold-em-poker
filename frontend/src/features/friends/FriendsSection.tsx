@@ -9,9 +9,8 @@ import type {
   FriendsResponse,
   UserResponse,
 } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
 import { sentAgo } from '../private/format';
 import { PresenceAvatar, PresenceLine } from './FriendPresence';
 import { byPresence, isOnline } from './presence';

@@ -15,11 +15,7 @@ import {
   type FieldErrors,
   type NewPasswordInput,
 } from '../../core/validation';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { CodeInput } from '../../ui/CodeInput';
-import { TextField } from '../../ui/TextField';
-import { formatCountdown, useNow } from '../../ui/useNow';
+import { Alert, Button, CodeInput, formatCountdown, TextField, useNow } from '@sanath-upadhya/ui';
 import { AuthLayout } from './AuthLayout';
 
 const CODE_LENGTH = 6;

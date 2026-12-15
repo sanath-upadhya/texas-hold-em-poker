@@ -6,10 +6,9 @@ import type {
   SentInviteResponse,
   SentInviteStatus,
 } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
 import { PresenceAvatar } from '../friends/FriendPresence';
-import { Button } from '../../ui/Button';
 
 const MIN_LETTERS = 2;
 const STATUS_LABEL: Record<SentInviteStatus, string> = {

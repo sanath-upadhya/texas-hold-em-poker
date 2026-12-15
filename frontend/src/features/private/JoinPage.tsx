@@ -4,10 +4,8 @@ import { useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { PrivateTableInviteResponse } from '../../core/api/types';
 import { normalizeInviteCode } from '../../core/privateTables/invite';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button, formatChips } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
-import { formatChips } from '../../ui/format';
 import { blindsAndClock } from './format';
 import { FeltIcon } from './parts';
 

@@ -4,12 +4,16 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { PrivateTableOptionsResponse, PrivateTableResponse } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { ChipIcon } from '../../ui/ChipIcon';
-import { Field, Segmented, StepButton } from '../../ui/FormControls';
-import { TextField } from '../../ui/TextField';
-import { formatChips } from '../../ui/format';
+import {
+  Alert,
+  Button,
+  Field,
+  formatChips,
+  Segmented,
+  StepButton,
+  TextField,
+} from '@sanath-upadhya/ui';
+import { ChipIcon } from '@sanath-upadhya/playing-cards';
 import { FeltIcon, LockIcon, PrivateBadge } from './parts';
 
 const NAME_MAX = 40;

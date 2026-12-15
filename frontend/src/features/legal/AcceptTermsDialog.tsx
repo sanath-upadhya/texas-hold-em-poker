@@ -3,8 +3,7 @@ import { useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router';
 import { useAuth, useServices } from '../../app/services';
 import { MINIMUM_AGE } from '../../core/legal/legal';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
+import { Alert, Button } from '@sanath-upadhya/ui';
 
 /**
  * Shown over every signed-in page while the account hasn't agreed to the current Terms and

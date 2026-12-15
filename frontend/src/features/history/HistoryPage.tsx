@@ -3,10 +3,8 @@ import { Link, useSearchParams } from 'react-router';
 import { useServices } from '../../app/services';
 import type { HandSource, HandSummaryResponse } from '../../core/api/types';
 import { groupByDay, signedChips, summaryText } from '../../core/history/handHistory';
-import { Alert } from '../../ui/Alert';
-import { formatChips } from '../../ui/format';
-import { PlayingCard } from '../../ui/PlayingCard';
-import { useNow } from '../../ui/useNow';
+import { Alert, formatChips, useNow } from '@sanath-upadhya/ui';
+import { PlayingCard } from '@sanath-upadhya/playing-cards';
 import { resultColor } from './resultColor';
 
 const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });

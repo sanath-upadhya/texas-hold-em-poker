@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Button } from '../../ui/Button';
-import { formatChips } from '../../ui/format';
+import { Button, formatChips } from '@sanath-upadhya/ui';
 
 /** Choose how many chips to bring to the table. */
 export function BuyInForm({

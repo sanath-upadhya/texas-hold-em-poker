@@ -8,11 +8,8 @@ import type {
   PracticeOptionsResponse,
 } from '../../core/api/types';
 import { BALANCED_STYLE, BOT_LINEUP, mixBots, styleName } from '../../core/practice/setup';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button, Field, formatChips, Segmented, StepButton } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
-import { formatChips } from '../../ui/format';
-import { Field, Segmented, StepButton } from '../../ui/FormControls';
 
 /** The Practice tab: set up a table against bots and start it. */
 export function PracticePage() {

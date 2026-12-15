@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import type { ActionRequest, TableStateResponse } from '../../core/api/types';
 import { betPresets, betVerb } from '../../core/table/betSizing';
-import { Button } from '../../ui/Button';
-import { formatChips } from '../../ui/format';
+import { Button, formatChips } from '@sanath-upadhya/ui';
 
 /**
  * Fold, check or call, and bet or raise with quick sizes or any amount. Shown on the viewer's

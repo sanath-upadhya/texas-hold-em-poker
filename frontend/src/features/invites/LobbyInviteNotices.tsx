@@ -4,8 +4,7 @@ import { Link } from 'react-router';
 import { useServices } from '../../app/services';
 import type { InviteNoticeResponse, InviteNoticesResponse } from '../../core/api/types';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
-import { formatChips } from '../../ui/format';
+import { Button, formatChips } from '@sanath-upadhya/ui';
 
 const SHOWN = 3;
 const CHECK_EVERY_MS = 60_000;

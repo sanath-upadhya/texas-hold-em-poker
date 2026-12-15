@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Logo } from '../../ui/Logo';
-import { PlayingCard } from '../../ui/PlayingCard';
+import { PlayingCard } from '@sanath-upadhya/playing-cards';
 
 /** Felt hero + form. Side by side on wide screens, stacked on phones. */
 export function AuthLayout({ children }: { children: ReactNode }) {

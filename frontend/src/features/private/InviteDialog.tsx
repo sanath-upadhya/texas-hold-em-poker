@@ -3,8 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { PrivateTableResponse } from '../../core/api/types';
 import { inviteLink, inviteMessage } from '../../core/privateTables/invite';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
+import { Alert, Button } from '@sanath-upadhya/ui';
 import { InviteByUsername } from './InviteByUsername';
 
 /**

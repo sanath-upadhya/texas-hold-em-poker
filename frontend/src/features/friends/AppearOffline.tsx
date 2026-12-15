@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useServices } from '../../app/services';
 import type { UserResponse } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
+import { Alert } from '@sanath-upadhya/ui';
 import { PresenceAvatar } from './FriendPresence';
 
 /**

@@ -10,9 +10,7 @@ import {
   stepName,
 } from '../../core/admin/deploy';
 import type { DeployOverviewResponse, DeployResponse } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { TextField } from '../../ui/TextField';
+import { Alert, Button, TextField } from '@sanath-upadhya/ui';
 import { sentAgo } from '../private/format';
 
 const card = 'rounded-2xl border border-border bg-surface';

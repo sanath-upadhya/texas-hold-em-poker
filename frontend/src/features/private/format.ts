@@ -1,5 +1,5 @@
 import type { PrivateTableInviteResponse, PrivateTableResponse } from '../../core/api/types';
-import { formatChips } from '../../ui/format';
+import { formatChips } from '@sanath-upadhya/ui';
 
 type TableFacts = Pick<
   PrivateTableResponse | PrivateTableInviteResponse,

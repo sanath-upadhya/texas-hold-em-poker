@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PlayingCard } from '../../ui/PlayingCard';
+import { PlayingCard } from '@sanath-upadhya/playing-cards';
 
 interface HandRanking {
   name: string;

@@ -1,11 +1,8 @@
 import { useEffect } from 'react';
 import { useServices } from '../../app/services';
 import type { TopUpStatusResponse } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { ChipIcon } from '../../ui/ChipIcon';
-import { formatChips } from '../../ui/format';
-import { useNow } from '../../ui/useNow';
+import { Alert, Button, formatChips, useNow } from '@sanath-upadhya/ui';
+import { ChipIcon } from '@sanath-upadhya/playing-cards';
 import { formatTimeLeft, formatWhen } from './format';
 import type { TopUp } from './useTopUp';
 

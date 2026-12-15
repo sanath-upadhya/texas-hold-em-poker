@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { AnalyticsDayResponse } from '../../core/api/types';
 import { axisMax, dayLabel, labelEvery } from '../../core/analytics/analytics';
-import { formatChips } from '../../ui/format';
+import { formatChips } from '@sanath-upadhya/ui';
 
 type Measure = 'signUps' | 'activePlayers' | 'handsPlayed' | 'deletions' | 'inviteSignUps';
 

@@ -4,9 +4,8 @@ import { useAuth, useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { InviterResponse } from '../../core/api/types';
 import { normalizePersonalCode, savePendingPersonalInvite } from '../../core/invites/invites';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
 
 /**
  * /invite/:code, where a player's invite link opens. Signed out: the code is remembered and the
