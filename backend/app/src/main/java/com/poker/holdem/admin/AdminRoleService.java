@@ -1,10 +1,10 @@
 package com.poker.holdem.admin;
 
-import com.poker.holdem.auth.ConflictException;
-import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.persistence.entity.Role;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.UserRepository;
+import io.github.sanathupadhya.webbasics.ConflictException;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;

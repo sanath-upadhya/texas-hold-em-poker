@@ -1,20 +1,20 @@
 package com.poker.holdem.auth.reset;
 
 import com.poker.holdem.auth.AuthService;
-import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.PasswordResetResponse;
 import com.poker.holdem.auth.registration.CodeExpiredException;
 import com.poker.holdem.auth.registration.InvalidCodeException;
 import com.poker.holdem.auth.registration.RegistrationProperties;
-import com.poker.holdem.auth.registration.TooManyRequestsException;
 import com.poker.holdem.auth.registration.VerificationCodes;
 import com.poker.holdem.auth.registration.VerificationEmailSender;
-import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.PasswordResetEntity;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.PasswordResetRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
+import io.github.sanathupadhya.webbasics.LogValues;
+import io.github.sanathupadhya.webbasics.TooManyRequestsException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;

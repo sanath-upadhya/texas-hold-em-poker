@@ -22,6 +22,7 @@
     <!-- The game itself is app/. Reusable modules (engine, starters) get their own folder here. -->
     <modules>
         <module>holdem-engine</module>
+        <module>web-basics-starter</module>
         <module>app</module>
     </modules>
 
@@ -38,6 +39,11 @@
             <dependency>
                 <groupId>com.poker</groupId>
                 <artifactId>holdem-engine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.poker</groupId>
+                <artifactId>web-basics-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

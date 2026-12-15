@@ -1,13 +1,13 @@
 package com.poker.holdem.chat;
 
-import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.persistence.entity.Avatar;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;

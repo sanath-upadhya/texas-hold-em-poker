@@ -1,6 +1,6 @@
 package com.poker.holdem.analytics;
 
-import com.poker.holdem.auth.InvalidFieldException;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.time.ZoneOffset;

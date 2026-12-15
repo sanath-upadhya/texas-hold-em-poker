@@ -1,6 +1,6 @@
-package com.poker.holdem.auth;
+package io.github.sanathupadhya.webbasics;
 
-/** A unique value (username or email) is already in use. Mapped to HTTP 409. */
+/** A unique value (a username, an email, ...) is already in use. Mapped to HTTP 409 with {@code field}. */
 public class ConflictException extends RuntimeException {
 
     private final String field;

@@ -2,8 +2,9 @@ package com.poker.holdem.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.poker.holdem.friends.Presence;
-import com.poker.holdem.logging.RequestLoggingFilter;
 import com.poker.holdem.persistence.repository.UserRepository;
+import io.github.sanathupadhya.webbasics.RequestLoggingFilter;
+import io.github.sanathupadhya.webbasics.RequestUserResolver;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import javax.crypto.SecretKey;
@@ -15,6 +16,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -23,6 +26,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
@@ -43,7 +47,8 @@ public class SecurityConfig {
     public static final String TOKEN_ISSUER = "holdem";
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, UserRepository users, Presence presence) throws Exception {
+    SecurityFilterChain apiSecurity(HttpSecurity http, UserRepository users, Presence presence,
+            RequestLoggingFilter requestLog) throws Exception {
         http
                 // CSRF attacks rely on cookies being sent automatically; bearer tokens aren't.
                 .csrf(csrf -> csrf.disable())
@@ -73,10 +78,23 @@ public class SecurityConfig {
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
                         .jwtAuthenticationConverter(new AccountAuthenticationConverter(users))))
                 // One log line per request; inside the chain so it sees the user and 401/403s.
-                .addFilterAfter(new RequestLoggingFilter(), SecurityContextHolderFilter.class)
+                .addFilterAfter(requestLog, SecurityContextHolderFilter.class)
                 // Friends see a player online while they use the app.
                 .addFilterAfter(new LastSeenFilter(presence), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** The request log's {@code user=}: the username claim of the signed-in player's token. */
+    @Bean
+    RequestUserResolver requestUserResolver() {
+        return request -> {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth instanceof JwtAuthenticationToken jwt) {
+                String username = jwt.getToken().getClaimAsString("username");
+                return username != null ? username : jwt.getName();
+            }
+            return null;
+        };
     }
 
     /** BCrypt by default; stored hashes are prefixed (e.g. {@code {bcrypt}}) so the algorithm can change later. */

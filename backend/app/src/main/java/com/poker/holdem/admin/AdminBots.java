@@ -3,25 +3,24 @@ package com.poker.holdem.admin;
 import com.poker.holdem.admin.BotResponses.BotChangeResponse;
 import com.poker.holdem.admin.BotResponses.BotDifficultyResponse;
 import com.poker.holdem.admin.BotResponses.BotHistoryResponse;
+import com.poker.holdem.admin.BotResponses.BotModelResponse;
+import com.poker.holdem.admin.BotResponses.BotModelServerResponse;
 import com.poker.holdem.admin.BotResponses.BotTuningResponse;
 import com.poker.holdem.admin.BotResponses.BotTuningRunResponse;
 import com.poker.holdem.admin.BotResponses.BotVersionResponse;
-import com.poker.holdem.admin.BotResponses.BotModelResponse;
-import com.poker.holdem.admin.BotResponses.BotModelServerResponse;
 import com.poker.holdem.admin.BotResponses.BotsOverviewResponse;
-import com.poker.holdem.table.bots.model.ModelInfo;
-import tools.jackson.databind.json.JsonMapper;
-import com.poker.holdem.auth.ConflictException;
-import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.table.bots.BotBrain;
 import com.poker.holdem.table.bots.BotParam;
 import com.poker.holdem.table.bots.BotParams;
+import com.poker.holdem.table.bots.model.ModelInfo;
 import com.poker.holdem.table.bots.tuning.BotParamStore;
 import com.poker.holdem.table.bots.tuning.BotSettings;
 import com.poker.holdem.table.bots.tuning.BotTuner;
 import com.poker.holdem.table.bots.tuning.NightlyTuning;
 import com.poker.holdem.table.bots.tuning.TuningGoal;
 import com.poker.holdem.table.practice.BotDifficulty;
+import io.github.sanathupadhya.webbasics.ConflictException;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,6 +36,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The admin console's Bots tab: each difficulty's brain and how it does against people, the nightly

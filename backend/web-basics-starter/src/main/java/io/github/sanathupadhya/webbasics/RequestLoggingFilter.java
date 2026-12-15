@@ -1,18 +1,16 @@
-package com.poker.holdem.logging;
+package io.github.sanathupadhya.webbasics;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -21,22 +19,34 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * handling the request carries it), returned in the {@code X-Request-Id} response header and
  * included in 500 error responses, so a user's error report can be matched to the log.
  *
- * <p>Registered inside the Spring Security chain (see {@code SecurityConfig}), right after the
- * security context is loaded, so it sees the logged-in user and requests that security rejects.
- * Health checks are not logged: Docker calls them every 10 seconds.
+ * <p>Who made the request comes from a {@link RequestUserResolver} bean ("-" without one). To see
+ * the signed-in user and the requests that Spring Security rejects, set
+ * {@code web-basics.request-log.security-chain=true} and add this filter to the security chain
+ * right after the security context is loaded; otherwise it runs as an ordinary servlet filter
+ * ahead of everything else. Paths starting with one of {@code web-basics.request-log.skip-paths}
+ * (default {@code /actuator/health}, which Docker calls every 10 seconds) are not logged.
  */
 public class RequestLoggingFilter extends OncePerRequestFilter {
 
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     public static final String MDC_KEY = "requestId";
 
-    private static final Logger log = LoggerFactory.getLogger("holdem.requests");
+    private final Logger log;
+    private final RequestUserResolver users;
+    private final List<String> skipPaths;
     /** A client-supplied id is reused only if it's short and harmless to write into a log. */
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
+    public RequestLoggingFilter(String loggerName, RequestUserResolver users, List<String> skipPaths) {
+        this.log = LoggerFactory.getLogger(loggerName);
+        this.users = users;
+        this.skipPaths = List.copyOf(skipPaths);
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getRequestURI().startsWith("/actuator/health");
+        String uri = request.getRequestURI();
+        return skipPaths.stream().anyMatch(uri::startsWith);
     }
 
     @Override
@@ -56,7 +66,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             int status = failed ? 500 : response.getStatus();
             String line = "{} {} {} {}ms user={} ip={}";
             Object[] args = {request.getMethod(), request.getRequestURI(), status, millis,
-                    currentUser(), request.getRemoteAddr()};
+                    currentUser(request), request.getRemoteAddr()};
             if (status >= 500) {
                 log.warn(line, args);
             } else {
@@ -74,12 +84,12 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         return UUID.randomUUID().toString().substring(0, 8);
     }
 
-    private static String currentUser() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth instanceof JwtAuthenticationToken jwt) {
-            String username = jwt.getToken().getClaimAsString("username");
-            return username != null ? username : jwt.getName();
+    private String currentUser(HttpServletRequest request) {
+        try {
+            String user = users.currentUser(request);
+            return user == null || user.isBlank() ? "-" : user;
+        } catch (RuntimeException e) {
+            return "-";
         }
-        return "-";
     }
 }

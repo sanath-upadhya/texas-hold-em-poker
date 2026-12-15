@@ -3,6 +3,7 @@ package com.poker.holdem.admin;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Admin-only API (SecurityConfig: {@code /api/admin/**} needs the Admin role). */
@@ -120,7 +120,7 @@ public class AdminController {
         try {
             return AdminUsers.Filter.valueOf(filter.toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new com.poker.holdem.auth.InvalidFieldException("filter", "Unknown filter");
+            throw new io.github.sanathupadhya.webbasics.InvalidFieldException("filter", "Unknown filter");
         }
     }
 }

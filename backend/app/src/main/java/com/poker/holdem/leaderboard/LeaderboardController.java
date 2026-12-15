@@ -1,6 +1,6 @@
 package com.poker.holdem.leaderboard;
 
-import com.poker.holdem.auth.InvalidFieldException;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;

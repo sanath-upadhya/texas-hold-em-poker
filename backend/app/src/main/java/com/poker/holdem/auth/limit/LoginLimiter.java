@@ -1,7 +1,7 @@
 package com.poker.holdem.auth.limit;
 
-import com.poker.holdem.auth.registration.TooManyRequestsException;
 import com.poker.holdem.metrics.AppMetrics;
+import io.github.sanathupadhya.webbasics.TooManyRequestsException;
 import java.time.Duration;
 import java.util.Locale;
 import org.slf4j.Logger;
