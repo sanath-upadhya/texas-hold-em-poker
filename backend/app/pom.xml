@@ -16,6 +16,11 @@
     <name>Texas Hold'em Poker</name>
 
     <dependencies>
+        <!-- The poker rules (engine/ and model/), a module of its own. -->
+        <dependency>
+            <groupId>com.poker</groupId>
+            <artifactId>holdem-engine</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

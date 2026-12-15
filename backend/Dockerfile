@@ -8,9 +8,11 @@ WORKDIR /workspace
 # backend/pom.xml is the parent; the game is the app module (more modules get their own folder).
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
+COPY holdem-engine/pom.xml holdem-engine/
 COPY app/pom.xml app/
 RUN ./mvnw --batch-mode --quiet dependency:go-offline
 
+COPY holdem-engine/src holdem-engine/src
 COPY app/src app/src
 RUN ./mvnw --batch-mode --quiet package -DskipTests \
     && cp app/target/holdem-*.jar /workspace/app.jar

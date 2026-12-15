@@ -73,7 +73,7 @@ jobs:
       - name: Build the Hard bots for training
         working-directory: backend
         run: >-
-          ./mvnw --batch-mode -q -pl app test-compile dependency:build-classpath
+          ./mvnw --batch-mode -q -pl app -am test-compile dependency:build-classpath
           -Dmdep.outputFile=target/test-classpath.txt -Dmdep.includeScope=test
 
       - name: Install the training code

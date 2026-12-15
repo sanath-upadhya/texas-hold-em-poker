@@ -17,7 +17,7 @@ Large features are usually split into a short chain of PRs (for example the bots
 | Backend | `cd backend && ./mvnw test` with Docker running (otherwise database tests are skipped, and still exit 0) |
 | Frontend | `npm run format:check && npm run lint && npm run typecheck && npm test && npm run build` (in Docker if there's no Node: see [Getting started](getting-started.md#run-the-checks)) |
 | Backend endpoints or DTOs | Start the stack and run `npm run gen:api`; commit the regenerated types |
-| The Java engine | `ParityFixturesTest -Dparity.write=true`, then fix `training/holdem/` until its tests pass |
+| The Java engine | `./mvnw -pl holdem-engine test -Dtest=ParityFixturesTest -Dparity.write=true`, then fix `training/holdem/` until its tests pass |
 | Bot strategy | `BotStrengthSimulationTest` (Hard > Medium > Easy) |
 | Training | `python -m pytest -q`, `ruff check .`, `ruff format --check .` in `training/` |
 | Screens, nginx or infra | Start the stack and check in a real browser (Playwright), on a phone size and a desktop size |

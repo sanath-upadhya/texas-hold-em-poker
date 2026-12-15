@@ -21,6 +21,7 @@
 
     <!-- The game itself is app/. Reusable modules (engine, starters) get their own folder here. -->
     <modules>
+        <module>holdem-engine</module>
         <module>app</module>
     </modules>
 
@@ -34,6 +35,11 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.poker</groupId>
+                <artifactId>holdem-engine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>

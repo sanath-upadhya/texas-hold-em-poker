@@ -103,7 +103,7 @@ docker compose exec -T db psql -U holdem -d holdem -t -A \
 `ParityFixturesTest` (backend) fails until the fixtures are made again:
 
 ```bash
-cd backend && ./mvnw test -Dtest=ParityFixturesTest -Dparity.write=true
+cd backend && ./mvnw -pl holdem-engine test -Dtest=ParityFixturesTest -Dparity.write=true
 cd ../training && python -m pytest -q      # then fix holdem/ until this passes
 ```
 
