@@ -1,7 +1,7 @@
-export * from './core';
-export { Alert } from './Alert';
-export { Button, type ButtonProps } from './Button';
-export { CodeInput } from './CodeInput';
-export { Field, Segmented, StepButton } from './FormControls';
-export { TextField, type TextFieldProps } from './TextField';
-export { useNow } from './useNow';
+export * from './core/index.ts';
+export { Alert } from './Alert.tsx';
+export { Button, type ButtonProps } from './Button.tsx';
+export { CodeInput } from './CodeInput.tsx';
+export { Field, Segmented, StepButton } from './FormControls.tsx';
+export { TextField, type TextFieldProps } from './TextField.tsx';
+export { useNow } from './useNow.ts';

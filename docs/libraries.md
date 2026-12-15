@@ -1,0 +1,142 @@
+# Reusable libraries
+
+Some pieces of the game are published for other projects to use unchanged. They are public, so a
+project needs no token to add them.
+
+| Library | Where | What |
+|---|---|---|
+| `io.github.sanath-upadhya:holdem-engine` | Maven Central | Texas Hold'em rules as plain Java, no dependencies: cards, the hand evaluator, `TableEngine` (commands in, events out, deterministic), side pots |
+| `io.github.sanath-upadhya:web-basics-starter` | Maven Central | Spring Boot starter: RFC 9457 problem-details errors, a request log with request ids, `LogValues` masking, a UTC `Clock` bean |
+| `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
+| `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
+
+They are licensed MIT (each module folder has its `LICENSE`). They live in this repository next to
+the game (`backend/<module>/`, `frontend/packages/<name>/`, see [Architecture › Modules](architecture.md#modules)),
+and the game uses them from source, so a change shows up in the game at once and in other projects
+with the next release.
+
+## Using them in a new project
+
+Requirements: Java 21 and Spring Boot 4.1 for the jars; React 19 and Tailwind 4 for the packages.
+
+### Backend
+
+```xml
+<dependency>
+    <groupId>io.github.sanath-upadhya</groupId>
+    <artifactId>web-basics-starter</artifactId>
+    <version>1.0.0</version>
+</dependency>
+<dependency>
+    <groupId>io.github.sanath-upadhya</groupId>
+    <artifactId>holdem-engine</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
+
+The starter wires itself. Its settings (all optional):
+
+```yaml
+web-basics:
+  request-log:
+    enabled: true            # one log line per request, with a request id
+    logger-name: requests    # the logger those lines go to
+    skip-paths: [/actuator/health]
+    security-chain: false    # true = you add the RequestLoggingFilter bean to your Spring Security chain yourself
+```
+
+A `RequestUserResolver` bean names the user in each log line (without one it logs `-`). Throw
+`InvalidFieldException`, `ConflictException` or `TooManyRequestsException` for 400, 409 and 429
+answers. The starter's error handler has the lowest precedence: give your own
+`@RestControllerAdvice` an `@Order` to handle your exceptions first.
+
+### Frontend
+
+```bash
+npm install @sanath-upadhya/ui @sanath-upadhya/playing-cards
+```
+
+```css
+/* src/index.css */
+@import 'tailwindcss';
+@import '@sanath-upadhya/ui/theme.css';
+@import '@sanath-upadhya/playing-cards/theme.css';
+```
+
+```tsx
+import { Button, formatChips } from '@sanath-upadhya/ui';
+import { PlayingCard } from '@sanath-upadhya/playing-cards';
+```
+
+Each theme tells Tailwind to scan its package for class names, so nothing else needs setting up.
+Override any token (`--color-accent`, ...) in your own `@theme` block. `/core` entries
+(`@sanath-upadhya/ui/core`, `@sanath-upadhya/playing-cards/core`) have the helpers without React.
+
+## Releasing
+
+All libraries share one version, set by the tag (the versions in the repository, `0.1.0-SNAPSHOT`
+and `0.1.0`, are placeholders and never published). Use semantic versions: 1.0.1 for a fix, 1.1.0
+for something new, 2.0.0 for a breaking change. A version can be published only once.
+
+1. Merge the change to `master`.
+2. Tag a `master` commit `libs-vX.Y.Z` and push it:
+   ```bash
+   git tag -a libs-v1.0.0 -m "Libraries 1.0.0" && git push origin libs-v1.0.0
+   ```
+3. The **Publish libraries** workflow (`.github/workflows/publish-libs.yml`) runs the modules' tests,
+   then publishes the jars to Maven Central (it waits until Central has validated and published
+   them; they can take up to an hour more to show in searches) and the packages to npmjs.com.
+
+`libs-v*` tags never build the game's images, and the game's `v*` tags never publish libraries. If
+one half fails, fix it and use "Run workflow" with the tag and only the registry that failed.
+
+CI checks on every pull request that the jars (with sources and javadoc) and the packages' `dist/`
+still build.
+
+## One-time setup
+
+### Maven Central
+
+1. Sign in at [central.sonatype.com](https://central.sonatype.com) with GitHub.
+2. Namespaces › Add namespace `io.github.sanath-upadhya`. Signing in with GitHub usually verifies it
+   at once; if not, it shows a key: create a public repository named after the key, verify, then
+   delete the repository.
+3. Make a signing key and publish its public half:
+   ```bash
+   gpg --quick-gen-key "Sanath Upadhya" ed25519 sign 5y
+   gpg --keyserver keyserver.ubuntu.com --send-keys <KEY ID>
+   gpg --armor --export-secret-keys <KEY ID>   # the value of MAVEN_GPG_PRIVATE_KEY
+   ```
+   Keep an offline copy of the key; releases must keep using it (or a new key, published the same way).
+4. Account › Generate user token. Add repository secrets (Settings › Secrets and variables ›
+   Actions): `CENTRAL_TOKEN_USERNAME` and `CENTRAL_TOKEN_PASSWORD` (the token's two parts),
+   `MAVEN_GPG_PRIVATE_KEY` (the armored key) and `MAVEN_GPG_PASSPHRASE`.
+
+### npmjs.com
+
+1. Create the npm account `sanath-upadhya` with two-factor sign-in; it owns the `@sanath-upadhya` scope.
+2. Publish each package once by hand, because trusted publishing can only be set up for a package
+   that exists. From a clean checkout of `master` (Node isn't needed on the computer):
+   ```bash
+   docker run --rm -it -v "$PWD/frontend":/app -w /app node:26.13.1-alpine sh -c \
+     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards"
+   ```
+   That publishes the placeholder `0.1.0`; the first tag (`libs-v1.0.0`) follows it.
+3. On npmjs.com, each package › Settings › Trusted publishing › GitHub Actions: user
+   `sanath-upadhya`, repository `texas-hold-em-poker`, workflow `publish-libs.yml`. Then, under
+   Publishing access, choose to require two-factor sign-in and disallow tokens.
+
+No npm token is stored anywhere: the workflow proves who it is to npm with GitHub's OpenID Connect,
+and npm attaches provenance (which commit and workflow built it) to every release.
+
+## How the packages are built
+
+The game and its tests read the packages' TypeScript source: their `exports` have a
+`@sanath-upadhya/source` condition that points at `src/`, which `vite.config.ts` and
+`tsconfig.app.json` ask for. Everyone else gets the default condition, `dist/` (JavaScript plus
+type declarations), which `npm run build` in a package makes with `tsconfig.build.json`; `npm pack`
+and `npm publish` run it first. Relative imports inside a package name the file with its extension
+(`./Button.tsx`), and the build rewrites them to `.js`, so the output also works in Node (tests).
+
+The Maven `release` profile (`backend/pom.xml`) adds sources and javadoc jars, signs everything with
+GPG and uploads one bundle with the Central publishing plugin; the `app` module is never published.

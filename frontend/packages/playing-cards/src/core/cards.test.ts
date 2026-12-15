@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardName, SUIT_SYMBOL } from './cards';
+import { cardName, SUIT_SYMBOL } from './cards.ts';
 
 describe('cardName', () => {
   it('names number and court cards', () => {

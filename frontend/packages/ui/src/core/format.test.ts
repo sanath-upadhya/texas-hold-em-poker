@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatChips, formatCountdown } from './format';
+import { formatChips, formatCountdown } from './format.ts';
 
 describe('format', () => {
   it('groups chip amounts', () => {

@@ -1,3 +1,3 @@
-export * from './core';
-export { ChipIcon } from './ChipIcon';
-export { PlayingCard } from './PlayingCard';
+export * from './core/index.ts';
+export { ChipIcon } from './ChipIcon.tsx';
+export { PlayingCard } from './PlayingCard.tsx';

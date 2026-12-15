@@ -136,6 +136,7 @@ Other workflows:
 
 - `auto-pr.yml`: pushing any branch other than `master` opens a pull request to `master` if there isn't one.
 - `release.yml`: **Release images**, when a version tag like `v1.4.0` is pushed (see [Releases](#releases)). Merging to `master` only runs CI.
+- `publish-libs.yml`: **Publish libraries**, when a library tag like `libs-v1.0.0` is pushed (see [Reusable libraries › Releasing](libraries.md#releasing)).
 - `train-model.yml`: **Train bot model**, started by hand (see [Bots › The Train bot model workflow](bots-and-training.md#the-train-bot-model-workflow)).
 
 ## Production settings

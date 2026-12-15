@@ -2,17 +2,47 @@
   "name": "@sanath-upadhya/playing-cards",
   "version": "0.1.0",
   "description": "Playing cards for React: PlayingCard (two-character codes like \"As\"), court-card art, a chip icon, and React-free card helpers.",
-  "private": true,
+  "license": "MIT",
+  "author": "Sanath Upadhya (https://github.com/sanath-upadhya)",
+  "homepage": "https://github.com/sanath-upadhya/texas-hold-em-poker/tree/master/frontend/packages/playing-cards#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sanath-upadhya/texas-hold-em-poker.git",
+    "directory": "frontend/packages/playing-cards"
+  },
+  "bugs": "https://github.com/sanath-upadhya/texas-hold-em-poker/issues",
   "type": "module",
   "sideEffects": [
     "*.css"
   ],
   "exports": {
-    ".": "./src/index.ts",
-    "./core": "./src/core/index.ts",
+    ".": {
+      "@sanath-upadhya/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./core": {
+      "@sanath-upadhya/source": "./src/core/index.ts",
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
     "./theme.css": "./theme.css"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "theme.css"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
   },
   "peerDependencies": {
     "react": "^19.3.1"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

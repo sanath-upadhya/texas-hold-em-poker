@@ -45,12 +45,14 @@ Every backend is the same program and can answer any request. What differs is wh
 
 The repository is being split into reusable modules that another project could use unchanged
 (Spring Boot starter jars and npm packages), one small step at a time, without changing how the game
-behaves. Until a module is published it lives here, next to the game:
+behaves. The modules live here, next to the game, and are published from here by `libs-v*` tags
+([Reusable libraries](libraries.md)):
 
 - **Backend:** `backend/pom.xml` is a Maven parent that holds the shared versions (Spring Boot,
   Spring Cloud, springdoc, ONNX Runtime) and lists the modules. The game itself is the `app` module
   (`backend/app/`, artifact `holdem`, the jar the Docker image runs). Reusable modules get their own
-  folder beside it and the app depends on them. `backend/holdem-engine/` is the first: the poker
+  folder beside it and the app depends on them (groupId `io.github.sanath-upadhya`, the Maven
+  Central namespace; the `release` profile adds what Central needs). `backend/holdem-engine/` is the first: the poker
   rules (`engine/`, `model/`) as plain Java with no dependencies. `backend/web-basics-starter/` is a
   Spring Boot starter (wires itself when it's on the classpath; settings under `web-basics.*`): a UTC
   `Clock` bean, problem-details errors for the common cases (validation, conflicts, 404, 429, the
@@ -65,8 +67,7 @@ behaves. Until a module is published it lives here, next to the game:
   components (buttons, fields, alerts, form controls, formatting); `@sanath-upadhya/playing-cards`
   has `PlayingCard`, its art, the chip icon and suit colours.
 
-Planned order from here: publishing (`libs-v*` tags; `v*` tags stay for the game's release images), then the shared
-user directory and per-module database migrations, the app shell, friends, auth and chat.
+Planned order from here: the shared user directory and per-module database migrations, the app shell, friends, auth and chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 

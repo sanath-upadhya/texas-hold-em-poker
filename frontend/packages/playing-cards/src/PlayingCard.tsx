@@ -1,5 +1,5 @@
-import { CardArt } from './cardArt';
-import { cardName, SUIT_SYMBOL as SYMBOL, type Suit } from './core/cards';
+import { CardArt } from './cardArt.tsx';
+import { cardName, SUIT_SYMBOL as SYMBOL, type Suit } from './core/cards.ts';
 
 function suitColor(suit: Suit, fourColor: boolean) {
   if (suit === 'h') return 'text-suit-red';

@@ -10,6 +10,8 @@
 
     /* Bundler mode */
     "moduleResolution": "bundler",
+    /* Our workspace packages resolve to their TypeScript source, not a built dist/ */
+    "customConditions": ["@sanath-upadhya/source"],
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",

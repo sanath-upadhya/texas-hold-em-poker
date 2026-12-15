@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PlayingCard } from './PlayingCard';
+import { PlayingCard } from './PlayingCard.tsx';
 
 describe('PlayingCard', () => {
   it('names the card for screen readers', () => {
