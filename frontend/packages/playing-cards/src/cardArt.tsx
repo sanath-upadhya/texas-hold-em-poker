@@ -5,7 +5,7 @@
  * (x < 40), so the art only fills the rest.
  */
 import type { ReactNode } from 'react';
-import type { Suit } from './core/cards';
+import type { Suit } from './core/cards.ts';
 
 const GOLD = '#b8891c';
 const GOLD_LIGHT = '#e9c55c';

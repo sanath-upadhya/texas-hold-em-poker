@@ -90,6 +90,11 @@ jobs:
       - name: Compile and run tests
         run: ./mvnw --batch-mode verify
 
+      # What publish-libs.yml uploads (sources and javadoc jars), minus signing and the upload,
+      # so a javadoc or packaging problem shows up here rather than on release day.
+      - name: Library jars for Maven Central
+        run: ./mvnw --batch-mode -P release -Dgpg.skip -DskipTests -pl holdem-engine,web-basics-starter -am package
+
   frontend:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
@@ -118,6 +123,9 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      # The packages' dist/ as npm publish would build it (publish-libs.yml).
+      - name: Package builds
+        run: npm run build --workspaces
 
   # The bots' training environment (training/): the Python copy of the rules must play every
   # fixture hand made by the Java engine exactly like it does.

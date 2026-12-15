@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
@@ -11,13 +12,44 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.poker</groupId>
+    <!-- The Maven Central namespace the reusable modules are published under (docs/libraries.md). -->
+    <groupId>io.github.sanath-upadhya</groupId>
     <artifactId>holdem-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Texas Hold'em Poker (parent)</name>
     <description>Builds the game and its reusable modules. Versions and plugins shared by every module live here.</description>
+
+    <!-- Published with the modules (Maven Central needs all of this). Without these, the
+         modules would inherit Spring Boot's own url, license, developers and scm. -->
+    <url>https://github.com/sanath-upadhya/texas-hold-em-poker</url>
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/license/mit</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <id>sanath-upadhya</id>
+            <name>Sanath Upadhya</name>
+            <url>https://github.com/sanath-upadhya</url>
+        </developer>
+    </developers>
+    <scm child.scm.url.inherit.append.path="false"
+         child.scm.connection.inherit.append.path="false"
+         child.scm.developerConnection.inherit.append.path="false">
+        <url>https://github.com/sanath-upadhya/texas-hold-em-poker</url>
+        <connection>scm:git:https://github.com/sanath-upadhya/texas-hold-em-poker.git</connection>
+        <developerConnection>scm:git:git@github.com:sanath-upadhya/texas-hold-em-poker.git</developerConnection>
+        <tag>HEAD</tag>
+    </scm>
+    <issueManagement>
+        <system>GitHub</system>
+        <url>https://github.com/sanath-upadhya/texas-hold-em-poker/issues</url>
+    </issueManagement>
 
     <!-- The game itself is app/. Reusable modules (engine, starters) get their own folder here. -->
     <modules>
@@ -32,17 +64,19 @@
         <spring-cloud.version>2025.1.5</spring-cloud.version>
         <springdoc.version>3.2.1</springdoc.version>
         <onnxruntime.version>1.32.0</onnxruntime.version>
+        <central-publishing-plugin.version>0.12.0</central-publishing-plugin.version>
+        <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
             <dependency>
-                <groupId>com.poker</groupId>
+                <groupId>io.github.sanath-upadhya</groupId>
                 <artifactId>holdem-engine</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.poker</groupId>
+                <groupId>io.github.sanath-upadhya</groupId>
                 <artifactId>web-basics-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -65,4 +99,80 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <profiles>
+        <!-- Publishing to Maven Central, used only by .github/workflows/publish-libs.yml:
+             ./mvnw -P release -pl holdem-engine,web-basics-starter -am deploy
+             Adds sources and javadoc jars, signs everything with GPG and uploads one bundle
+             to the Central Portal, which publishes it once it passes validation. The app is
+             never published (it is left out with -pl, and skips publishing in its own pom). -->
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <goals>
+                                    <goal>jar-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <configuration>
+                            <doclint>none</doclint>
+                            <quiet>true</quiet>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <version>${maven-gpg-plugin.version}</version>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <!-- The passphrase comes from MAVEN_GPG_PASSPHRASE. -->
+                                    <gpgArguments>
+                                        <arg>--pinentry-mode</arg>
+                                        <arg>loopback</arg>
+                                    </gpgArguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>${central-publishing-plugin.version}</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <!-- Server id in settings.xml (the workflow writes it from secrets). -->
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>true</autoPublish>
+                            <waitUntil>published</waitUntil>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

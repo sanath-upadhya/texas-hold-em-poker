@@ -16,6 +16,7 @@ Start with [Getting started](getting-started.md) to run it, then [Architecture](
 | [Operations](operations.md) | Docker Compose services and volumes, configuration, CI and the other workflows, logs in Grafana/Loki, production settings and HTTPS, deploying, backups and restarts |
 | [Alerts](alerts.md) | What alerts exist and where they go (email, Telegram, quiet hours), their settings, and what to do when each one fires |
 | [Setting up the production server](vps-setup.md) | Step by step from a fresh Debian VPS to the app on HTTPS: SSH, firewall, Docker, DNS, backups, first deploy |
+| [Reusable libraries](libraries.md) | The jars and npm packages other projects can use, how to add them, how to release them (`libs-v*` tags) and the one-time Maven Central and npm setup |
 | [Contributing](contributing.md) | Branches, checks, pull requests, and the conventions the code follows |
 | [Roadmap and known gaps](roadmap.md) | What is still to do, and what must change before real production |
 | [Game engine plan](game-engine-plan.md) | The original design the engine and the multi-server tables were built from (kept as written) |
