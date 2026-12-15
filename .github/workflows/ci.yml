@@ -42,8 +42,7 @@ jobs:
             training:
               - *workflow
               - 'training/**'
-              - 'backend/app/src/main/java/com/poker/holdem/engine/**'
-              - 'backend/app/src/main/java/com/poker/holdem/model/**'
+              - 'backend/holdem-engine/src/main/**'
             stack:
               - *workflow
               - 'backend/**'
