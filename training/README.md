@@ -65,9 +65,9 @@ so the model trains against exactly the bots its acceptance match plays. Point `
 `HOLDEM_HARD_BOT`) at the command that starts it; the workflow does this for you:
 
 ```bash
-cd backend && ./mvnw -q test-compile dependency:build-classpath \
+cd backend && ./mvnw -q -pl app test-compile dependency:build-classpath \
   -Dmdep.outputFile=target/test-classpath.txt -Dmdep.includeScope=test && cd ..
-export HOLDEM_HARD_BOT="java -cp $PWD/backend/target/test-classes:$PWD/backend/target/classes:$(cat backend/target/test-classpath.txt) com.poker.holdem.table.bots.HardBotServer"
+export HOLDEM_HARD_BOT="java -cp $PWD/backend/app/target/test-classes:$PWD/backend/app/target/classes:$(cat backend/app/target/test-classpath.txt) com.poker.holdem.table.bots.HardBotServer"
 cd training && python -m scripts.train --hands data/bot-hands.jsonl --hours 0.25   # or run the tests with it set
 ```
 
@@ -87,11 +87,11 @@ Then the acceptance match (a few minutes):
 
 ```bash
 cd backend && ./mvnw test -Dtest=ModelAcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false \
-  -Dmodel.path=../training/models/model.onnx -Dmodel.report=../training/models/acceptance.json
+  -Dmodel.path=../../training/models/model.onnx -Dmodel.report=../../training/models/acceptance.json
 ```
 
-It plays the Hard bots on their Rules numbers. To play your Tuned Hard numbers instead, save the
-newest ones and pass them with `-Dmodel.hardParams=hard.json`:
+Tests run in `backend/app`, so relative paths start from there. It plays the Hard bots on their Rules numbers. To play your Tuned Hard numbers instead, save the
+newest ones and pass them with `-Dmodel.hardParams=$PWD/hard.json`:
 
 ```bash
 docker compose exec -T db psql -U holdem -d holdem -t -A \

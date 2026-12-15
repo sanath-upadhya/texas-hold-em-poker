@@ -88,7 +88,7 @@ SQL
       for c in $(git rev-list --first-parent "$live..$newest"); do
         describe "$c"
         migration=f
-        git diff --quiet "$c^1" "$c" -- backend/src/main/resources/db/migration || migration=t
+        git diff --quiet "$c^1" "$c" -- backend/src/main/resources/db/migration backend/app/src/main/resources/db/migration || migration=t
         # COPY text format: no tabs, newlines or backslashes in the values.
         changes+="$i	${PR:-\\N}	$(printf '%s' "$TITLE" | tr '\t\\' '  ')	$migration"$'\n'
         i=$((i + 1))

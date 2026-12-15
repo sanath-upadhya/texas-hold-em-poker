@@ -4,14 +4,16 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 
-# Download dependencies first so this layer is cached until pom.xml changes.
+# Download dependencies first so this layer is cached until a pom.xml changes.
+# backend/pom.xml is the parent; the game is the app module (more modules get their own folder).
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
+COPY app/pom.xml app/
 RUN ./mvnw --batch-mode --quiet dependency:go-offline
 
-COPY src src
+COPY app/src app/src
 RUN ./mvnw --batch-mode --quiet package -DskipTests \
-    && cp target/holdem-*.jar /workspace/app.jar
+    && cp app/target/holdem-*.jar /workspace/app.jar
 
 # ---- Runtime stage: JRE only, non-root --------------------------------------
 FROM eclipse-temurin:21-jre

@@ -58,7 +58,7 @@ Every difficulty's outcome, kept or not, goes to `bot_tuning_runs`. Admins can a
 
 ## The trained model
 
-The code is in `training/` (Python) and `backend/.../table/bots/model/` (Java). `training/README.md` has every command.
+The code is in `training/` (Python) and `backend/app/.../table/bots/model/` (Java). `training/README.md` has every command.
 
 ### A copy of the rules in Python
 
@@ -119,7 +119,7 @@ python -m scripts.check_hands                                    # how many repl
 python -m scripts.train --hands data/hands.jsonl --hours 2       # -> models/model.onnx
 ```
 
-Then run the acceptance match from `backend/` with `-Dmodel.path=../training/models/model.onnx`. Models and exported hands are never committed.
+Then run the acceptance match from `backend/` with `-Dmodel.path=../../training/models/model.onnx` (tests run in `backend/app`). Models and exported hands are never committed.
 
 ### Status
 

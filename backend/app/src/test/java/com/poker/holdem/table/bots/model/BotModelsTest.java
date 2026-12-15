@@ -22,7 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class BotModelsTest {
 
-    private static final Path TINY = Path.of("..", "training", "fixtures", "tiny-model.onnx");
+    private static final Path TINY = Path.of("..", "..", "training", "fixtures", "tiny-model.onnx");
     private static final String ACCEPTANCE = """
             {"matches": [
               {"name": "Heads-up against Hard", "modelBbPer100": 8.1, "hands": 100000},

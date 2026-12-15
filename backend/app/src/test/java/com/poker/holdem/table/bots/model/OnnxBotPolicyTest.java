@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class OnnxBotPolicyTest {
 
-    private static final Path DIR = Path.of("..", "training", "fixtures");
+    private static final Path DIR = Path.of("..", "..", "training", "fixtures");
 
     @Test
     void scoresDecisionsLikeTheTrainingCode() throws Exception {

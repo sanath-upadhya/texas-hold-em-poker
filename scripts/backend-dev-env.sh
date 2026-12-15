@@ -1,10 +1,10 @@
 #!/bin/sh
-# Prints the environment variables a backend started outside Docker (IDE, ./mvnw spring-boot:run)
+# Prints the environment variables a backend started outside Docker (IDE, ./mvnw -pl app spring-boot:run)
 # needs to read its secrets from the local OpenBao. Nothing is written to disk.
 #
 # Usage (from the repository root, with "docker compose up -d db" already running):
 #   eval "$(./scripts/backend-dev-env.sh)"
-#   cd backend && ./mvnw spring-boot:run
+#   cd backend && ./mvnw -pl app spring-boot:run
 set -eu
 cd "$(dirname "$0")/.."
 

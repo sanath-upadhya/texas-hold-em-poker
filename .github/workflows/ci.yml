@@ -42,8 +42,8 @@ jobs:
             training:
               - *workflow
               - 'training/**'
-              - 'backend/src/main/java/com/poker/holdem/engine/**'
-              - 'backend/src/main/java/com/poker/holdem/model/**'
+              - 'backend/app/src/main/java/com/poker/holdem/engine/**'
+              - 'backend/app/src/main/java/com/poker/holdem/model/**'
             stack:
               - *workflow
               - 'backend/**'
@@ -74,7 +74,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache-dependency-path: backend/**/pom.xml
 
       # Maven itself (what ./mvnw downloads), cached so most runs don't download it at all.
       - name: Cache the Maven distribution

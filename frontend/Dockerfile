@@ -3,7 +3,9 @@
 # ---- Build stage: install dependencies and build static files ----------------
 FROM node:26.13.1-alpine AS build
 WORKDIR /app
+# The app's own packages (npm workspaces in packages/) must be in place for npm ci to link them.
 COPY package.json package-lock.json ./
+COPY packages packages
 RUN npm ci --no-fund --no-audit
 COPY . .
 RUN npm run build
