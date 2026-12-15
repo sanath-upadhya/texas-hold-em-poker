@@ -3,8 +3,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useServices } from '../../app/services';
 import { browserTimeZone, RANGES, rangeFromParam } from '../../core/analytics/analytics';
-import { Alert } from '../../ui/Alert';
-import { formatChips } from '../../ui/format';
+import { Alert, formatChips } from '@sanath-upadhya/ui';
 import { DailyChart } from './DailyChart';
 
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });

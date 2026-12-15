@@ -12,12 +12,8 @@ import {
 } from '../../core/admin/admin';
 import { ApiError } from '../../core/api/errors';
 import type { AdminUserResponse, Role } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button, formatChips, formatDate, Segmented, TextField } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
-import { Segmented } from '../../ui/FormControls';
-import { formatChips, formatDate } from '../../ui/format';
-import { TextField } from '../../ui/TextField';
 import { sentAgo } from '../private/format';
 import { ActionLine } from './AdminPage';
 import { RoleBadge, StatusBadge } from './badges';

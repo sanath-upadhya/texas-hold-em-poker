@@ -11,13 +11,10 @@ import {
   type ChangePasswordInput,
   type FieldErrors,
 } from '../../core/validation';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button, formatChips, formatDate, TextField } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
 import { AVATAR_ART, AVATAR_GROUPS } from '../../ui/avatars';
-import { Button } from '../../ui/Button';
-import { ChipIcon } from '../../ui/ChipIcon';
-import { formatChips, formatDate } from '../../ui/format';
-import { TextField } from '../../ui/TextField';
+import { ChipIcon } from '@sanath-upadhya/playing-cards';
 import { ProfileChatSection } from '../chat/ProfileChatSection';
 import { FriendsSection } from '../friends/FriendsSection';
 import { InviteFriendsSection } from '../invites/InviteFriendsSection';

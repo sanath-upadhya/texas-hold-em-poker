@@ -11,10 +11,9 @@ import {
   STREET_NAME,
   streets,
 } from '../../core/history/handHistory';
-import { Alert } from '../../ui/Alert';
+import { Alert, formatChips } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { formatChips } from '../../ui/format';
-import { PlayingCard } from '../../ui/PlayingCard';
+import { PlayingCard } from '@sanath-upadhya/playing-cards';
 import { PrivateBadge } from '../private/parts';
 import { resultColor } from './resultColor';
 

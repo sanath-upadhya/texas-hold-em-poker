@@ -1,0 +1,57 @@
+/*
+ * @sanath-upadhya/ui design tokens and base styles, for Tailwind 4. Import after Tailwind:
+ *   @import 'tailwindcss';
+ *   @import '@sanath-upadhya/ui/theme.css';
+ * Override any token in your own @theme block. Used as bg-surface, text-muted, bg-accent, etc.
+ */
+@source './src';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: #0f1419;
+  --color-surface: #1a222c;
+  --color-surface-2: #243041;
+  --color-border: #2a3441;
+  --color-text: #e6edf3;
+  --color-text-2: #c9d3dd;
+  --color-muted: #8b98a5;
+
+  --color-accent: #e0b040;
+  --color-accent-hover: #f2c95c;
+  --color-on-accent: #1a1405;
+  --color-danger: #d9534f;
+  --color-danger-text: #ff8f8a;
+  /* Filled destructive buttons: white text on this is 5.9:1. */
+  --color-danger-strong: #b8322d;
+  --color-danger-strong-hover: #a02a26;
+  --color-success: #3fb37f;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-text antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Tailwind 4 resets buttons to the default arrow cursor; show the hand on anything clickable. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

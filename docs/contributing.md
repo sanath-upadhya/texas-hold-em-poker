@@ -39,7 +39,7 @@ Large features are usually split into a short chain of PRs (for example the bots
 ### Frontend
 
 - Mobile first; touch targets at least 44 px; real buttons and labelled fields.
-- Use the design tokens in `src/index.css`, not raw colours.
+- Use the design tokens (`frontend/packages/ui/theme.css`, the game's own in `src/index.css`), not raw colours.
 - Keep `src/core/` free of React (it will be shared with the mobile app).
 - Tests use Vitest and Testing Library; `src/test/helpers.tsx` has `renderApp(path, session)` with the real routes and a mocked `fetch`.
 

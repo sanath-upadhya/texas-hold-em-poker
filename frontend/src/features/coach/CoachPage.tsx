@@ -29,9 +29,8 @@ import {
   weekLabel,
 } from '../../core/coach/report';
 import { signedChips } from '../../core/history/handHistory';
-import { Alert } from '../../ui/Alert';
-import { formatChips } from '../../ui/format';
-import { PlayingCard } from '../../ui/PlayingCard';
+import { Alert, formatChips } from '@sanath-upadhya/ui';
+import { PlayingCard } from '@sanath-upadhya/playing-cards';
 
 const card = 'flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 md:p-5';
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';

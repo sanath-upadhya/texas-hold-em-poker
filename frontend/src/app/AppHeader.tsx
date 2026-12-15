@@ -1,8 +1,8 @@
 import { NavLink } from 'react-router';
 import type { Avatar as AvatarKey } from '../core/api/types';
 import { Avatar } from '../ui/Avatar';
-import { ChipIcon } from '../ui/ChipIcon';
-import { formatChips } from '../ui/format';
+import { ChipIcon } from '@sanath-upadhya/playing-cards';
+import { formatChips } from '@sanath-upadhya/ui';
 import { Logo } from '../ui/Logo';
 
 const TABS = [

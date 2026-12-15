@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import { Button } from '../../ui/Button';
+import { Button } from '@sanath-upadhya/ui';
 
 /**
  * Asked when a seated player presses the browser's Back (or Forward) button. Between hands they

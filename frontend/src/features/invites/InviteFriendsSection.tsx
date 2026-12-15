@@ -2,11 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { useServices } from '../../app/services';
 import { bonusText, personalInviteLink, personalInviteMessage } from '../../core/invites/invites';
-import { Alert } from '../../ui/Alert';
+import { Alert, Button, formatChips, formatDate } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { Button } from '../../ui/Button';
 import type { InvitesResponse, JoinedPlayerResponse } from '../../core/api/types';
-import { formatChips, formatDate } from '../../ui/format';
 
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';
 

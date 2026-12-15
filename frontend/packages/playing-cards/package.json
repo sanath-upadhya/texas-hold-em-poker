@@ -1,0 +1,18 @@
+{
+  "name": "@sanath-upadhya/playing-cards",
+  "version": "0.1.0",
+  "description": "Playing cards for React: PlayingCard (two-character codes like \"As\"), court-card art, a chip icon, and React-free card helpers.",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core/index.ts",
+    "./theme.css": "./theme.css"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  }
+}

@@ -8,8 +8,7 @@ import {
   isInviteCode,
   normalizeInviteCode,
 } from '../../core/privateTables/invite';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
+import { Alert, Button } from '@sanath-upadhya/ui';
 import { blindsAndClock } from './format';
 import { FeltIcon } from './parts';
 

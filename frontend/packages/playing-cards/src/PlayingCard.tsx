@@ -1,10 +1,5 @@
 import { CardArt } from './cardArt';
-
-export type Suit = 's' | 'h' | 'd' | 'c';
-
-const SYMBOL: Record<Suit, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
-const NAME: Record<Suit, string> = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
-const RANK_NAME: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: 'Ten' };
+import { cardName, SUIT_SYMBOL as SYMBOL, type Suit } from './core/cards';
 
 function suitColor(suit: Suit, fourColor: boolean) {
   if (suit === 'h') return 'text-suit-red';
@@ -74,7 +69,7 @@ export function PlayingCard({
   }
   const rank = code[0];
   const suit = code[1] as Suit;
-  const label = `${RANK_NAME[rank] ?? rank} of ${NAME[suit]}`;
+  const label = cardName(code);
   // Court cards and aces get artwork in place of the big suit; on the smallest cards, where
   // there's no room for it, a gold rim marks them instead.
   const court = 'JQKA'.includes(rank);

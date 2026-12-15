@@ -6,10 +6,7 @@ import { formatWhen } from '../../core/admin/admin';
 import { allowedText, heldReasonText } from '../../core/admin/invites';
 import { ApiError } from '../../core/api/errors';
 import type { AdminInvitesResponse, HeldInviteResponse } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { formatChips } from '../../ui/format';
-import { TextField } from '../../ui/TextField';
+import { Alert, Button, formatChips, TextField } from '@sanath-upadhya/ui';
 
 const card = 'rounded-2xl border border-border bg-surface p-5 md:p-6';
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';

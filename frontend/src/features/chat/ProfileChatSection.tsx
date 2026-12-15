@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useServices } from '../../app/services';
 import type { UserResponse } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
+import { Alert } from '@sanath-upadhya/ui';
 import { sentAgo } from '../private/format';
 import { MuteRow } from './TableChat';
 import { useChatMutes, useDebouncedValue } from './useChatMutes';

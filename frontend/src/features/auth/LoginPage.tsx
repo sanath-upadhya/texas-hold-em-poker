@@ -6,9 +6,7 @@ import { ApiError } from '../../core/api/errors';
 import { takeSignOutNotice } from '../../core/auth/signOutNotice';
 import { hasPendingInvite } from '../../core/privateTables/invite';
 import { validateLogin } from '../../core/validation';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { TextField } from '../../ui/TextField';
+import { Alert, Button, TextField } from '@sanath-upadhya/ui';
 import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {

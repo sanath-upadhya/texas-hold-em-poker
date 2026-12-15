@@ -10,3 +10,9 @@ const longDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'long' });
 export function formatDate(iso: string): string {
   return longDate.format(new Date(iso));
 }
+
+/** 125 seconds becomes "2:05". */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}

@@ -1,0 +1,13 @@
+/*
+ * @sanath-upadhya/playing-cards suit colours, for Tailwind 4. Import after Tailwind:
+ *   @import 'tailwindcss';
+ *   @import '@sanath-upadhya/playing-cards/theme.css';
+ */
+@source './src';
+
+@theme {
+  --color-suit-black: #111827;
+  --color-suit-red: #dc2626;
+  --color-suit-blue: #2563eb;
+  --color-suit-green: #15803d;
+}

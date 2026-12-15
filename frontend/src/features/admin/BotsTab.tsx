@@ -27,10 +27,7 @@ import type {
   BotTuningResponse,
   BotVersionResponse,
 } from '../../core/api/types';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { Segmented } from '../../ui/FormControls';
-import { TextField } from '../../ui/TextField';
+import { Alert, Button, Segmented, TextField } from '@sanath-upadhya/ui';
 
 const card = 'rounded-2xl border border-border bg-surface';
 const RUN_POLL_MS = 5000;

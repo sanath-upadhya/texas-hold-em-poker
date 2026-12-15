@@ -10,10 +10,7 @@ import {
   savePendingRegistration,
   type PendingRegistration,
 } from '../../core/auth/pendingRegistration';
-import { Alert } from '../../ui/Alert';
-import { Button } from '../../ui/Button';
-import { CodeInput } from '../../ui/CodeInput';
-import { formatCountdown, useNow } from '../../ui/useNow';
+import { Alert, Button, CodeInput, formatCountdown, useNow } from '@sanath-upadhya/ui';
 import { AuthLayout } from './AuthLayout';
 
 const CODE_LENGTH = 6;

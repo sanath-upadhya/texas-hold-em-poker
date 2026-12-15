@@ -9,9 +9,8 @@ import {
   periodPhrase,
   resetText,
 } from '../../core/leaderboard/leaderboard';
-import { Alert } from '../../ui/Alert';
+import { Alert, formatChips } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
-import { formatChips } from '../../ui/format';
 import { resultColor } from '../history/resultColor';
 
 type Entry = LeaderboardEntryResponse;
