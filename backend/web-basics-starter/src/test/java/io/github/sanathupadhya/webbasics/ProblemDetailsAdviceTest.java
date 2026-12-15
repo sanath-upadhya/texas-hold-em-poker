@@ -1,18 +1,17 @@
-package com.poker.holdem.web;
+package io.github.sanathupadhya.webbasics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.poker.holdem.logging.RequestLoggingFilter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 
-class ApiExceptionHandlerTest {
+class ProblemDetailsAdviceTest {
 
-    private final ApiExceptionHandler handler = new ApiExceptionHandler();
+    private final ProblemDetailsAdvice handler = new ProblemDetailsAdvice();
 
     @AfterEach
     void clearMdc() {

@@ -1,19 +1,19 @@
 package com.poker.holdem.user;
 
-import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidCredentialsException;
-import com.poker.holdem.auth.InvalidFieldException;
+import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.chat.ChatMutes;
 import com.poker.holdem.coach.PracticeHandHistory;
 import com.poker.holdem.friends.Friends;
-import com.poker.holdem.auth.dto.UserResponse;
+import com.poker.holdem.invites.Invites;
 import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.PasswordResetRepository;
 import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
-import com.poker.holdem.invites.Invites;
+import io.github.sanathupadhya.webbasics.ConflictException;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.NoSuchElementException;

@@ -1,6 +1,6 @@
 package com.poker.holdem.coach;
 
-import com.poker.holdem.auth.InvalidFieldException;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;

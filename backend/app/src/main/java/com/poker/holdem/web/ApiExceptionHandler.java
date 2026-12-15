@@ -1,65 +1,29 @@
 package com.poker.holdem.web;
 
-import com.poker.holdem.auth.ConflictException;
 import com.poker.holdem.auth.InvalidCredentialsException;
-import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.auth.registration.CodeExpiredException;
 import com.poker.holdem.auth.registration.EmailDeliveryException;
 import com.poker.holdem.auth.registration.InvalidCodeException;
 import com.poker.holdem.auth.registration.RegistrationNotFoundException;
-import com.poker.holdem.auth.registration.TooManyRequestsException;
-import com.poker.holdem.logging.RequestLoggingFilter;
-import java.util.Map;
-import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
-import org.springframework.http.HttpHeaders;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.WebRequest;
-import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * Turns exceptions into RFC 9457 {@code application/problem+json} responses. Field-level errors
- * appear under an {@code errors} property, e.g. {@code {"errors": {"username": "size must be ..."}}}.
+ * The game's own exceptions as RFC 9457 {@code application/problem+json} responses. Validation,
+ * conflicts, 404s, 429s, Spring MVC's exceptions and the catch-all 500 (with the request id) come
+ * from web-basics-starter's {@code ProblemDetailsAdvice}, which runs after this one.
  */
 @RestControllerAdvice
-public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+@Order(Ordered.HIGHEST_PRECEDENCE)
+public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
-
-    @Override
-    protected ResponseEntity<Object> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        Map<String, String> errors = new TreeMap<>();
-        ex.getBindingResult().getFieldErrors()
-                .forEach(e -> errors.putIfAbsent(e.getField(), e.getDefaultMessage()));
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Validation failed");
-        body.setProperty("errors", errors);
-        return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
-    }
-
-    @ExceptionHandler(InvalidFieldException.class)
-    ProblemDetail invalidField(InvalidFieldException ex) {
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Validation failed");
-        body.setProperty("errors", Map.of(ex.getField(), ex.getMessage()));
-        return body;
-    }
-
-    @ExceptionHandler(ConflictException.class)
-    ProblemDetail conflict(ConflictException ex) {
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
-        body.setProperty("field", ex.getField());
-        return body;
-    }
 
     /** A table move the rules don't allow right now (not your turn, seat taken, ...). */
     @ExceptionHandler(com.poker.holdem.engine.IllegalActionException.class)
@@ -81,11 +45,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
         problem.setProperty("retryAfterSeconds", 3);
         return problem;
-    }
-
-    @ExceptionHandler(java.util.NoSuchElementException.class)
-    ProblemDetail notFound(java.util.NoSuchElementException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
@@ -122,37 +81,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler(TooManyRequestsException.class)
-    ResponseEntity<ProblemDetail> tooManyRequests(TooManyRequestsException ex) {
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
-        body.setProperty("retryAfterSeconds", ex.getRetryAfterSeconds());
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
-                .body(body);
-    }
-
     @ExceptionHandler(EmailDeliveryException.class)
     ProblemDetail emailDelivery(EmailDeliveryException ex) {
         log.warn("Verification email failed", ex);
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
-    }
-
-    /**
-     * Anything unexpected: the stack trace goes to the log, the client gets a plain 500 with the
-     * request id ({@code requestId}) so a bug report can be matched to that log entry.
-     */
-    @ExceptionHandler(Exception.class)
-    ProblemDetail unexpected(Exception ex) throws Exception {
-        if (ex instanceof AuthenticationException || ex instanceof AccessDeniedException) {
-            throw ex; // Spring Security turns these into 401/403.
-        }
-        log.error("Unhandled error", ex);
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again.");
-        String requestId = MDC.get(RequestLoggingFilter.MDC_KEY);
-        if (requestId != null) {
-            body.setProperty("requestId", requestId);
-        }
-        return body;
     }
 }

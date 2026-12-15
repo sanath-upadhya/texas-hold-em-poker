@@ -57,6 +57,13 @@ spring:
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
 
+# web-basics-starter (problem-details errors, request log, Clock). The request log runs inside the
+# Spring Security chain (SecurityConfig) so it sees the signed-in player and requests refused there.
+web-basics:
+  request-log:
+    logger-name: holdem.requests
+    security-chain: true
+
 app:
   auth:
     # HMAC key used to sign login tokens. Must be at least 32 bytes. Never commit a real value.

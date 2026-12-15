@@ -1,4 +1,4 @@
-package com.poker.holdem.logging;
+package io.github.sanathupadhya.webbasics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

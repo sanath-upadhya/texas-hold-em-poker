@@ -28,7 +28,7 @@ Large features are usually split into a short chain of PRs (for example the bots
 
 - Package by feature (`friends/`, `chat/`, …), each with its controller, service and DTOs. The engine stays free of Spring.
 - Response DTOs are named `*Response`.
-- Errors are RFC 9457 problem details from `web/ApiExceptionHandler`, with field errors under `errors`.
+- Errors are RFC 9457 problem details, with field errors under `errors`: throw web-basics-starter's `InvalidFieldException`, `ConflictException`, `TooManyRequestsException` or `NoSuchElementException`, and map new game-specific exceptions in `web/ApiExceptionHandler`.
 - New public endpoints must be added to `permitAll` in `config/SecurityConfig`; everything else needs a token.
 - Use the injected `Clock` for anything time-based (never `Instant.now()`), so tests can move time (`MutableClock`).
 - Chips are `long` / `BIGINT`; cards are two-character codes (`As`, `Td`).

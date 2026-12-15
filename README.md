@@ -69,7 +69,7 @@ The `[3f9c2a1b]` part is the request id. Every line written while handling one r
 | Sign-ups | `c.p.h.auth.registration.RegistrationService`, `c.p.h.auth.AuthService` | started, code resent, wrong code, expired, limits hit, account created |
 | Logins | `c.p.h.auth.AuthService` | `Login: user=alice`, `Login failed: … reason=unknown-user / wrong-password` |
 | Profile | `c.p.h.user.UserService` | `Avatar changed: user=alice from=FOX to=OWL` |
-| Errors | `c.p.h.web.ApiExceptionHandler` | stack trace of any unexpected 500, failed verification emails |
+| Errors | `i.g.s.webbasics.ProblemDetailsAdvice`, `c.p.h.web.ApiExceptionHandler` | stack trace of any unexpected 500 (the first), failed verification emails (the second) |
 | Games | `holdem.game` | table opened/closed, player seated/left, hand started/finished (ready for the game engine) |
 
 ### Grafana and Loki (all logs in one place)

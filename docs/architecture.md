@@ -51,14 +51,18 @@ behaves. Until a module is published it lives here, next to the game:
   Spring Cloud, springdoc, ONNX Runtime) and lists the modules. The game itself is the `app` module
   (`backend/app/`, artifact `holdem`, the jar the Docker image runs). Reusable modules get their own
   folder beside it and the app depends on them. `backend/holdem-engine/` is the first: the poker
-  rules (`engine/`, `model/`) as plain Java with no dependencies.
+  rules (`engine/`, `model/`) as plain Java with no dependencies. `backend/web-basics-starter/` is a
+  Spring Boot starter (wires itself when it's on the classpath; settings under `web-basics.*`): a UTC
+  `Clock` bean, problem-details errors for the common cases (validation, conflicts, 404, 429, the
+  catch-all 500 with the request id), the request log with request ids, and `LogValues` masking. The
+  game keeps its own exceptions in `web/ApiExceptionHandler`, which runs before the starter's.
   `cd backend && ./mvnw test` builds and tests every module; tests run with the module's folder as
   the working directory, so paths like `../../training/fixtures` start from `backend/app`.
 - **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
   in `frontend/packages/<name>` (published as `@sanath-upadhya/<name>`), and `npm ci` in `frontend/`
   links them in. Each package keeps a React-free `core` entry for the planned mobile app.
 
-Planned order after the engine jar: web basics (errors, request log, clock), the UI kit and playing
+Planned order after these two: the UI kit and playing
 cards, publishing (`libs-v*` tags; `v*` tags stay for the game's release images), then the shared
 user directory and per-module database migrations, the app shell, friends, auth and chat.
 
@@ -74,7 +78,7 @@ user directory and per-module database migrations, the app shell, friends, auth 
 | `table/practice/`, `table/bots/`, `table/bots/tuning/`, `table/bots/model/` | Practice tables, bot policies, nightly tuning, the trained model (see [Bots](bots-and-training.md)) |
 | `auth/`, `user/`, `friends/`, `chat/`, `history/`, `leaderboard/`, `analytics/`, `admin/` | One package per feature, each with its controller, service and DTOs |
 | `persistence/` | JPA entities and Spring Data repositories |
-| `config/`, `web/`, `logging/` | Security, error handling (RFC 9457 problem details), request logging |
+| `config/`, `web/`, `logging/` | Security, the game's own error responses (the rest come from web-basics-starter), the game event log |
 
 ### How a table runs
 

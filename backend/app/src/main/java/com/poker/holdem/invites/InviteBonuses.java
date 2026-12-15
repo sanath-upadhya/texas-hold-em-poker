@@ -244,7 +244,7 @@ public class InviteBonuses {
                         rs.getTimestamp(3).toInstant(), rs.getString(4).equals("HELD")))
                 .optional().orElseThrow(() -> new java.util.NoSuchElementException("No such invite"));
         if (!o.held()) {
-            throw new com.poker.holdem.auth.ConflictException("invite", "This invite isn't held any more");
+            throw new io.github.sanathupadhya.webbasics.ConflictException("invite", "This invite isn't held any more");
         }
         return o;
     }

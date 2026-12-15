@@ -1,4 +1,4 @@
-package com.poker.holdem.logging;
+package io.github.sanathupadhya.webbasics;
 
 /** Helpers that keep personal data out of the logs. Passwords and codes are never logged at all. */
 public final class LogValues {

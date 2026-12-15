@@ -1,6 +1,6 @@
-package com.poker.holdem.auth.registration;
+package io.github.sanathupadhya.webbasics;
 
-/** Sending another code now would exceed the limits. Mapped to HTTP 429 with Retry-After. */
+/** Too many requests for now (codes, logins, ...). Mapped to HTTP 429 with Retry-After and {@code retryAfterSeconds}. */
 public class TooManyRequestsException extends RuntimeException {
 
     private final long retryAfterSeconds;

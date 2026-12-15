@@ -1,8 +1,5 @@
 package com.poker.holdem.admin;
 
-import com.poker.holdem.auth.ConflictException;
-import com.poker.holdem.auth.InvalidFieldException;
-import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
@@ -12,6 +9,9 @@ import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.user.UserService;
+import io.github.sanathupadhya.webbasics.ConflictException;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
+import io.github.sanathupadhya.webbasics.LogValues;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;

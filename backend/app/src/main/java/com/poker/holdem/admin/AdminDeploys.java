@@ -6,7 +6,7 @@ import com.poker.holdem.admin.DeployResponses.DeployLiveResponse;
 import com.poker.holdem.admin.DeployResponses.DeployOverviewResponse;
 import com.poker.holdem.admin.DeployResponses.DeployReleaseResponse;
 import com.poker.holdem.admin.DeployResponses.DeployResponse;
-import com.poker.holdem.auth.ConflictException;
+import io.github.sanathupadhya.webbasics.ConflictException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;

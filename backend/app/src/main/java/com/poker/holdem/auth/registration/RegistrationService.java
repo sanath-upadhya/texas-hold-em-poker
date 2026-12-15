@@ -1,15 +1,16 @@
 package com.poker.holdem.auth.registration;
 
 import com.poker.holdem.auth.AuthService;
-import com.poker.holdem.auth.InvalidFieldException;
 import com.poker.holdem.auth.dto.AuthResponse;
 import com.poker.holdem.auth.dto.PendingRegistrationResponse;
 import com.poker.holdem.auth.dto.RegisterRequest;
 import com.poker.holdem.invites.Invites;
 import com.poker.holdem.legal.LegalTerms;
-import com.poker.holdem.logging.LogValues;
 import com.poker.holdem.persistence.entity.PendingRegistrationEntity;
 import com.poker.holdem.persistence.repository.PendingRegistrationRepository;
+import io.github.sanathupadhya.webbasics.InvalidFieldException;
+import io.github.sanathupadhya.webbasics.LogValues;
+import io.github.sanathupadhya.webbasics.TooManyRequestsException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
