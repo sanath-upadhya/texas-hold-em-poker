@@ -1,0 +1,49 @@
+{
+  "name": "@sanath-upadhya/app-shell",
+  "version": "0.1.0",
+  "description": "App frame for React Router apps on Tailwind 4: header with tabs (per screen size), count badges, a profile link, footer with social and page links. Your logo, tabs and links come in as props.",
+  "license": "MIT",
+  "author": "Sanath Upadhya (https://github.com/sanath-upadhya)",
+  "homepage": "https://github.com/sanath-upadhya/texas-hold-em-poker/tree/master/frontend/packages/app-shell#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sanath-upadhya/texas-hold-em-poker.git",
+    "directory": "frontend/packages/app-shell"
+  },
+  "bugs": "https://github.com/sanath-upadhya/texas-hold-em-poker/issues",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "@sanath-upadhya/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./core": {
+      "@sanath-upadhya/source": "./src/core/index.ts",
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./theme.css": "./theme.css"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "theme.css"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1",
+    "react-router": "^8.5.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

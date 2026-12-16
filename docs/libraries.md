@@ -11,6 +11,7 @@ project needs no token to add them.
 | `io.github.sanath-upadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
 | `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
+| `@sanath-upadhya/app-shell` | npmjs.com | Page frame for React Router: header tabs (per screen size) with count badges, profile link, footer with social and page links; your logo, tabs and links as props |
 
 They are licensed MIT (each module folder has its `LICENSE`). They live in this repository next to
 the game (`backend/<module>/`, `frontend/packages/<name>/`, see [Architecture › Modules](architecture.md#modules)),
@@ -55,7 +56,7 @@ answers. The starter's error handler has the lowest precedence: give your own
 ### Frontend
 
 ```bash
-npm install @sanath-upadhya/ui @sanath-upadhya/playing-cards
+npm install @sanath-upadhya/ui @sanath-upadhya/playing-cards @sanath-upadhya/app-shell
 ```
 
 ```css
@@ -63,11 +64,13 @@ npm install @sanath-upadhya/ui @sanath-upadhya/playing-cards
 @import 'tailwindcss';
 @import '@sanath-upadhya/ui/theme.css';
 @import '@sanath-upadhya/playing-cards/theme.css';
+@import '@sanath-upadhya/app-shell/theme.css';
 ```
 
 ```tsx
 import { Button, formatChips } from '@sanath-upadhya/ui';
 import { PlayingCard } from '@sanath-upadhya/playing-cards';
+import { ShellFrame, ShellHeader, ShellFooter } from '@sanath-upadhya/app-shell';
 ```
 
 Each theme tells Tailwind to scan its package for class names, so nothing else needs setting up.
@@ -121,7 +124,7 @@ still build.
    that exists. From a clean checkout of `master` (Node isn't needed on the computer):
    ```bash
    docker run --rm -it -v "$PWD/frontend":/app -w /app node:26.13.1-alpine sh -c \
-     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards"
+     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards && npm publish -w packages/app-shell"
    ```
    That publishes the placeholder `0.1.0`; the first tag (`libs-v1.0.0`) follows it.
 3. On npmjs.com, each package › Settings › Trusted publishing › GitHub Actions: user
