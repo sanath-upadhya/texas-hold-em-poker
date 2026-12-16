@@ -15,6 +15,7 @@ Tailwind (it also tells Tailwind to scan the package for class names).
 | `app-shell/` (`@sanath-upadhya/app-shell`)         | Page frame: header with tabs and count badges, profile link, footer with social and page links                  |
 | `friends/` (`@sanath-upadhya/friends`)             | Friends card, friends online, requests notice, presence avatar; talks to `friends-starter`                      |
 | `auth/` (`@sanath-upadhya/auth`)                   | Sign in, sign-up with an emailed code, forgot password, route guards, session store; talks to `auth-starter`    |
+| `chat/` (`@sanath-upadhya/chat`)                   | Chat panel, phone sheet and strip, speech bubbles, mutes card; talks to `chat-starter`                          |
 
 The packages are published to npmjs.com by `libs-v*` tags (how-to, setup and how they are built:
 `docs/libraries.md`). The app reads their TypeScript source through the `@sanath-upadhya/source`

@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { SeatResponse } from '../../core/api/types';
-import {
-  addDealerLines,
-  emptyChat,
-  reduceChat,
-  seatChanges,
-  type ChatState,
-} from '../../core/table/chat';
+import { emptyChat, withNotices, type ChatState } from '@sanath-upadhya/chat';
+import { reduceChat, seatChanges } from '../../core/table/chat';
 import type { ConnectionStatus } from '../../core/table/tableConnection';
 import { emptyTableView, reduce, type TableView } from '../../core/table/tableView';
 
@@ -51,7 +46,7 @@ export function useLiveTable(tableId: number): {
         if (message.type === 'state') {
           const changes = seatChanges(seats.current, message.state.seats, now);
           seats.current = message.state.seats;
-          if (changes.length > 0) setChat((current) => addDealerLines(current, changes));
+          if (changes.length > 0) setChat((current) => withNotices(current, changes));
         }
         setView((current) => reduce(current, message, now));
       }

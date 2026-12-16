@@ -5,6 +5,7 @@
 @import '@sanath-upadhya/app-shell/theme.css';
 @import '@sanath-upadhya/friends/theme.css';
 @import '@sanath-upadhya/auth/theme.css';
+@import '@sanath-upadhya/chat/theme.css';
 
 /* The game's own tokens; the shared ones come from the packages above. */
 @theme {

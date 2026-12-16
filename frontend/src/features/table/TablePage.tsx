@@ -26,9 +26,17 @@ import { InviteButton, InviteDialog } from '../private/InviteDialog';
 import { PrivateBadge } from '../private/parts';
 import { SeatPod } from './SeatPod';
 import { useLiveTable } from './useLiveTable';
-import { bubbles, isMuted, unreadCount, type ChatState } from '../../core/table/chat';
-import { ChatPanel, ChatSheet, ChatStrip, SeatBubble } from '../chat/TableChat';
-import { useChatMutes } from '../chat/useChatMutes';
+import {
+  ChatPanel,
+  ChatSheet,
+  ChatStrip,
+  SpeechBubble,
+  bubbles,
+  isMuted,
+  unreadCount,
+  useChatMutes,
+  type ChatState,
+} from '@sanath-upadhya/chat';
 import { hasSeen } from '../../core/tour/tours';
 import { TourOverlay } from '../tour/TourOverlay';
 
@@ -441,6 +449,7 @@ function LiveTable({ tableId }: { tableId: number }) {
               last={lastLine ? { name: lastLine.username, text: lastLine.text } : null}
               unread={chatOpen ? 0 : unreadCount(chat, chatSeenAt, mutes.names, user?.username)}
               onOpen={() => setChatOpen(true)}
+              tour="chat"
             />
           ) : (
             !practice &&
@@ -838,7 +847,7 @@ function Felt({
               }}
             >
               {player && said.has(player.name) && (
-                <SeatBubble x={x} text={said.get(player.name)!} />
+                <SpeechBubble x={x} text={said.get(player.name)!} />
               )}
               {player ? (
                 <SeatPod

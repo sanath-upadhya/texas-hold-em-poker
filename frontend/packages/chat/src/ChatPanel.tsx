@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import type { Avatar as AvatarKey } from '../../core/api/types';
-import { isMuted, type ChatLine } from '../../core/table/chat';
-import { Avatar } from '../../ui/Avatar';
-import type { ChatMutes } from './useChatMutes';
+import { useChatConfig } from './config.ts';
+import { isMuted } from './core/lines.ts';
+import type { ChatLine } from './core/types.ts';
+import type { ChatMutes } from './useChatMutes.ts';
 
-/** One tap sends these. */
-const QUICK_MESSAGES = ['Nice hand', 'Good luck', 'Thanks', 'gg'];
+/** Shown for a deleted account's messages (chat-starter's name for them). */
+const DELETED_NAME = 'Deleted player';
 
 const heading = 'text-[12px] font-semibold uppercase tracking-[.08em] text-muted';
 
@@ -17,12 +17,12 @@ export interface ChatPanelProps {
   lines: ChatLine[];
   /** Your username: your own lines sit on the right. */
   me: string | undefined;
-  /** Seated: you can write. Watchers only read. */
+  /** You can write here; otherwise you only read. */
   canChat: boolean;
   /** From the server; the box allows no more. */
   maxLength: number | null;
-  /** The other players at the table, for the muted players view. */
-  players: { name: string; avatar: AvatarKey | null }[];
+  /** The other people here (e.g. at the table), for the muted players view. */
+  players: { name: string; avatar: string | null }[];
   mutes: ChatMutes;
   onSend: (text: string) => boolean;
   /** The server refused the last message. */
@@ -31,20 +31,21 @@ export interface ChatPanelProps {
   onClose?: () => void;
 }
 
-/** The table chat: the desktop side panel, and the content of the phone sheet. */
+/** The chat: a side panel on large screens, and the content of the phone sheet. */
 export function ChatPanel(props: ChatPanelProps) {
   const { mutes, onClose } = props;
+  const { words } = useChatConfig();
   const [view, setView] = useState<'chat' | 'muted'>('chat');
   const count = mutes.list.data?.length ?? 0;
   return (
     <section
-      aria-label="Table chat"
+      aria-label={words.title}
       className="flex h-full min-h-0 flex-col rounded-2xl border border-border bg-surface"
     >
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
         <ChatIcon className="size-4 text-muted" />
         <h2 className="flex-1 truncate text-[14px] font-semibold">
-          {view === 'muted' ? 'Muted players' : 'Table chat'}
+          {view === 'muted' ? 'Muted players' : words.title}
         </h2>
         {view === 'chat' ? (
           <button
@@ -105,6 +106,7 @@ function ChatView({
   error,
   onShowMuted,
 }: ChatPanelProps & { onShowMuted: () => void }) {
+  const { Avatar, words, quickMessages } = useChatConfig();
   const inputId = useId();
   const [text, setText] = useState('');
   const [offline, setOffline] = useState(false);
@@ -112,7 +114,7 @@ function ChatView({
   const listRef = useRef<HTMLOListElement>(null);
   const stuckToBottom = useRef(true);
 
-  const visible = lines.filter((l) => l.kind === 'dealer' || !isMuted(mutes.names, l.username));
+  const visible = lines.filter((l) => l.kind === 'notice' || !isMuted(mutes.names, l.username));
   const hidden = lines.filter((l) => l.kind === 'message' && isMuted(mutes.names, l.username));
   const hiddenNames = [...new Set(hidden.map((l) => (l.kind === 'message' ? l.username : '')))];
 
@@ -148,11 +150,11 @@ function ChatView({
       >
         {visible.length === 0 && (
           <li className="m-auto text-center text-[13px] text-muted">
-            {canChat ? 'No messages yet. Say hello to the table.' : 'No messages yet.'}
+            {canChat ? words.empty : 'No messages yet.'}
           </li>
         )}
         {visible.map((l) => {
-          if (l.kind === 'dealer') {
+          if (l.kind === 'notice') {
             return (
               <li key={l.id} className="text-center text-[12px] text-muted">
                 {l.text}
@@ -160,7 +162,7 @@ function ChatView({
             );
           }
           const mine = l.username === me;
-          const deleted = l.avatar === null && l.username === 'Deleted player';
+          const deleted = l.avatar === null && l.username === DELETED_NAME;
           return (
             <li key={l.id} className={`relative flex gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
               <Avatar avatar={l.avatar} username={l.username} className="size-7 text-[10px]" />
@@ -209,9 +211,7 @@ function ChatView({
                     >
                       Mute {l.username}
                     </button>
-                    <span className="px-3 pb-2 text-[12px] text-muted">
-                      Hides their messages for you at every table. Undo in your profile.
-                    </span>
+                    <span className="px-3 pb-2 text-[12px] text-muted">{words.muteHint}</span>
                   </div>
                 )}
               </div>
@@ -249,18 +249,20 @@ function ChatView({
       )}
       {canChat ? (
         <div className="flex shrink-0 flex-col gap-2 border-t border-border p-3">
-          <div className="flex gap-1.5 overflow-x-auto" role="group" aria-label="Quick messages">
-            {QUICK_MESSAGES.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => send(q)}
-                className="h-9 shrink-0 rounded-full border border-border bg-bg px-3 text-[13px] text-text-2 hover:border-accent hover:text-text"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
+          {quickMessages.length > 0 && (
+            <div className="flex gap-1.5 overflow-x-auto" role="group" aria-label="Quick messages">
+              {quickMessages.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => send(q)}
+                  className="h-9 shrink-0 rounded-full border border-border bg-bg px-3 text-[13px] text-text-2 hover:border-accent hover:text-text"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
           {(error || offline) && (
             <p role="alert" className="text-[13px] text-danger-text">
               {offline ? "You're offline. Reconnecting…" : error}
@@ -268,7 +270,7 @@ function ChatView({
           )}
           <form className="flex items-end gap-2" onSubmit={onSubmit}>
             <label className="sr-only" htmlFor={inputId}>
-              Message the table
+              {words.placeholder}
             </label>
             <div className="relative min-w-0 flex-1">
               <input
@@ -276,7 +278,7 @@ function ChatView({
                 value={text}
                 maxLength={maxLength ?? undefined}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="Message the table"
+                placeholder={words.placeholder}
                 autoComplete="off"
                 enterKeyHint="send"
                 className="h-11 w-full rounded-[10px] border border-border bg-bg px-3 text-base outline-none placeholder:text-[#6b7785] focus:border-accent md:text-[14px]"
@@ -298,15 +300,16 @@ function ChatView({
         </div>
       ) : (
         <p className="shrink-0 border-t border-border p-3 text-center text-[13px] text-muted">
-          You're watching. Take a seat to chat.
+          {words.readOnly}
         </p>
       )}
     </>
   );
 }
 
-/** Inside the chat: everyone at this table with Mute or Unmute, then muted players elsewhere. */
+/** Inside the chat: everyone here with Mute or Unmute, then muted players elsewhere. */
 function MutedView({ players, mutes }: { players: ChatPanelProps['players']; mutes: ChatMutes }) {
+  const { words, mutesPath } = useChatConfig();
   const here = new Set(players.map((p) => p.name.toLowerCase()));
   const elsewhere = (mutes.list.data ?? []).filter((m) => !here.has(m.username.toLowerCase()));
   const busy = (name: string) =>
@@ -314,21 +317,19 @@ function MutedView({ players, mutes }: { players: ChatPanelProps['players']; mut
     (mutes.unmute.isPending && mutes.unmute.variables === name);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-      <p className="text-[13px] text-muted">
-        Muted players' messages and bubbles are hidden for you at every table. They aren't told.
-      </p>
+      <p className="text-[13px] text-muted">{words.mutedIntro}</p>
       {(mutes.mute.isError || mutes.unmute.isError) && (
         <p role="alert" className="text-[13px] text-danger-text">
           {(mutes.mute.error ?? mutes.unmute.error)?.message}
         </p>
       )}
       <div className="flex flex-col gap-2">
-        <h3 className={heading}>At this table</h3>
+        <h3 className={heading}>{words.here}</h3>
         {players.length === 0 ? (
-          <p className="text-[13px] text-muted">Nobody else is seated.</p>
+          <p className="text-[13px] text-muted">{words.nobodyHere}</p>
         ) : (
           <ul
-            aria-label="At this table"
+            aria-label={words.here}
             className="flex flex-col rounded-xl border border-border bg-bg"
           >
             {players.map((p) => (
@@ -368,10 +369,7 @@ function MutedView({ players, mutes }: { players: ChatPanelProps['players']; mut
       )}
       <p className="text-[12px] text-muted">
         Manage everyone you've muted in your{' '}
-        <Link
-          to="/profile#table-chat"
-          className="font-semibold text-accent hover:text-accent-hover"
-        >
+        <Link to={mutesPath} className="font-semibold text-accent hover:text-accent-hover">
           profile
         </Link>
         .
@@ -380,7 +378,7 @@ function MutedView({ players, mutes }: { players: ChatPanelProps['players']; mut
   );
 }
 
-/** A player with a Mute or Unmute button (the chat's muted view and the profile). */
+/** A player with a Mute or Unmute button (the chat's muted view and the profile card). */
 export function MuteRow({
   name,
   avatar,
@@ -390,12 +388,13 @@ export function MuteRow({
   onToggle,
 }: {
   name: string;
-  avatar: AvatarKey | null;
+  avatar: string | null;
   muted: boolean;
   note?: string;
   busy: boolean;
   onToggle: (muted: boolean) => void;
 }) {
+  const { Avatar } = useChatConfig();
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
       <Avatar avatar={avatar} username={name} className="size-8 text-[11px]" />
@@ -420,22 +419,29 @@ export function MuteRow({
   );
 }
 
-/** Phones: one line under the table with the latest message; tap to open the chat. */
+/**
+ * Phones: one line with the latest message and the unread count; tap to open the chat (hidden
+ * from `lg` up, where the panel shows). `tour` names it for a guided tour (`data-tour`).
+ */
 export function ChatStrip({
   last,
   unread,
   onOpen,
+  tour,
 }: {
   last: { name: string; text: string } | null;
   unread: number;
   onOpen: () => void;
+  tour?: string;
 }) {
+  const { words } = useChatConfig();
+  const label = words.title.toLowerCase();
   return (
     <button
       type="button"
       onClick={onOpen}
-      data-tour="chat"
-      aria-label={unread > 0 ? `Open table chat, ${unread} new` : 'Open table chat'}
+      data-tour={tour}
+      aria-label={unread > 0 ? `Open ${label}, ${unread} new` : `Open ${label}`}
       className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left lg:hidden"
     >
       <ChatIcon className="size-4 shrink-0 text-muted" />
@@ -445,7 +451,7 @@ export function ChatStrip({
             <span className="font-semibold text-text-2">{last.name}:</span> {last.text}
           </>
         ) : (
-          <span className="text-muted">Table chat</span>
+          <span className="text-muted">{words.title}</span>
         )}
       </span>
       {unread > 0 && (
@@ -460,9 +466,10 @@ export function ChatStrip({
   );
 }
 
-/** Phones: the chat as a sheet over the table. */
+/** Phones: the chat as a sheet over the page (below `lg`). */
 export function ChatSheet(props: ChatPanelProps & { onClose: () => void }) {
   const { onClose } = props;
+  const { words } = useChatConfig();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -472,7 +479,7 @@ export function ChatSheet(props: ChatPanelProps & { onClose: () => void }) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Table chat"
+      aria-label={words.title}
       className="fixed inset-0 z-40 flex flex-col justify-end bg-black/50 lg:hidden"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
@@ -484,10 +491,10 @@ export function ChatSheet(props: ChatPanelProps & { onClose: () => void }) {
 }
 
 /**
- * A short speech bubble over a seat after the player chats. `x` is the seat's position (0 to
- * 100) across the table, so bubbles near an edge open inwards.
+ * A short speech bubble over a player (put it in a `relative` box) after they chat (`bubbles`).
+ * `x` is their position (0 to 100) across the area, so bubbles near an edge open inwards.
  */
-export function SeatBubble({ text, x }: { text: string; x: number }) {
+export function SpeechBubble({ text, x }: { text: string; x: number }) {
   const pos =
     x < 30
       ? 'left-0 rounded-bl-sm'
@@ -496,7 +503,7 @@ export function SeatBubble({ text, x }: { text: string; x: number }) {
         : 'left-1/2 -translate-x-1/2 rounded-bl-sm';
   return (
     <span
-      className={`pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-[130px] rounded-xl bg-white px-2.5 py-1 text-[12px] font-medium leading-snug text-suit-black shadow-lg md:max-w-[190px] md:text-[13px] ${pos}`}
+      className={`pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-[130px] rounded-xl bg-white px-2.5 py-1 text-[12px] font-medium leading-snug text-[#111827] shadow-lg md:max-w-[190px] md:text-[13px] ${pos}`}
     >
       <span className="line-clamp-2 break-words">{text}</span>
     </span>
