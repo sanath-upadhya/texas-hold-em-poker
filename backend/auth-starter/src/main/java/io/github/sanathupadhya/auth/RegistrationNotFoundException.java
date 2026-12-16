@@ -1,9 +1,6 @@
-package com.poker.holdem.auth.registration;
+package io.github.sanathupadhya.auth;
 
-/**
- * No pending registration with that id: it never existed, was already completed, or was
- * discarded after too many wrong codes. Mapped to HTTP 404.
- */
+/** No such sign-up waiting (404): it was finished, thrown away after wrong codes, or expired long ago. */
 public class RegistrationNotFoundException extends RuntimeException {
 
     public RegistrationNotFoundException() {

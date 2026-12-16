@@ -66,10 +66,10 @@ The `[3f9c2a1b]` part is the request id. Every line written while handling one r
 | What | Logger | Examples |
 |---|---|---|
 | Requests | `holdem.requests` | `GET /api/users/me 200 7ms user=alice ip=…` (health checks are skipped) |
-| Sign-ups | `c.p.h.auth.registration.RegistrationService`, `c.p.h.auth.AuthService` | started, code resent, wrong code, expired, limits hit, account created |
+| Sign-ups | `i.g.s.auth.signup.SignUps`, `i.g.s.auth.reset.PasswordResets`, `c.p.h.auth.AuthService` | started, code resent, wrong code, expired, limits hit, account created, password reset |
 | Logins | `c.p.h.auth.AuthService` | `Login: user=alice`, `Login failed: … reason=unknown-user / wrong-password` |
 | Profile | `c.p.h.user.UserService` | `Avatar changed: user=alice from=FOX to=OWL` |
-| Errors | `i.g.s.webbasics.ProblemDetailsAdvice`, `c.p.h.web.ApiExceptionHandler` | stack trace of any unexpected 500 (the first), failed verification emails (the second) |
+| Errors | `i.g.s.webbasics.ProblemDetailsAdvice`, `i.g.s.auth.AuthProblemsAdvice` | stack trace of any unexpected 500 (the first), failed verification emails (the second) |
 | Games | `holdem.game` | table opened/closed, player seated/left, hand started/finished (ready for the game engine) |
 
 ### Grafana and Loki (all logs in one place)

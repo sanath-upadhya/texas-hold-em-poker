@@ -7,12 +7,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.poker.holdem.auth.registration.RegistrationService;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
-import com.poker.holdem.persistence.repository.PendingRegistrationRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.support.ApiTestBase;
+import io.github.sanathupadhya.auth.signup.SignUps;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -31,9 +30,8 @@ class RegistrationApiTest extends ApiTestBase {
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
-    @Autowired PendingRegistrationRepository pending;
     @Autowired ChipTransactionRepository transactions;
-    @Autowired RegistrationService registrationService;
+    @Autowired SignUps signUps;
     @Autowired JdbcTemplate jdbc;
 
     // ------------------------------------------------------------- start
@@ -54,8 +52,8 @@ class RegistrationApiTest extends ApiTestBase {
             assertThat(mail.validFor()).isEqualTo(Duration.ofMinutes(10));
         });
         assertThat(users.existsByEmailIgnoreCase(EMAIL)).isFalse();
-        assertThat(pending.findAll()).singleElement()
-                .satisfies(p -> assertThat(p.getCodeHash()).doesNotContain(emails.lastCodeFor(EMAIL)));
+        assertThat(jdbc.queryForList("select code_hash from pending_registrations", String.class)).singleElement()
+                .satisfies(hash -> assertThat(hash).doesNotContain(emails.lastCodeFor(EMAIL)));
     }
 
     @Test
@@ -69,7 +67,7 @@ class RegistrationApiTest extends ApiTestBase {
                             "Please confirm you're 18 or older and agree to the Terms and Privacy policy"));
         }
         assertThat(emails.sent()).isEmpty();
-        assertThat(pending.findAll()).isEmpty();
+        assertThat(pendingCount()).isZero();
     }
 
     @Test
@@ -117,7 +115,7 @@ class RegistrationApiTest extends ApiTestBase {
         var user = users.findByEmailIgnoreCase(EMAIL).orElseThrow();
         assertThat(transactions.findByUserIdOrderByCreatedAtDesc(user.getId(), PageRequest.of(0, 5)).getContent())
                 .singleElement().satisfies(tx -> assertThat(tx.getType()).isEqualTo(ChipTransactionType.BONUS));
-        assertThat(pending.findAll()).isEmpty();
+        assertThat(pendingCount()).isZero();
         // The registration is used up.
         verify(id, emails.lastCodeFor(EMAIL)).andExpect(status().isNotFound());
     }
@@ -252,12 +250,12 @@ class RegistrationApiTest extends ApiTestBase {
     void expiredRegistrationsAreCleanedUpAfterAnHour() throws Exception {
         start("alice", EMAIL);
         clock.advance(Duration.ofMinutes(10).plusMinutes(59));
-        registrationService.deleteExpired();
-        assertThat(pending.findAll()).hasSize(1);
+        signUps.deleteExpired();
+        assertThat(pendingCount()).isEqualTo(1);
 
         clock.advance(Duration.ofMinutes(2));
-        registrationService.deleteExpired();
-        assertThat(pending.findAll()).isEmpty();
+        signUps.deleteExpired();
+        assertThat(pendingCount()).isZero();
     }
 
     /**
@@ -272,7 +270,8 @@ class RegistrationApiTest extends ApiTestBase {
             String wrong = emails.lastCodeFor(EMAIL).equals("000000") ? "111111" : "000000";
             verify(id, wrong).andExpect(jsonPath("$.attemptsRemaining").value(4));
             verify(id, wrong).andExpect(jsonPath("$.attemptsRemaining").value(3));
-            assertThat(pending.findById(UUID.fromString(id)).orElseThrow().getAttempts()).isEqualTo(2);
+            assertThat(jdbc.queryForObject("select attempts from pending_registrations where id = ?", Integer.class,
+                    UUID.fromString(id))).isEqualTo(2);
 
             emails.setFailing(true);
             start("bob", "bob@example.com").andExpect(status().isServiceUnavailable());
@@ -308,5 +307,9 @@ class RegistrationApiTest extends ApiTestBase {
     private void completeRegistration(String username, String email) throws Exception {
         String id = idOf(start(username, email));
         verify(id, emails.lastCodeFor(email)).andExpect(status().isCreated());
+    }
+
+    private int pendingCount() {
+        return jdbc.queryForObject("select count(*) from pending_registrations", Integer.class);
     }
 }

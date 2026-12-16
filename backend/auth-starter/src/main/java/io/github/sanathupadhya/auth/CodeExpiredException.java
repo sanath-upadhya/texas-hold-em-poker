@@ -1,6 +1,6 @@
-package com.poker.holdem.auth.registration;
+package io.github.sanathupadhya.auth;
 
-/** The code has expired (whether or not it was right). Mapped to HTTP 410. */
+/** The emailed code is too old (410); a resend sends a fresh one. */
 public class CodeExpiredException extends RuntimeException {
 
     public CodeExpiredException() {

@@ -82,8 +82,12 @@ invite links. The screens are `@sanath-upadhya/friends` (its README shows the se
 
 #### Sign-in
 
-Add `auth-starter` (it brings `web-basics-starter`, Spring Security and the OAuth2 resource server)
-and give it your accounts as an `AuthAccounts` bean: `findByLogin` (username or email, ignoring case;
+Add `auth-starter` (it brings `web-basics-starter`, `user-directory`, `module-migrations-starter`,
+Spring Security and the OAuth2 resource server). With a database and no accounts of your own, it
+brings its own: a `users` table (id, username, email, password hash, `role` (authority
+`ROLE_<role>`, default `USER`), avatar, locked/deleted times; module migration `auth-accounts`) and
+`JdbcAccounts`, which is the `AuthAccounts`, the `AccountRegistry` and the `UserDirectory` the other
+starters need. To use your own accounts instead, give it an `AuthAccounts` bean: `findByLogin` (username or email, ignoring case;
 id, username, password hash, locked) and `authoritiesIfActive` (called on every signed-in request
 with the token's subject: the account's roles, or empty if it was deleted or locked, which answers
 401). It serves `POST /api/auth/login` (`{"login", "password"}` → `accessToken`, `tokenType`,
@@ -123,8 +127,49 @@ Wrong passwords, unknown names and passwords over 72 bytes all answer the same 4
 account with the right password gets 403 with your `locked-message`. Every attempt publishes a
 `LoginAttemptEvent` (account id, `LoginOutcome`, address) for metrics or anything else you do on
 sign-in. To answer login with your own user details, set `auth.web: false` and call
-`LoginService.login(login, password, ip)` from your controller (the game does this). Sign-up and
-password reset come in the next version.
+`LoginService.login(login, password, ip)` from your controller (the game does this).
+
+#### Sign-up and password reset
+
+Also in `auth-starter`, on when there is a database (`JdbcClient`), an `AccountRegistry` (the
+default accounts above, or yours: `ensureAvailable`, `create(NewAccount)`, `findById`,
+`changePassword`) and a way to send the codes. It keeps waiting sign-ups and resets in its own
+tables (`pending_registrations`, `password_resets`; module migration `auth`) and serves:
+
+| `POST /api/auth/...` | Body → answer |
+|---|---|
+| `register` | `username`, `email`, `password` → 202 `id`, masked `email`, `expiresInSeconds`, `resendInSeconds`; a 6-digit code is emailed |
+| `register/verify` | `registrationId`, `code` → 201 token (as login); wrong code 400 `attemptsRemaining`, expired 410 |
+| `register/resend` | `registrationId` → 202, a new code |
+| `password-reset` | `email` → 202 (the same answer for unknown addresses, which get no email) |
+| `password-reset/confirm` | `resetId`, `code`, `newPassword` → 200 token; a locked account gets 403 |
+| `password-reset/resend` | `resetId` → 202 |
+
+Add these paths to `permitAll` in your security chain. Codes are stored hashed and work once; one
+address gets one email a minute and five an hour (429 + `retryAfterSeconds`); five wrong codes throw
+the sign-up away; a taken username or email is 409 with `field`; an email that couldn't be sent is
+503 and nothing is kept. Emails go through Spring's `JavaMailSender` (`spring.mail.*`) with plain
+text naming `auth.mail.app-name`; for your own wording, declare a `VerificationEmailSender` bean.
+
+```yaml
+auth:
+  mail:
+    from: "My App <no-reply@example.com>"   # required for the built-in sender
+    app-name: My App
+  codes:
+    code-ttl: 10m
+    max-attempts: 5
+    resend-cooldown: 60s
+    max-sends-per-hour: 5
+    keep-expired-for: 1h    # then the scheduled clean-up deletes them (with @EnableScheduling)
+```
+
+Extra sign-up fields (an invite code, a Terms version) go in through `SignUps.start(username,
+email, password, details)`: `details` is a string map kept with the sign-up and handed back to
+`AccountRegistry.create` and to `SignUpHook` beans (`check` before the email goes, `created` in the
+account's transaction). For that, set `auth.web: false` and call `SignUps` and `PasswordResets`
+from your own controller (the game does this, to add the Terms and invite codes and answer with its
+full user). Publish an `AccountDeletedEvent` when an account goes and its resets go with it.
 
 ### Frontend
 

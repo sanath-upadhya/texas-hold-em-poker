@@ -13,12 +13,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param issuer the tokens' {@code iss} claim; tokens with another are refused (default {@code app})
  * @param tokenTtl how long an access token works (default 4 h)
  * @param lockedMessage what a locked account is told when it signs in (403)
- * @param web whether to serve {@code POST /api/auth/login} (default true)
+ * @param web whether to serve the login, sign-up and password reset endpoints (default true)
  * @param loginLimit the failed-login limit
+ * @param codes the emailed 6-digit codes of sign-up and password reset
+ * @param mail the code emails
  */
 @ConfigurationProperties("auth")
 public record AuthProperties(String jwtSecret, String issuer, Duration tokenTtl, String lockedMessage,
-                             Boolean web, LoginLimit loginLimit) {
+                             Boolean web, LoginLimit loginLimit, Codes codes, Mail mail) {
 
     public static final int MIN_SECRET_BYTES = 32;
 
@@ -36,6 +38,58 @@ public record AuthProperties(String jwtSecret, String issuer, Duration tokenTtl,
                 ? "This account is locked." : lockedMessage;
         web = web == null || web;
         loginLimit = loginLimit == null ? new LoginLimit(null, null, null, null, null) : loginLimit;
+        codes = codes == null ? new Codes(null, null, null, null, null) : codes;
+        mail = mail == null ? new Mail(null, null) : mail;
+    }
+
+    /** Sign-in settings with everything else at its default (tests, examples). */
+    public static AuthProperties of(String jwtSecret) {
+        return new AuthProperties(jwtSecret, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * The emailed codes (sign-up and password reset share these rules).
+     *
+     * @param codeTtl how long a code works (default 10 min); a resend replaces it with a fresh one
+     * @param maxAttempts wrong codes before the request is thrown away (default 5)
+     * @param resendCooldown least time between two emails to one address (default 60 s)
+     * @param maxSendsPerHour most code emails to one address per hour, starting again counts (default 5)
+     * @param keepExpiredFor how long an expired request is kept, so Resend still works (default 1 h)
+     */
+    public record Codes(Duration codeTtl, Integer maxAttempts, Duration resendCooldown, Integer maxSendsPerHour,
+                        Duration keepExpiredFor) {
+
+        public Codes {
+            codeTtl = codeTtl == null ? Duration.ofMinutes(10) : codeTtl;
+            maxAttempts = maxAttempts == null ? 5 : maxAttempts;
+            resendCooldown = resendCooldown == null ? Duration.ofSeconds(60) : resendCooldown;
+            maxSendsPerHour = maxSendsPerHour == null ? 5 : maxSendsPerHour;
+            keepExpiredFor = keepExpiredFor == null ? Duration.ofHours(1) : keepExpiredFor;
+            if (codeTtl.isNegative() || codeTtl.isZero()) {
+                throw new IllegalStateException("auth.codes.code-ttl must be positive");
+            }
+            if (maxAttempts < 1 || maxSendsPerHour < 1) {
+                throw new IllegalStateException("auth.codes max-attempts and max-sends-per-hour must be at least 1");
+            }
+            if (resendCooldown.isNegative() || keepExpiredFor.isNegative()) {
+                throw new IllegalStateException("auth.codes resend-cooldown and keep-expired-for must not be negative");
+            }
+        }
+    }
+
+    /**
+     * The code emails sent by the starter's own SMTP sender (not used when the app has its own
+     * {@code VerificationEmailSender}).
+     *
+     * @param from the From address, e.g. {@code My App <no-reply@example.com>} (required for that sender)
+     * @param appName the name in the subject and text (default {@code the app})
+     */
+    public record Mail(String from, String appName) {
+
+        public Mail {
+            from = from == null || from.isBlank() ? null : from;
+            appName = appName == null || appName.isBlank() ? "the app" : appName;
+        }
     }
 
     /**

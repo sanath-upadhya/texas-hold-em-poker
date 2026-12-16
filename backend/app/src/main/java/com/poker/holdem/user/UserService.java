@@ -5,7 +5,6 @@ import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.UserEntity;
-import com.poker.holdem.persistence.repository.PasswordResetRepository;
 import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import io.github.sanathupadhya.users.AccountDeletedEvent;
@@ -33,17 +32,15 @@ public class UserService {
 
     private final UserRepository users;
     private final TableSeatRepository seats;
-    private final PasswordResetRepository passwordResets;
     private final ApplicationEventPublisher events;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     public UserService(UserRepository users, TableSeatRepository seats,
-                       PasswordResetRepository passwordResets, PasswordEncoder passwordEncoder, Clock clock,
+                       PasswordEncoder passwordEncoder, Clock clock,
                        ApplicationEventPublisher events) {
         this.users = users;
         this.seats = seats;
-        this.passwordResets = passwordResets;
         this.events = events;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
@@ -189,8 +186,8 @@ public class UserService {
         user.anonymise("deleted-" + tag.substring(0, 24), "deleted-" + tag + "@deleted.invalid",
                 passwordEncoder.encode(UUID.randomUUID().toString()), clock.instant());
         users.saveAndFlush(user);
-        passwordResets.deleteByUserId(userId);
-        // Friends, chat mutes, invite code and the Coach's practice hands each listen for this and
+        // Friends, chat mutes, invite code, the Coach's practice hands and auth-starter's password
+        // resets each listen for this and
         // remove their rows in this transaction.
         events.publishEvent(new AccountDeletedEvent(userId, clock.instant()));
         log.info("Account deleted: user={} id={} chipsForfeited={}", username, userId, chips);

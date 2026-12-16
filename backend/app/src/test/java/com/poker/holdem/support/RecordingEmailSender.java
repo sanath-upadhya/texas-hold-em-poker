@@ -1,7 +1,7 @@
 package com.poker.holdem.support;
 
-import com.poker.holdem.auth.registration.EmailDeliveryException;
-import com.poker.holdem.auth.registration.VerificationEmailSender;
+import io.github.sanathupadhya.auth.EmailDeliveryException;
+import io.github.sanathupadhya.auth.mail.VerificationEmailSender;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;

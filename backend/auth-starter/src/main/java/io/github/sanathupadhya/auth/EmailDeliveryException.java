@@ -1,6 +1,6 @@
-package com.poker.holdem.auth.registration;
+package io.github.sanathupadhya.auth;
 
-/** The verification email could not be sent. Mapped to HTTP 503. */
+/** The code email couldn't be handed to the mail server (503); nothing was stored. */
 public class EmailDeliveryException extends RuntimeException {
 
     public EmailDeliveryException(Throwable cause) {

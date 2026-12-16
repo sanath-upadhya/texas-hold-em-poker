@@ -70,7 +70,8 @@ Game settings worth knowing, all under `app.` in `application.yml`:
 | `presence.*`, `table-chat.*`, `admin.max-chip-adjustment` | Online window for friends, chat limits, admin chip adjustments (friends' own limits are the top-level `friends.*`) |
 
 Sign-in settings are the top-level `auth.*` (auth-starter): `token-ttl` 4h, `login-limit.*` 10
-failures per account and 30 per address in 15 minutes. The JWT secret stays at `app.auth.jwt-secret`
+failures per account and 30 per address in 15 minutes; `codes.*` the emailed codes (10 min, 5
+wrong tries, 60 s between emails, 5 an hour); `mail.from` (env `MAIL_FROM`). The JWT secret stays at `app.auth.jwt-secret`
 (env `JWT_SECRET`, or OpenBao) and `auth.jwt-secret` points at it.
 
 ## Scaling to more backends

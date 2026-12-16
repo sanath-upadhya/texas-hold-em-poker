@@ -1,10 +1,8 @@
-package com.poker.holdem.auth.registration;
+package io.github.sanathupadhya.auth.codes;
 
 import java.security.SecureRandom;
-import org.springframework.stereotype.Component;
 
-/** Generates 6-digit verification codes from a cryptographically secure random source. */
-@Component
+/** 6-digit codes from a cryptographically secure random source. */
 public class VerificationCodes {
 
     public static final int LENGTH = 6;

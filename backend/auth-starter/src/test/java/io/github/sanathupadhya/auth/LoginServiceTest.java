@@ -24,7 +24,7 @@ class LoginServiceTest {
     private static final String SECRET = "test-only-secret-that-is-at-least-32-bytes";
 
     private final AuthProperties props = new AuthProperties(SECRET, "test", null, "Locked, sorry.", null,
-            new AuthProperties.LoginLimit(true, 3, 100, null, ""));
+            new AuthProperties.LoginLimit(true, 3, 100, null, ""), null, null);
     private final TestAccounts accounts = new TestAccounts();
     private final List<LoginAttemptEvent> events = new ArrayList<>();
     private final SecretKeySpec key = new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256");

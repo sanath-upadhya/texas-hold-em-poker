@@ -21,7 +21,7 @@ app's Flyway reads every folder under it.
 
 - Module tables store user ids as plain UUIDs, with no foreign key to `users` (a module never
   assumes whose users table it runs next to; see `UserDirectory`).
-- When a module takes over tables the app's own migrations already made (friendships, chat mutes),
+- When a module takes over tables the app's own migrations already made (friendships, sign-up and reset codes, chat mutes),
   the module's `V1__` creates them for new projects, and this app sets
   `module-migrations.modules.<name>.baseline-version: 1`: on the first start the module's history
   starts at version 1, its `V1__` is skipped and the existing rows are left as they are; only later
@@ -62,8 +62,8 @@ erDiagram
 | Table | What it holds |
 |---|---|
 | `users` | Username, email, BCrypt password hash, `chip_balance`, `avatar`, `role` (`PLAYER`, `ANALYTICS`, `ADMIN`), `last_top_up_at`, `last_seen_at`, `appear_offline_since`, `show_table_chat`, `coach_hints` (the practice coach switch), `tours_seen` (guided tours finished or closed), `invite_code` (the player's own invite link, made the first time they look at it; cleared when the account is deleted), `invite_code_paused_at` (paused after `app.invites.code-pause-sign-ups` sign-ups in a day; the link and any new code don't work until an admin unpauses it) and `invite_code_unpaused_at` (the next pause counts sign-ups from here), `last_login_ip_hash` + `last_login_ip_at` (keyed hash of the last login's address, for the invite bonus checks; cleared after 90 days), `terms_version` + `terms_accepted_at` (the Terms version agreed to, `legal/LegalTerms.VERSION`; NULL = never, asked once in the app), `locked_at`, `deleted_at`. A deleted account keeps its row with its name and email anonymised, so hand history and the leaderboard stay whole |
-| `pending_registrations` | Sign-ups waiting for their emailed code (the code hashed, its expiry, wrong attempts, sends this hour, the Terms version ticked on the form). Removed when verified or expired |
-| `password_resets` | Password reset codes, same shape |
+| `pending_registrations` | Sign-ups waiting for their emailed code (the code hashed, its expiry, wrong attempts, sends this hour) and `details` (JSON: the Terms version and time ticked on the form, invite codes, the sign-up address hash). Removed when verified or expired. Owned by auth-starter (module migration `auth`, baselined at 1 here; V40 moved the game's columns into `details`) |
+| `password_resets` | Password reset codes, same shape, with `account_id` (no foreign key; removed on account deletion). Owned by auth-starter |
 | `chip_transactions` | Every change to a balance: `DEPOSIT`, `BUY_IN`, `CASH_OUT`, `BONUS` (sign-up), `TOP_UP`, `ADJUSTMENT` (by an admin, with a `note`), with `balance_after` |
 
 ### Tables and play
