@@ -8,7 +8,7 @@ function storeReset(overrides: { expiresAt?: number; resendAt?: number } = {}) {
   sessionStorage.setItem(
     'holdem.pendingPasswordReset',
     JSON.stringify({
-      resetId: RESET_ID,
+      id: RESET_ID,
       email: 'a•••@example.com',
       expiresAt: Date.now() + 600_000,
       resendAt: Date.now() + 60_000,

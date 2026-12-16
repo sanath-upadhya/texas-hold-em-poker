@@ -195,6 +195,12 @@ Each theme tells Tailwind to scan its package for class names, so nothing else n
 Override any token (`--color-accent`, ...) in your own `@theme` block. `/core` entries
 (`@sanath-upadhya/ui/core`, `@sanath-upadhya/playing-cards/core`) have the helpers without React.
 
+The screens over the starters: `@sanath-upadhya/friends` (friends card, friends online, requests
+notice) and `@sanath-upadhya/auth` (sign in, sign-up with the emailed code, forgot password, the
+`RequireAuth`/`GuestOnly` guards and a session store). Each package's README shows its setup: for
+auth, an `AuthProvider` with `createAuthApi(yourFetch)`, `createAuthStore(browserTokenStorage(...))`,
+your layout and words; extra sign-up fields go in through `RegisterPage`'s props.
+
 ## Releasing
 
 All libraries share one version, set by the tag (the versions in the repository, `0.1.0-SNAPSHOT`
@@ -242,7 +248,7 @@ still build.
    that exists. From a clean checkout of `master` (Node isn't needed on the computer):
    ```bash
    docker run --rm -it -v "$PWD/frontend":/app -w /app node:26.13.1-alpine sh -c \
-     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards && npm publish -w packages/app-shell && npm publish -w packages/friends"
+     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards && npm publish -w packages/app-shell && npm publish -w packages/friends && npm publish -w packages/auth"
    ```
    That publishes the placeholder `0.1.0`; the first tag (`libs-v1.0.0`) follows it.
 3. On npmjs.com, each package › Settings › Trusted publishing › GitHub Actions: user

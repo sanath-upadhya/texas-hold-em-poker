@@ -1,9 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
-import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from '@sanath-upadhya/auth';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
-import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
-import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { AdminPage } from '../features/admin/AdminPage';
 import { AdminPlayerPage } from '../features/admin/AdminPlayerPage';
 import { AnalyticsPage } from '../features/analytics/AnalyticsPage';

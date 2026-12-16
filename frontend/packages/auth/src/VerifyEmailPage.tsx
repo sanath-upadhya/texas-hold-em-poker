@@ -1,26 +1,27 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { useServices } from '../../app/services';
-import { ApiError } from '../../core/api/errors';
-import {
-  clearPendingRegistration,
-  fromResponse,
-  loadPendingRegistration,
-  savePendingRegistration,
-  type PendingRegistration,
-} from '../../core/auth/pendingRegistration';
 import { Alert, Button, CodeInput, formatCountdown, useNow } from '@sanath-upadhya/ui';
-import { AuthLayout } from './AuthLayout';
+import { useAuthConfig } from './config.ts';
+import { pendingFrom, type PendingCode } from './core/pendingCode.ts';
+import { errorMessage, readProblem } from './core/problem.ts';
+import {
+  CODE_LENGTH,
+  incorrectCode,
+  NEW_CODE_SENT,
+  START_AGAIN_CLASS,
+  type Message,
+} from './codeStep.ts';
+import { ResendCode } from './ResendCode.tsx';
 
-const CODE_LENGTH = 6;
-
-type Message = { tone: 'error' | 'success'; text: string } | null;
-
-/** Step 2 of registration: enter the 6-digit code that was emailed. */
+/**
+ * Sign-up step 2: the 6-digit code that was emailed. Once it's right the account exists and is
+ * signed in, and the page goes `home` with `{ welcome: true }` as navigation state.
+ */
 export function VerifyEmailPage() {
-  const [pending, setPending] = useState<PendingRegistration | null>(loadPendingRegistration);
-  if (!pending) return <Navigate to="/register" replace />;
+  const { paths, pendingRegistration } = useAuthConfig();
+  const [pending, setPending] = useState<PendingCode | null>(pendingRegistration.load);
+  if (!pending) return <Navigate to={paths.register} replace />;
   return <VerifyForm pending={pending} onPendingChange={setPending} />;
 }
 
@@ -28,88 +29,83 @@ function VerifyForm({
   pending,
   onPendingChange,
 }: {
-  pending: PendingRegistration;
-  onPendingChange: (p: PendingRegistration) => void;
+  pending: PendingCode;
+  onPendingChange: (p: PendingCode) => void;
 }) {
-  const { api, auth } = useServices();
+  const { api, store, Layout, paths, pendingRegistration } = useAuthConfig();
   const navigate = useNavigate();
   const now = useNow();
 
   const [code, setCode] = useState('');
   const [message, setMessage] = useState<Message>(null);
   const [invalid, setInvalid] = useState(false);
-  // The registration can't be completed any more (too many wrong codes, or it's gone).
+  // The sign-up can't be finished any more (too many wrong codes, or it's gone).
   const [dead, setDead] = useState(false);
   const [serverSaysExpired, setServerSaysExpired] = useState(false);
 
   const expired = serverSaysExpired || now >= pending.expiresAt;
-  const resendWait = pending.resendAt - now;
 
   const verify = useMutation({
     mutationFn: api.verifyRegistration,
     onSuccess: (result) => {
-      clearPendingRegistration();
-      auth.getState().signIn(result);
-      navigate('/lobby', { replace: true, state: { welcome: true } });
+      pendingRegistration.clear();
+      store.getState().signIn(result);
+      navigate(paths.home, { replace: true, state: { welcome: true } });
     },
     onError: (error) => {
       setCode('');
-      if (!(error instanceof ApiError)) {
-        setMessage({ tone: 'error', text: error.message });
+      const problem = readProblem(error);
+      if (!problem) {
+        setMessage({ tone: 'error', text: errorMessage(error) });
         return;
       }
-      const remaining = error.numberField('attemptsRemaining');
-      if (error.status === 400 && remaining !== undefined && remaining > 0) {
+      const remaining = problem.number('attemptsRemaining');
+      if (problem.status === 400 && remaining !== undefined && remaining > 0) {
         setInvalid(true);
-        setMessage({
-          tone: 'error',
-          text: `Incorrect code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} left.`,
-        });
-      } else if (error.status === 410) {
+        setMessage({ tone: 'error', text: incorrectCode(remaining) });
+      } else if (problem.status === 410) {
         setServerSaysExpired(true);
         setMessage(null);
-      } else if (error.status === 404 || error.status === 409 || remaining === 0) {
-        clearPendingRegistration();
+      } else if (problem.status === 404 || problem.status === 409 || remaining === 0) {
+        pendingRegistration.clear();
         setDead(true);
-        setMessage({ tone: 'error', text: error.message });
+        setMessage({ tone: 'error', text: problem.message });
       } else {
-        setMessage({ tone: 'error', text: error.message });
+        setMessage({ tone: 'error', text: problem.message });
       }
     },
   });
 
   const resend = useMutation({
-    mutationFn: () => api.resendCode(pending.registrationId),
-    onSuccess: (response) => {
-      const next = fromResponse(response);
-      savePendingRegistration(next);
+    mutationFn: () => api.resendRegistrationCode(pending.id),
+    onSuccess: (sent) => {
+      const next = pendingFrom(sent);
+      pendingRegistration.save(next);
       onPendingChange(next);
       setCode('');
       setInvalid(false);
       setServerSaysExpired(false);
-      setMessage({
-        tone: 'success',
-        text: 'We sent a new code. The previous code no longer works.',
-      });
+      setMessage(NEW_CODE_SENT);
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 429) {
-        const wait = error.numberField('retryAfterSeconds') ?? 60;
+      const problem = readProblem(error);
+      if (problem?.status === 429) {
+        const wait = problem.number('retryAfterSeconds') ?? 60;
         const next = { ...pending, resendAt: Date.now() + wait * 1000 };
-        savePendingRegistration(next);
+        pendingRegistration.save(next);
         onPendingChange(next);
       }
-      if (error instanceof ApiError && error.status === 404) {
-        clearPendingRegistration();
+      if (problem?.status === 404) {
+        pendingRegistration.clear();
         setDead(true);
       }
-      setMessage({ tone: 'error', text: error.message });
+      setMessage({ tone: 'error', text: errorMessage(error) });
     },
   });
 
   function submit(value: string) {
     if (value.length === CODE_LENGTH && !verify.isPending && !expired) {
-      verify.mutate({ registrationId: pending.registrationId, code: value });
+      verify.mutate({ id: pending.id, code: value });
     }
   }
 
@@ -121,7 +117,7 @@ function VerifyForm({
   }
 
   return (
-    <AuthLayout>
+    <Layout>
       <form
         noValidate
         className="flex flex-col gap-5"
@@ -144,10 +140,7 @@ function VerifyForm({
         {message && <Alert tone={message.tone}>{message.text}</Alert>}
 
         {dead ? (
-          <Link
-            to="/register"
-            className="inline-flex h-12 items-center justify-center rounded-[10px] bg-accent font-bold text-on-accent hover:bg-accent-hover"
-          >
+          <Link to={paths.register} className={START_AGAIN_CLASS}>
             Register again
           </Link>
         ) : (
@@ -183,35 +176,25 @@ function VerifyForm({
               Verify and create account
             </Button>
 
-            <div className="flex flex-col items-center gap-1 text-sm text-muted">
-              <span>Didn't get it? Check your spam folder, or</span>
-              <button
-                type="button"
-                onClick={() => resend.mutate()}
-                disabled={resendWait > 0 || resend.isPending}
-                className="min-h-11 px-2 font-semibold text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:text-muted"
-              >
-                {resendWait > 0
-                  ? `Resend code in ${formatCountdown(resendWait)}`
-                  : resend.isPending
-                    ? 'Sending…'
-                    : 'Resend code'}
-              </button>
-            </div>
+            <ResendCode
+              wait={pending.resendAt - now}
+              sending={resend.isPending}
+              onResend={() => resend.mutate()}
+            />
           </>
         )}
 
         <p className="text-center text-sm text-muted">
           Wrong email?{' '}
           <Link
-            to="/register"
-            onClick={clearPendingRegistration}
+            to={paths.register}
+            onClick={pendingRegistration.clear}
             className="font-semibold text-accent hover:text-accent-hover"
           >
             Go back
           </Link>
         </p>
       </form>
-    </AuthLayout>
+    </Layout>
   );
 }

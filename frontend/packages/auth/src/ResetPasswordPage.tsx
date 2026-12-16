@@ -1,31 +1,25 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { useServices } from '../../app/services';
-import { ApiError } from '../../core/api/errors';
-import {
-  clearPendingPasswordReset,
-  fromResetResponse,
-  loadPendingPasswordReset,
-  savePendingPasswordReset,
-  type PendingPasswordReset,
-} from '../../core/auth/pendingPasswordReset';
-import {
-  validateNewPassword,
-  type FieldErrors,
-  type NewPasswordInput,
-} from '../../core/validation';
 import { Alert, Button, CodeInput, formatCountdown, TextField, useNow } from '@sanath-upadhya/ui';
-import { AuthLayout } from './AuthLayout';
+import { useAuthConfig } from './config.ts';
+import { pendingFrom, type PendingCode } from './core/pendingCode.ts';
+import { errorMessage, readProblem } from './core/problem.ts';
+import { validateNewPassword, type FieldErrors, type NewPasswordInput } from './core/validation.ts';
+import {
+  CODE_LENGTH,
+  incorrectCode,
+  NEW_CODE_SENT,
+  START_AGAIN_CLASS,
+  type Message,
+} from './codeStep.ts';
+import { ResendCode } from './ResendCode.tsx';
 
-const CODE_LENGTH = 6;
-
-type Message = { tone: 'error' | 'success'; text: string } | null;
-
-/** Forgot password, step 2: the emailed code and a new password. */
+/** Forgot password, step 2: the emailed code and a new password; then signed in and `home`. */
 export function ResetPasswordPage() {
-  const [pending, setPending] = useState<PendingPasswordReset | null>(loadPendingPasswordReset);
-  if (!pending) return <Navigate to="/forgot-password" replace />;
+  const { paths, pendingReset } = useAuthConfig();
+  const [pending, setPending] = useState<PendingCode | null>(pendingReset.load);
+  if (!pending) return <Navigate to={paths.forgotPassword} replace />;
   return <ResetForm pending={pending} onPendingChange={setPending} />;
 }
 
@@ -33,10 +27,10 @@ function ResetForm({
   pending,
   onPendingChange,
 }: {
-  pending: PendingPasswordReset;
-  onPendingChange: (p: PendingPasswordReset) => void;
+  pending: PendingCode;
+  onPendingChange: (p: PendingCode) => void;
 }) {
-  const { api, auth } = useServices();
+  const { api, store, Layout, paths, pendingReset } = useAuthConfig();
   const navigate = useNavigate();
   const now = useNow();
 
@@ -48,79 +42,74 @@ function ResetForm({
   const [errors, setErrors] = useState<FieldErrors<NewPasswordInput & { code: string }>>({});
   const [message, setMessage] = useState<Message>(null);
   const [invalid, setInvalid] = useState(false);
-  // The request can't be completed any more (too many wrong codes, or it's gone).
+  // The reset can't be finished any more (too many wrong codes, or it's gone).
   const [dead, setDead] = useState(false);
   const [serverSaysExpired, setServerSaysExpired] = useState(false);
 
   const expired = serverSaysExpired || now >= pending.expiresAt;
-  const resendWait = pending.resendAt - now;
 
   const reset = useMutation({
     mutationFn: api.resetPassword,
     onSuccess: (result) => {
-      clearPendingPasswordReset();
-      auth.getState().signIn(result);
-      navigate('/lobby', { replace: true });
+      pendingReset.clear();
+      store.getState().signIn(result);
+      navigate(paths.home, { replace: true });
     },
     onError: (error) => {
-      if (!(error instanceof ApiError)) {
-        setMessage({ tone: 'error', text: error.message });
+      const problem = readProblem(error);
+      if (!problem) {
+        setMessage({ tone: 'error', text: errorMessage(error) });
         return;
       }
-      const remaining = error.numberField('attemptsRemaining');
-      if (error.status === 400 && remaining !== undefined && remaining > 0) {
+      const remaining = problem.number('attemptsRemaining');
+      if (problem.status === 400 && remaining !== undefined && remaining > 0) {
         setCode('');
         setInvalid(true);
-        setMessage({
-          tone: 'error',
-          text: `Incorrect code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} left.`,
-        });
-      } else if (error.status === 400 && remaining === undefined) {
-        setErrors(error.fieldErrors);
+        setMessage({ tone: 'error', text: incorrectCode(remaining) });
+      } else if (problem.status === 400 && remaining === undefined) {
+        setErrors(problem.fieldErrors);
         setMessage(null);
-      } else if (error.status === 410) {
+      } else if (problem.status === 410) {
         setServerSaysExpired(true);
         setMessage(null);
-      } else if (error.status === 404 || remaining === 0) {
-        clearPendingPasswordReset();
+      } else if (problem.status === 404 || remaining === 0) {
+        pendingReset.clear();
         setDead(true);
-        setMessage({ tone: 'error', text: error.message });
+        setMessage({ tone: 'error', text: problem.message });
       } else {
-        setMessage({ tone: 'error', text: error.message });
+        setMessage({ tone: 'error', text: problem.message });
       }
     },
   });
 
   const resend = useMutation({
-    mutationFn: () => api.resendResetCode(pending.resetId),
-    onSuccess: (response) => {
-      const next = fromResetResponse(response);
-      savePendingPasswordReset(next);
+    mutationFn: () => api.resendResetCode(pending.id),
+    onSuccess: (sent) => {
+      const next = pendingFrom(sent);
+      pendingReset.save(next);
       onPendingChange(next);
       setCode('');
       setInvalid(false);
       setServerSaysExpired(false);
-      setMessage({
-        tone: 'success',
-        text: 'We sent a new code. The previous code no longer works.',
-      });
+      setMessage(NEW_CODE_SENT);
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 429) {
-        const wait = error.numberField('retryAfterSeconds') ?? 60;
+      const problem = readProblem(error);
+      if (problem?.status === 429) {
+        const wait = problem.number('retryAfterSeconds') ?? 60;
         const next = { ...pending, resendAt: Date.now() + wait * 1000 };
-        savePendingPasswordReset(next);
+        pendingReset.save(next);
         onPendingChange(next);
       }
-      if (error instanceof ApiError && error.status === 404) {
-        clearPendingPasswordReset();
+      if (problem?.status === 404) {
+        pendingReset.clear();
         setDead(true);
       }
-      setMessage({ tone: 'error', text: error.message });
+      setMessage({ tone: 'error', text: errorMessage(error) });
     },
   });
 
-  const update = (field: keyof NewPasswordInput) => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const update = (field: keyof NewPasswordInput) => (e: ChangeEvent<HTMLInputElement>) => {
     setPasswords((p) => ({ ...p, [field]: e.target.value }));
     setErrors((errs) => ({ ...errs, [field]: undefined }));
   };
@@ -132,12 +121,12 @@ function ResetForm({
     if (code.length < CODE_LENGTH) found.code = 'Enter the 6-digit code from the email';
     setErrors(found);
     if (Object.keys(found).length === 0) {
-      reset.mutate({ resetId: pending.resetId, code, newPassword: passwords.newPassword });
+      reset.mutate({ id: pending.id, code, newPassword: passwords.newPassword });
     }
   }
 
   return (
-    <AuthLayout>
+    <Layout>
       <form noValidate className="flex flex-col gap-5" onSubmit={onSubmit}>
         <div className="flex flex-col gap-1.5">
           <h2 className="text-[26px] font-bold tracking-tight">Set a new password</h2>
@@ -150,10 +139,7 @@ function ResetForm({
         {message && <Alert tone={message.tone}>{message.text}</Alert>}
 
         {dead ? (
-          <Link
-            to="/forgot-password"
-            className="inline-flex h-12 items-center justify-center rounded-[10px] bg-accent font-bold text-on-accent hover:bg-accent-hover"
-          >
+          <Link to={paths.forgotPassword} className={START_AGAIN_CLASS}>
             Start again
           </Link>
         ) : (
@@ -213,35 +199,25 @@ function ResetForm({
               Reset password
             </Button>
 
-            <div className="flex flex-col items-center gap-1 text-sm text-muted">
-              <span>Didn't get it? Check your spam folder, or</span>
-              <button
-                type="button"
-                onClick={() => resend.mutate()}
-                disabled={resendWait > 0 || resend.isPending}
-                className="min-h-11 px-2 font-semibold text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:text-muted"
-              >
-                {resendWait > 0
-                  ? `Resend code in ${formatCountdown(resendWait)}`
-                  : resend.isPending
-                    ? 'Sending…'
-                    : 'Resend code'}
-              </button>
-            </div>
+            <ResendCode
+              wait={pending.resendAt - now}
+              sending={resend.isPending}
+              onResend={() => resend.mutate()}
+            />
           </>
         )}
 
         <p className="text-center text-sm text-muted">
           Wrong email?{' '}
           <Link
-            to="/forgot-password"
-            onClick={clearPendingPasswordReset}
+            to={paths.forgotPassword}
+            onClick={pendingReset.clear}
             className="font-semibold text-accent hover:text-accent-hover"
           >
             Go back
           </Link>
         </p>
       </form>
-    </AuthLayout>
+    </Layout>
   );
 }

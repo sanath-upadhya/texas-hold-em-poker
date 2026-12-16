@@ -5,8 +5,16 @@ import { createFriendsApi, type FriendsApi } from '@sanath-upadhya/friends';
 import { createApiClient } from '../core/api/client';
 import { createEndpoints, type Endpoints } from '../core/api/endpoints';
 import { ApiError } from '../core/api/errors';
-import { createAuthStore, type AuthState, type AuthStore } from '../core/auth/authStore';
-import { browserTokenStorage, type TokenStorage } from '../core/auth/tokenStorage';
+import type { AuthApi } from '@sanath-upadhya/auth';
+import {
+  browserTokenStorage,
+  createAuthStore,
+  type AuthState,
+  type AuthStore,
+  type TokenStorage,
+} from '../core/auth/authStore';
+import { createGameAuthApi } from '../core/auth/gameAuthApi';
+import type { UserResponse } from '../core/api/types';
 import { createTourStore, type TourState, type TourStore } from '../core/tour/tourStore';
 import {
   createTableConnection,
@@ -18,6 +26,8 @@ import {
 export interface Services {
   auth: AuthStore;
   api: Endpoints;
+  /** Sign-in, sign-up and password reset, for `@sanath-upadhya/auth`. */
+  authApi: AuthApi<UserResponse>;
   /** Friends (friends-starter's `/api/friends`), for `@sanath-upadhya/friends`. */
   friends: FriendsApi;
   queryClient: QueryClient;
@@ -57,7 +67,15 @@ export function createServices(storage: TokenStorage = browserTokenStorage): Ser
       tour.getState().close();
     }
   });
-  return { auth, api, friends: createFriendsApi(client), queryClient, tables, tour };
+  return {
+    auth,
+    api,
+    authApi: createGameAuthApi(api),
+    friends: createFriendsApi(client),
+    queryClient,
+    tables,
+    tour,
+  };
 }
 
 export const ServicesContext = createContext<Services | null>(null);

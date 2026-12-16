@@ -1,29 +1,29 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useServices } from '../../app/services';
-import { ApiError } from '../../core/api/errors';
-import { fromResetResponse, savePendingPasswordReset } from '../../core/auth/pendingPasswordReset';
-import { validateEmail } from '../../core/validation';
 import { Alert, Button, TextField } from '@sanath-upadhya/ui';
-import { AuthLayout } from './AuthLayout';
+import { useAuthConfig } from './config.ts';
+import { pendingFrom } from './core/pendingCode.ts';
+import { readProblem } from './core/problem.ts';
+import { validateEmail } from './core/validation.ts';
 
 /** Forgot password, step 1: the account's email address, to send a reset code to. */
 export function ForgotPasswordPage() {
-  const { api } = useServices();
+  const { api, Layout, paths, pendingReset } = useAuthConfig();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string>();
 
   const mutation = useMutation({
     mutationFn: api.forgotPassword,
-    onSuccess: (response) => {
-      savePendingPasswordReset(fromResetResponse(response));
-      navigate('/forgot-password/reset');
+    onSuccess: (sent) => {
+      pendingReset.save(pendingFrom(sent));
+      navigate(paths.resetPassword);
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 400 && err.fieldErrors.email) {
-        setError(err.fieldErrors.email);
+      const problem = readProblem(err);
+      if (problem?.status === 400 && problem.fieldErrors.email) {
+        setError(problem.fieldErrors.email);
       }
     },
   });
@@ -35,11 +35,11 @@ export function ForgotPasswordPage() {
     if (!found) mutation.mutate(email.trim());
   }
 
-  const handled = mutation.error instanceof ApiError && mutation.error.status === 400;
+  const handled = readProblem(mutation.error)?.status === 400;
   const formError = mutation.error && !handled ? mutation.error.message : undefined;
 
   return (
-    <AuthLayout>
+    <Layout>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
           <h2 className="text-[26px] font-bold tracking-tight">Forgot your password?</h2>
@@ -65,11 +65,11 @@ export function ForgotPasswordPage() {
         </Button>
         <p className="text-center text-sm text-muted">
           Remembered it?{' '}
-          <Link to="/login" className="font-semibold text-accent hover:text-accent-hover">
+          <Link to={paths.login} className="font-semibold text-accent hover:text-accent-hover">
             Sign in
           </Link>
         </p>
       </form>
-    </AuthLayout>
+    </Layout>
   );
 }

@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import { AppProviders } from '../app/AppProviders';
 import { routes } from '../app/routes';
 import { createServices } from '../app/services';
-import { memoryTokenStorage, type StoredSession } from '../core/auth/tokenStorage';
+import { memoryTokenStorage, type StoredSession } from '../core/auth/authStore';
 
 export const alice = {
   id: '3f2a9c1e-0000-4000-8000-000000000001',
@@ -42,7 +42,7 @@ export function storePending(overrides: { expiresAt?: number; resendAt?: number 
   sessionStorage.setItem(
     'holdem.pendingRegistration',
     JSON.stringify({
-      registrationId: '7b0c2d4e-0000-4000-8000-000000000002',
+      id: '7b0c2d4e-0000-4000-8000-000000000002',
       email: 'a•••@example.com',
       expiresAt: Date.now() + 600_000,
       resendAt: Date.now() + 60_000,

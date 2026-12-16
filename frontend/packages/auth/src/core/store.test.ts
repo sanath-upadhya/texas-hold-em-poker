@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { alice, authResponse } from '../../test/helpers';
-import { createAuthStore } from './authStore';
-import { memoryTokenStorage } from './tokenStorage';
+import { createAuthStore } from './store.ts';
+import { memoryTokenStorage } from './tokenStorage.ts';
+
+const alice = { id: 'a1', username: 'alice' };
+
+function authResponse(user = alice) {
+  return { accessToken: 'token-123', expiresIn: 14_400, user };
+}
 
 describe('createAuthStore', () => {
   beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }));
