@@ -47,7 +47,7 @@ erDiagram
     poker_tables ||--o{ table_commands : "running hand log"
     poker_tables ||--o{ private_table_members : members
     poker_tables ||--o{ private_table_invites : invites
-    poker_tables ||--o{ table_chat_messages : chat
+    poker_tables ||--o{ chat_messages : "chat, room = table id"
     users ||--o{ friendships : ""
     users ||--o{ referrals : "inviter, invitee"
     users ||--o{ chat_mutes : ""
@@ -101,8 +101,8 @@ The leaderboard and analytics read these tables (with indexes added in V16 and V
 |---|---|
 | `friendships` | One row per pair of players, either way: `PENDING` or `ACCEPTED`. Declining, cancelling or removing deletes the row. Owned by `friends-starter` (history `flyway_friends_history`, baselined at 1 here because the app's V21 made it) |
 | `referrals` | One row per account that signed up through an invite: `inviter_id`, `source` (`PERSONAL` = the inviter's own link or code, `TABLE` = their private table's link, with `private_table_id`), `created_at`. The invite bonus: `state` (`WAITING`, `PAID`, `HELD`, `NOT_PAID`, `EXPIRED`) with `reason`, `hands_counted`, `bonus_chips`, `decided_at`, `decided_by` (the admin who allowed or denied a held one; reason `DENIED` = refused), `signup_ip_hash` (keyed hash, cleared after 90 days), and whether the inviter dismissed the lobby notices (`joined_seen`, `paid_seen`). A deleted account's rows stay |
-| `table_chat_messages` | Chat at public and private tables, deleted after 7 days |
-| `chat_mutes` | Who muted whom |
+| `chat_messages` | Chat at public and private tables (`room` = the table's id), deleted after 7 days. Owned by `chat-starter` (history `flyway_chat_history`, baselined at 1 here: the app's V24 made it as `table_chat_messages` and V41 reshaped it) |
+| `chat_mutes` | Who muted whom. Owned by `chat-starter` like `chat_messages` |
 
 ### Admin and bots
 

@@ -61,7 +61,7 @@ behaves. The modules live here, next to the game, and are published from here by
   `backend/user-directory/` is the contract feature modules use to see accounts without touching the
   `users` table: `UserDirectory` (look up by username or ids, prefix search; the game implements it in
   `user/JdbcUserDirectory`) and `AccountDeletedEvent`, which account deletion publishes so each feature
-  removes its own rows. Chat mutes and friends go through it; chat follows as its module moves.
+  removes its own rows. Friends and chat go through it.
   `backend/module-migrations-starter/` lets each module keep its own Flyway migrations (own folder,
   numbering and history table), run right after the app's own ([Data model › Module migrations](data-model.md#module-migrations)).
   `backend/friends-starter/` is friends as a plug-in feature: requests, the friends list, search,
@@ -76,6 +76,12 @@ behaves. The modules live here, next to the game, and are published from here by
   gives it accounts (`user/UserAuthAccounts`), its own code emails, the Terms and invite codes as
   sign-up details (`invites/InviteSignUpHook`), and keeps its own endpoints (`auth/AuthController`,
   answering with the full user).
+  `backend/chat-starter/` is chat in named rooms: sending (cleaned, swear words masked, a slow-down
+  limit), recent history, hourly clean-up of old messages and mutes, with its own `chat_messages`
+  and `chat_mutes` migration and accounts from `UserDirectory`. The game's rooms are table ids:
+  `chat/TableChat` keeps practice tables out, `chat/TableChatAccess` lets only players seated at an
+  open table write, the table socket delivers the messages, and `chat/api/ChatController` keeps
+  `/api/chat/mutes` with the game's avatar type (the starter's own is off, `chat.web: false`).
   `cd backend && ./mvnw test` builds and tests every module; tests run with the module's folder as
   the working directory, so paths like `../../training/fixtures` start from `backend/app`.
 - **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
@@ -96,7 +102,7 @@ behaves. The modules live here, next to the game, and are published from here by
   screens: `features/auth/LoginPage.tsx` (account-deleted and invite notices) and `RegisterPage.tsx`
   (inviter banner, invite code, Terms checkbox).
 
-Planned order from here: chat.
+Planned order from here: the chat screens as `@sanath-upadhya/chat`.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 

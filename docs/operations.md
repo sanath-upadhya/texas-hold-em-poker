@@ -67,7 +67,7 @@ Game settings worth knowing, all under `app.` in `application.yml`:
 | `private-tables.*` | 30 min empty to close, 2–9 seats, invites lapse after 24h, 20 waiting |
 | `practice.*` | Up to 8 bots, 100 big blinds, closes after 10 min idle |
 | `bot-learning.*` | Brains, hand retention (90 d), tuning schedule and sizes, model download (see [Bots](bots-and-training.md)) |
-| `presence.*`, `table-chat.*`, `admin.max-chip-adjustment` | Online window for friends, chat limits, admin chip adjustments (friends' own limits are the top-level `friends.*`) |
+| `presence.*`, `admin.max-chip-adjustment` | Online window for friends, admin chip adjustments (friends' and chat's own limits are the top-level `friends.*` and `chat.*`) |
 
 Sign-in settings are the top-level `auth.*` (auth-starter): `token-ttl` 4h, `login-limit.*` 10
 failures per account and 30 per address in 15 minutes; `codes.*` the emailed codes (10 min, 5

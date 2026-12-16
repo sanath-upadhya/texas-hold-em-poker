@@ -1,6 +1,7 @@
 package com.poker.holdem.chat.api;
 
-import com.poker.holdem.chat.ChatMutes;
+import com.poker.holdem.persistence.entity.Avatar;
+import io.github.sanathupadhya.chat.ChatMutes;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,7 +16,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Table chat mutes: the players whose chat you don't want to see, at any table. The chat itself
- * goes over the table socket ({@code /ws}). Changes answer with the whole muted list.
+ * goes over the table socket ({@code /ws}). Changes answer with the whole muted list. The mutes
+ * are chat-starter's {@link ChatMutes}; its own endpoint is off ({@code chat.web: false}) so these
+ * answers keep the game's avatar type.
  */
 @RestController
 @RequestMapping("/api/chat/mutes")
@@ -37,7 +40,7 @@ public class ChatController {
     @GetMapping("/search")
     public List<MuteSearchResultResponse> search(@AuthenticationPrincipal Jwt jwt, @RequestParam String q) {
         return mutes.search(userId(jwt), q).stream()
-                .map(f -> new MuteSearchResultResponse(f.username(), f.avatar(), f.muted()))
+                .map(f -> new MuteSearchResultResponse(f.username(), avatar(f.avatar()), f.muted()))
                 .toList();
     }
 
@@ -59,8 +62,12 @@ public class ChatController {
 
     private List<MutedPlayerResponse> muted(UUID me) {
         return mutes.list(me).stream()
-                .map(m -> new MutedPlayerResponse(m.username(), m.avatar(), m.mutedAt()))
+                .map(m -> new MutedPlayerResponse(m.username(), avatar(m.avatar()), m.mutedAt()))
                 .toList();
+    }
+
+    private static Avatar avatar(String value) {
+        return value == null ? null : Avatar.valueOf(value);
     }
 
     private static UUID userId(Jwt jwt) {
