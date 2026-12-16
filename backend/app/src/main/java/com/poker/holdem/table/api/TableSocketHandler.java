@@ -10,6 +10,7 @@ import com.poker.holdem.table.LeaseLostException;
 import com.poker.holdem.table.TableUnavailableException;
 import com.poker.holdem.table.bus.TableBus;
 import com.poker.holdem.table.practice.PracticeRoutes;
+import io.github.sanathupadhya.webbasics.NotAllowedException;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -164,8 +165,8 @@ public class TableSocketHandler extends TextWebSocketHandler {
                 }
                 default -> sendError(viewer, tableId, commandId, "Unknown message type: " + type);
             }
-        } catch (IllegalActionException | NoSuchElementException | IllegalArgumentException | LeaseLostException
-                 | TableUnavailableException e) {
+        } catch (IllegalActionException | NotAllowedException | NoSuchElementException | IllegalArgumentException
+                 | LeaseLostException | TableUnavailableException e) {
             sendError(viewer, tableId, commandId, e.getMessage());
         }
     }

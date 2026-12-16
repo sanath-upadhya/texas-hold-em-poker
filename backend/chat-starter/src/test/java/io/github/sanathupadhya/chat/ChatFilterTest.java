@@ -1,4 +1,4 @@
-package com.poker.holdem.chat;
+package io.github.sanathupadhya.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,7 +33,7 @@ class ChatFilterTest {
 
     @Test
     void cleanTurnsLineBreaksIntoSpacesAndTrims() {
-        assertThat(TableChat.clean("  hi\nthere\t\u0007 ")).isEqualTo("hi there");
-        assertThat(TableChat.clean(null)).isEmpty();
+        assertThat(Chat.clean("  hi\nthere\t\u0007 ")).isEqualTo("hi there");
+        assertThat(Chat.clean(null)).isEmpty();
     }
 }

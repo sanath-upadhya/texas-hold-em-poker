@@ -95,6 +95,10 @@
             <artifactId>auth-starter</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.github.sanath-upadhya</groupId>
+            <artifactId>chat-starter</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>

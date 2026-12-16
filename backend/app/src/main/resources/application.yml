@@ -81,6 +81,25 @@ module-migrations:
     # module's V1), so auth-starter's own V1 is skipped.
     auth:
       baseline-version: 1
+    # The chat tables came with the app's V24 (V41 made them match the module's V1), so
+    # chat-starter's own V1 is skipped.
+    chat:
+      baseline-version: 1
+
+# Table chat (chat-starter): chat at public and private tables (not practice). Seated players
+# write, everyone watching reads. A message has at most max-length characters; a player sends at
+# most burst-messages per burst-window. Opening a table shows up to history-size messages from the
+# last history-window. Messages are deleted after retention. A player mutes at most max-mutes.
+chat:
+  max-length: 200
+  burst-messages: 5
+  burst-window: 10s
+  history-size: 50
+  history-window: 2h
+  retention: 7d
+  max-mutes: 500
+  # The game serves /api/chat/mutes itself (chat/api/ChatController) with its avatar type.
+  web: false
 
 # Sign-in (auth-starter): tokens, login and the failed-login limit.
 auth:
@@ -209,18 +228,6 @@ app:
     # The app's friends check (friends.poll-interval) keeps an open app online.
     online-window: 2m
     last-seen-interval: 1m
-  table-chat:
-    # Chat at public and private tables (not practice). Seated players write, everyone watching
-    # reads. A message has at most max-length characters; a player sends at most burst-messages
-    # per burst-window. Opening a table shows up to history-size messages from the last
-    # history-window. Messages are deleted after retention. A player mutes at most max-mutes.
-    max-length: 200
-    burst-messages: 5
-    burst-window: 10s
-    history-size: 50
-    history-window: 2h
-    retention: 7d
-    max-mutes: 500
   practice:
     # Practice tables: one player against up to max-bots bots, everyone starting with
     # starting-big-blinds of free practice chips. A table closes after idle-close-after with

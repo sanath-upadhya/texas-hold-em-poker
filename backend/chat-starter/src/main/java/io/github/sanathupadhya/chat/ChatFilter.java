@@ -1,4 +1,4 @@
-package com.poker.holdem.chat;
+package io.github.sanathupadhya.chat;
 
 import java.util.List;
 import java.util.regex.Matcher;

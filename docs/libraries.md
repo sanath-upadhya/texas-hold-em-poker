@@ -10,6 +10,7 @@ project needs no token to add them.
 | `io.github.sanath-upadhya:user-directory` | Maven Central | The contract feature modules use to see accounts: `UserDirectory` (your app implements it over its own users) and `AccountDeletedEvent` (publish it when an account is deleted; modules remove their rows). Plain Java |
 | `io.github.sanath-upadhya:friends-starter` | Maven Central | Spring Boot starter: friend requests by username, friends list, search, limits, a REST API at `/api/friends` and its own table; accounts from your `UserDirectory`, online status from an optional `FriendPresence` |
 | `io.github.sanath-upadhya:auth-starter` | Maven Central | Spring Boot starter: sign-in with signed access tokens (JWT), login by username or email with a failed-login limit (in memory or Valkey), tokens of deleted or locked accounts refused on every request, roles read fresh each time; accounts from your `AuthAccounts` |
+| `io.github.sanath-upadhya:chat-starter` | Maven Central | Spring Boot starter: chat in rooms you name (a table, a match, a group), swear-word masking, a slow-down limit, recent history, old messages deleted, and mutes with a REST API at `/api/chat/mutes`; its own tables; who may write is yours to decide (`ChatRoomAccess`) |
 | `io.github.sanath-upadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
 | `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
@@ -170,6 +171,37 @@ email, password, details)`: `details` is a string map kept with the sign-up and 
 account's transaction). For that, set `auth.web: false` and call `SignUps` and `PasswordResets`
 from your own controller (the game does this, to add the Terms and invite codes and answer with its
 full user). Publish an `AccountDeletedEvent` when an account goes and its resets go with it.
+
+#### Chat
+
+Add `chat-starter` (it brings `user-directory`, `web-basics-starter` and
+`module-migrations-starter`) and give it your accounts as a `UserDirectory` bean. It creates its
+`chat_messages` and `chat_mutes` tables on start (history `flyway_chat_history`). A room is any
+key you choose, up to 64 characters (the game uses each table's id). `Chat.send(room, userId,
+text)` cleans the text, masks swear words, refuses empty or too long messages
+(`IllegalArgumentException`) and a player writing too fast (`NotAllowedException`), and returns the
+message with the sender's name and avatar; `Chat.recent(room)` gives the latest ones, oldest first,
+deleted accounts as "Deleted player". Delivering messages live is yours (WebSocket, SSE, polling).
+A `ChatRoomAccess` bean decides who may write in a room (throw to refuse); without one, every
+signed-in account may.
+
+Mutes (`ChatMutes`) are a list per player of whose messages they don't want to see; hiding them is
+up to your frontend, so the muted player isn't told. The REST API (`GET /api/chat/mutes`,
+`/search?q=`, `PUT`/`DELETE /{username}`) takes the user id from the principal's name like
+`friends-starter`. Publish an `AccountDeletedEvent` when an account goes and its mutes go with it.
+Old messages are deleted every hour (with `@EnableScheduling`).
+
+```yaml
+chat:
+  max-length: 200        # characters per message (at most 500)
+  burst-messages: 5      # a player sends at most this many ...
+  burst-window: 10s      # ... in this window (counted per server)
+  history-size: 50       # Chat.recent returns at most this many ...
+  history-window: 2h     # ... from this far back
+  retention: 7d          # then they're deleted
+  max-mutes: 500
+  web: true              # false = no mutes REST API, use the ChatMutes bean yourself
+```
 
 ### Frontend
 

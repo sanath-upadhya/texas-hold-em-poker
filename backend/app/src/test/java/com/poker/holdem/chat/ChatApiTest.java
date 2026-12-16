@@ -18,6 +18,8 @@ import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.PokerTableRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.support.ApiTestBase;
+import io.github.sanathupadhya.chat.ChatMutes;
+import io.github.sanathupadhya.webbasics.NotAllowedException;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -103,7 +105,7 @@ class ChatApiTest extends ApiTestBase {
             chat.send(tableId, aliceId, "spam " + i);
         }
         assertThatThrownBy(() -> chat.send(tableId, aliceId, "one more"))
-                .isInstanceOf(IllegalActionException.class).hasMessageStartingWith("Slow down");
+                .isInstanceOf(NotAllowedException.class).hasMessageStartingWith("Slow down");
         clock.advance(chat.properties().burstWindow());
         chat.send(tableId, aliceId, "ok now");
     }
@@ -230,7 +232,7 @@ class ChatApiTest extends ApiTestBase {
     }
 
     private int count() {
-        return jdbc.sql("SELECT count(*) FROM table_chat_messages WHERE table_id = :t").param("t", tableId)
+        return jdbc.sql("SELECT count(*) FROM chat_messages WHERE room = :t").param("t", Long.toString(tableId))
                 .query(Integer.class).single();
     }
 
