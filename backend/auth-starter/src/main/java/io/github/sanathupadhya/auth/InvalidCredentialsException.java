@@ -1,9 +1,6 @@
-package com.poker.holdem.auth;
+package io.github.sanathupadhya.auth;
 
-/**
- * Login failed. Deliberately doesn't say whether the user or the password was wrong. Mapped to
- * HTTP 401.
- */
+/** Login failed. Deliberately doesn't say whether the user or the password was wrong (401). */
 public class InvalidCredentialsException extends RuntimeException {
 
     public InvalidCredentialsException() {

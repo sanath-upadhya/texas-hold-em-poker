@@ -14,6 +14,7 @@ import com.poker.holdem.auth.registration.RegistrationService;
 import com.poker.holdem.auth.reset.PasswordResetService;
 import com.poker.holdem.invites.InviteBonuses;
 import com.poker.holdem.invites.IpHasher;
+import io.github.sanathupadhya.auth.LoginService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,13 +31,15 @@ public class AuthController {
     private final AuthService authService;
     private final RegistrationService registrationService;
     private final PasswordResetService passwordResetService;
+    private final LoginService loginService;
     private final InviteBonuses inviteBonuses;
     private final IpHasher ipHasher;
 
     public AuthController(AuthService authService, RegistrationService registrationService,
-                          PasswordResetService passwordResetService, InviteBonuses inviteBonuses,
-                          IpHasher ipHasher) {
+                          PasswordResetService passwordResetService, LoginService loginService,
+                          InviteBonuses inviteBonuses, IpHasher ipHasher) {
         this.authService = authService;
+        this.loginService = loginService;
         this.registrationService = registrationService;
         this.passwordResetService = passwordResetService;
         this.inviteBonuses = inviteBonuses;
@@ -91,11 +94,13 @@ public class AuthController {
 
     /**
      * 429 with {@code retryAfterSeconds} after too many failed logins for the account or from this
-     * address ({@code app.login-limit}).
+     * address ({@code auth.login-limit}). The checks are auth-starter's {@link LoginService}; the
+     * answer carries the game's {@code UserResponse} (so the starter's own login endpoint is off).
      */
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        AuthResponse response = authService.login(request, http.getRemoteAddr());
+        AuthResponse response = authService.signedIn(
+                loginService.login(request.login(), request.password(), http.getRemoteAddr()));
         // For the invite bonus: a later sign-up from the same address as its inviter is held.
         inviteBonuses.rememberLogin(response.user().id(), ipHasher.hash(http.getRemoteAddr()));
         return response;

@@ -1,4 +1,4 @@
-package com.poker.holdem.auth.limit;
+package io.github.sanathupadhya.auth.limit;
 
 import java.time.Duration;
 
@@ -7,7 +7,7 @@ public interface FailureCounter extends AutoCloseable {
 
     /** The key's failures in its current window, and how long until that window ends. */
     record Count(long failures, Duration remaining) {
-        static final Count NONE = new Count(0, Duration.ZERO);
+        public static final Count NONE = new Count(0, Duration.ZERO);
     }
 
     Count get(String key);

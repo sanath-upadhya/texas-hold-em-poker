@@ -1,14 +1,10 @@
 package com.poker.holdem.config;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.poker.holdem.friends.Presence;
-import com.poker.holdem.persistence.repository.UserRepository;
+import io.github.sanathupadhya.auth.AccountJwtConverter;
 import io.github.sanathupadhya.webbasics.RequestLoggingFilter;
 import io.github.sanathupadhya.webbasics.RequestUserResolver;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,14 +14,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -38,16 +26,15 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * Stateless API security: every request outside {@code /api/auth/**} must carry a valid
  * {@code Authorization: Bearer <jwt>} header. No server-side sessions are created. Staff paths
  * also need a role ({@code /api/analytics/**}: Analytics or Admin, {@code /api/admin/**}: Admin).
+ * Tokens, their decoder, the password encoder and the account check per request come from
+ * auth-starter ({@code auth.*}, accounts from {@code user/UserAuthAccounts}).
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({AuthProperties.class, CorsProperties.class})
+@EnableConfigurationProperties({SignupProperties.class, CorsProperties.class})
 public class SecurityConfig {
 
-    /** Value of the {@code iss} claim; tokens from anywhere else are rejected. */
-    public static final String TOKEN_ISSUER = "holdem";
-
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, UserRepository users, Presence presence,
+    SecurityFilterChain apiSecurity(HttpSecurity http, AccountJwtConverter accounts, Presence presence,
             RequestLoggingFilter requestLog) throws Exception {
         http
                 // CSRF attacks rely on cookies being sent automatically; bearer tokens aren't.
@@ -71,12 +58,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/ws").permitAll()
                         .requestMatchers("/error").permitAll()
                         // Staff pages: the role is read from the database on every request
-                        // (AccountAuthenticationConverter). Others get 403.
+                        // (AccountJwtConverter, UserAuthAccounts). Others get 403.
                         .requestMatchers("/api/analytics/**").hasRole("ANALYTICS")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
-                        .jwtAuthenticationConverter(new AccountAuthenticationConverter(users))))
+                        .jwtAuthenticationConverter(accounts)))
                 // One log line per request; inside the chain so it sees the user and 401/403s.
                 .addFilterAfter(requestLog, SecurityContextHolderFilter.class)
                 // Friends see a player online while they use the app.
@@ -97,26 +84,6 @@ public class SecurityConfig {
         };
     }
 
-    /** BCrypt by default; stored hashes are prefixed (e.g. {@code {bcrypt}}) so the algorithm can change later. */
-    @Bean
-    PasswordEncoder passwordEncoder() {
-        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
-    }
-
-    @Bean
-    JwtEncoder jwtEncoder(AuthProperties props) {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(signingKey(props)));
-    }
-
-    @Bean
-    JwtDecoder jwtDecoder(AuthProperties props) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(signingKey(props))
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(TOKEN_ISSUER));
-        return decoder;
-    }
-
     @Bean
     CorsConfigurationSource corsConfigurationSource(CorsProperties props) {
         CorsConfiguration config = new CorsConfiguration();
@@ -126,9 +93,5 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
         return source;
-    }
-
-    private static SecretKey signingKey(AuthProperties props) {
-        return new SecretKeySpec(props.jwtSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 }

@@ -68,6 +68,11 @@ behaves. The modules live here, next to the game, and are published from here by
   limits and `/api/friends`, with its own `friendships` migration and accounts from `UserDirectory`.
   The game only supplies online status through the starter's `FriendPresence` (`friends/Presence`:
   last seen and which table a friend is at), since the tables also use last-seen times.
+  `backend/auth-starter/` is sign-in: access tokens (signing, checking, the issuer), login by
+  username or email with the failed-login limit, the password encoder, and a check on every signed-in
+  request that the account still exists and isn't locked, with its roles read fresh. The game gives
+  it accounts (`user/UserAuthAccounts`) and keeps its own login answer (`auth/AuthController`, with
+  the full user), sign-up and password reset, which move to the starter next.
   `cd backend && ./mvnw test` builds and tests every module; tests run with the module's folder as
   the working directory, so paths like `../../training/fixtures` start from `backend/app`.
 - **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
@@ -81,7 +86,7 @@ behaves. The modules live here, next to the game, and are published from here by
   `@sanath-upadhya/friends` has the friends screens over `friends-starter`'s API; the game plugs in
   its avatars, table words and Join through `FriendsProvider` (`src/features/friends/gameFriends.ts`).
 
-Planned order from here: auth and chat.
+Planned order from here: the rest of auth (sign-up and password reset, then the login screens package), then chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 

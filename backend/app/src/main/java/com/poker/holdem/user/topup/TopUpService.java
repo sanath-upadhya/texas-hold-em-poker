@@ -1,6 +1,6 @@
 package com.poker.holdem.user.topup;
 
-import com.poker.holdem.auth.InvalidCredentialsException;
+import io.github.sanathupadhya.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;

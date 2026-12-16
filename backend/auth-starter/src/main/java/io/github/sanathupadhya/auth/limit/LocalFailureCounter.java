@@ -1,4 +1,4 @@
-package com.poker.holdem.auth.limit;
+package io.github.sanathupadhya.auth.limit;
 
 import java.time.Clock;
 import java.time.Duration;

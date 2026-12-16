@@ -1,10 +1,8 @@
 package com.poker.holdem.auth;
 
 import com.poker.holdem.auth.dto.AuthResponse;
-import com.poker.holdem.auth.dto.LoginRequest;
 import com.poker.holdem.auth.dto.UserResponse;
-import com.poker.holdem.auth.limit.LoginLimiter;
-import com.poker.holdem.config.AuthProperties;
+import com.poker.holdem.config.SignupProperties;
 import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
@@ -12,16 +10,18 @@ import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
+import io.github.sanathupadhya.auth.AccountLockedException;
+import io.github.sanathupadhya.auth.AuthProperties;
+import io.github.sanathupadhya.auth.InvalidCredentialsException;
+import io.github.sanathupadhya.auth.SignedIn;
 import io.github.sanathupadhya.webbasics.ConflictException;
 import io.github.sanathupadhya.webbasics.LogValues;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,32 +30,19 @@ public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
-    /** BCrypt ignores everything after 72 bytes, so longer passwords are refused. */
-    static final int MAX_PASSWORD_BYTES = 72;
-
     private final UserRepository users;
     private final ChipTransactionRepository transactions;
-    private final PasswordEncoder passwordEncoder;
     private final TokenService tokens;
-    private final AuthProperties props;
-    private final LoginLimiter loginLimiter;
+    private final SignupProperties props;
+    private final AuthProperties auth;
 
-    /**
-     * Hash compared against when the user doesn't exist, so a login for an unknown user takes as
-     * long as one with a wrong password and response times don't reveal which usernames exist.
-     */
-    private final String dummyHash;
-
-    public AuthService(UserRepository users, ChipTransactionRepository transactions,
-                       PasswordEncoder passwordEncoder, TokenService tokens, AuthProperties props,
-                       LoginLimiter loginLimiter) {
+    public AuthService(UserRepository users, ChipTransactionRepository transactions, TokenService tokens,
+                       SignupProperties props, AuthProperties auth) {
         this.users = users;
         this.transactions = transactions;
-        this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
         this.props = props;
-        this.loginLimiter = loginLimiter;
-        this.dummyHash = passwordEncoder.encode("timing-equalisation-dummy-password");
+        this.auth = auth;
     }
 
     /** Throws 409 if the username or email already belongs to an account. */
@@ -103,47 +90,14 @@ public class AuthService {
     }
 
     /**
-     * Logs in by username or email. Too many failures for the account or from {@code ip} answer 429
-     * before the password is checked ({@link LoginLimiter}).
+     * The login answer for an account auth-starter's {@code LoginService} just signed in: its token
+     * plus the account as {@link UserResponse}.
      */
     @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest request, String ip) {
-        String login = request.login().trim();
-        // Usernames can't contain '@', so this tells the two apart.
-        Optional<UserEntity> user = login.contains("@")
-                ? users.findByEmailIgnoreCase(login)
-                : users.findByUsernameIgnoreCase(login);
-        String limitKey = LoginLimiter.accountKey(user.map(u -> u.getId().toString()).orElse(null), login);
-        loginLimiter.check(limitKey, LogValues.loginName(login), ip);
-
-        if (passwordBytes(request.password()) > MAX_PASSWORD_BYTES) {
-            log.info("Login failed: login={} reason=password-too-long", LogValues.loginName(login));
-            AppMetrics.login("password_too_long");
-            loginLimiter.recordFailure(limitKey, ip);
-            throw new InvalidCredentialsException();
-        }
-        if (user.isEmpty()) {
-            passwordEncoder.matches(request.password(), dummyHash);
-            log.info("Login failed: login={} reason=unknown-user", LogValues.loginName(login));
-            AppMetrics.login("unknown_user");
-            loginLimiter.recordFailure(limitKey, ip);
-            throw new InvalidCredentialsException();
-        }
-        if (!passwordEncoder.matches(request.password(), user.get().getPasswordHash())) {
-            log.info("Login failed: user={} reason=wrong-password", user.get().getUsername());
-            AppMetrics.login("wrong_password");
-            loginLimiter.recordFailure(limitKey, ip);
-            throw new InvalidCredentialsException();
-        }
-        loginLimiter.recordSuccess(limitKey);
-        if (user.get().getLockedAt() != null) {
-            log.info("Login refused: user={} reason=locked", user.get().getUsername());
-            AppMetrics.login("locked");
-            throw new AccountLockedException();
-        }
-        log.info("Login: user={}", user.get().getUsername());
-        AppMetrics.login("success");
-        return authResponse(user.get());
+    public AuthResponse signedIn(SignedIn in) {
+        UserEntity user = users.findById(UUID.fromString(in.account().id()))
+                .orElseThrow(InvalidCredentialsException::new);
+        return AuthResponse.bearer(in.accessToken(), in.expiresIn(), UserResponse.from(user));
     }
 
     /**
@@ -151,11 +105,11 @@ public class AuthService {
      * if the account no longer exists, 403 (password unchanged) if an admin locked it.
      */
     @Transactional
-    public AuthResponse resetPassword(java.util.UUID userId, String passwordHash) {
+    public AuthResponse resetPassword(UUID userId, String passwordHash) {
         UserEntity user = users.findById(userId).orElseThrow(InvalidCredentialsException::new);
         if (user.getLockedAt() != null) {
             log.info("Password reset refused: user={} reason=locked", user.getUsername());
-            throw new AccountLockedException();
+            throw new AccountLockedException(auth.lockedMessage());
         }
         user.setPasswordHash(passwordHash);
         users.saveAndFlush(user);
@@ -165,9 +119,5 @@ public class AuthService {
 
     private AuthResponse authResponse(UserEntity user) {
         return AuthResponse.bearer(tokens.issue(user), tokens.ttlSeconds(), UserResponse.from(user));
-    }
-
-    static int passwordBytes(String password) {
-        return password.getBytes(StandardCharsets.UTF_8).length;
     }
 }

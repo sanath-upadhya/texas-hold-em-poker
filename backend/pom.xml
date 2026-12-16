@@ -58,6 +58,7 @@
         <module>user-directory</module>
         <module>module-migrations-starter</module>
         <module>friends-starter</module>
+        <module>auth-starter</module>
         <module>app</module>
     </modules>
 
@@ -98,6 +99,11 @@
             <dependency>
                 <groupId>io.github.sanath-upadhya</groupId>
                 <artifactId>friends-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.sanath-upadhya</groupId>
+                <artifactId>auth-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

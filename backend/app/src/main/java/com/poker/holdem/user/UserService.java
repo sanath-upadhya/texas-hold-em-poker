@@ -1,6 +1,6 @@
 package com.poker.holdem.user;
 
-import com.poker.holdem.auth.InvalidCredentialsException;
+import io.github.sanathupadhya.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.persistence.entity.Avatar;
