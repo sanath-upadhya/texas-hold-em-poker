@@ -8,6 +8,7 @@ project needs no token to add them.
 | `io.github.sanath-upadhya:holdem-engine` | Maven Central | Texas Hold'em rules as plain Java, no dependencies: cards, the hand evaluator, `TableEngine` (commands in, events out, deterministic), side pots |
 | `io.github.sanath-upadhya:web-basics-starter` | Maven Central | Spring Boot starter: RFC 9457 problem-details errors, a request log with request ids, `LogValues` masking, a UTC `Clock` bean |
 | `io.github.sanath-upadhya:user-directory` | Maven Central | The contract feature modules use to see accounts: `UserDirectory` (your app implements it over its own users) and `AccountDeletedEvent` (publish it when an account is deleted; modules remove their rows). Plain Java |
+| `io.github.sanath-upadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
 | `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
 
