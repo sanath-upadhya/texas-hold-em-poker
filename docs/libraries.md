@@ -16,6 +16,7 @@ project needs no token to add them.
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
 | `@sanath-upadhya/friends` | npmjs.com | The friends screens for `friends-starter`: friends card (add by username, requests, online status), friends online, requests notice; your avatar and words through `FriendsProvider` |
 | `@sanath-upadhya/app-shell` | npmjs.com | Page frame for React Router: header tabs (per screen size) with count badges, profile link, footer with social and page links; your logo, tabs and links as props |
+| `@sanath-upadhya/chat` | npmjs.com | The chat screens for `chat-starter`: chat panel and phone sheet with quick messages, a strip with unread count, speech bubbles, muting from a name, a muted players card with search; chat state helpers in `core`; your avatar and words through `ChatProvider` |
 
 They are licensed MIT (each module folder has its `LICENSE`). They live in this repository next to
 the game (`backend/<module>/`, `frontend/packages/<name>/`, see [Architecture › Modules](architecture.md#modules)),
@@ -229,7 +230,9 @@ Override any token (`--color-accent`, ...) in your own `@theme` block. `/core` e
 
 The screens over the starters: `@sanath-upadhya/friends` (friends card, friends online, requests
 notice) and `@sanath-upadhya/auth` (sign in, sign-up with the emailed code, forgot password, the
-`RequireAuth`/`GuestOnly` guards and a session store). Each package's README shows its setup: for
+`RequireAuth`/`GuestOnly` guards and a session store) and `@sanath-upadhya/chat` (chat panel, phone
+sheet and strip, speech bubbles, muting and a muted players card; you deliver the messages and keep
+them with its `core` helpers). Each package's README shows its setup: for
 auth, an `AuthProvider` with `createAuthApi(yourFetch)`, `createAuthStore(browserTokenStorage(...))`,
 your layout and words; extra sign-up fields go in through `RegisterPage`'s props.
 
@@ -280,7 +283,7 @@ still build.
    that exists. From a clean checkout of `master` (Node isn't needed on the computer):
    ```bash
    docker run --rm -it -v "$PWD/frontend":/app -w /app node:26.13.1-alpine sh -c \
-     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards && npm publish -w packages/app-shell && npm publish -w packages/friends && npm publish -w packages/auth"
+     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards && npm publish -w packages/app-shell && npm publish -w packages/friends && npm publish -w packages/auth && npm publish -w packages/chat"
    ```
    That publishes the placeholder `0.1.0`; the first tag (`libs-v1.0.0`) follows it.
 3. On npmjs.com, each package › Settings › Trusted publishing › GitHub Actions: user

@@ -102,7 +102,13 @@ behaves. The modules live here, next to the game, and are published from here by
   screens: `features/auth/LoginPage.tsx` (account-deleted and invite notices) and `RegisterPage.tsx`
   (inviter banner, invite code, Terms checkbox).
 
-Planned order from here: the chat screens as `@sanath-upadhya/chat`.
+  `@sanath-upadhya/chat` has the chat screens (panel, phone sheet and strip, speech bubbles, mutes)
+  and the chat state helpers; the game feeds it from the table socket (`src/core/table/chat.ts`:
+  socket messages, joins and leaves as notices) and gives it the table words and quick messages
+  (`src/features/chat/gameChat.ts`); the profile's Table chat card keeps its on/off switch around
+  the package's `MutedPlayers`.
+
+With chat, every planned module is split out; nothing is published until the first `libs-v*` tag.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 

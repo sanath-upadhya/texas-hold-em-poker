@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seat } from '../../test/tableFixtures';
-import {
-  BUBBLE_MS,
-  addDealerLines,
-  bubbles,
-  emptyChat,
-  mutedSet,
-  reduceChat,
-  seatChanges,
-  unreadCount,
-} from './chat';
+import { emptyChat, notice, withNotices } from '@sanath-upadhya/chat/core';
+import { reduceChat, seatChanges } from './chat';
 import type { ChatMessage } from './messages';
 
 const msg = (id: number, username: string, text: string, sentAt = `2026-12-05T18:0${id}:00Z`) =>
@@ -30,19 +22,14 @@ describe('table chat state', () => {
     expect(chat.lines[1]).toMatchObject({ receivedAt: 2000 });
   });
 
-  it('keeps dealer lines and new messages when the history comes again after a reconnect', () => {
+  it('keeps joins and leaves and new messages when the history comes again after a reconnect', () => {
     let chat = reduceChat(
       emptyChat,
       { type: 'chatHistory', tableId: 1, maxLength: 200, messages: [msg(1, 'bob', 'hi')] },
       0,
     );
-    chat = addDealerLines(chat, [
-      {
-        kind: 'dealer',
-        id: 'd1',
-        text: 'carol joined the table',
-        at: Date.parse('2026-12-05T18:01:30Z'),
-      },
+    chat = withNotices(chat, [
+      notice('carol joined the table', Date.parse('2026-12-05T18:01:30Z')),
     ]);
     chat = reduceChat(
       chat,
@@ -65,30 +52,5 @@ describe('table chat state', () => {
       'carol joined the table',
       'bob left the table',
     ]);
-  });
-
-  it('shows a bubble for a fresh live message, not for muted players', () => {
-    let chat = reduceChat(
-      emptyChat,
-      { type: 'chat', tableId: 1, message: msg(1, 'bob', 'gg') },
-      1000,
-    );
-    chat = reduceChat(chat, { type: 'chat', tableId: 1, message: msg(2, 'Carol', 'ty') }, 1000);
-    const muted = mutedSet(['carol']);
-    expect([...bubbles(chat, muted, 1000 + BUBBLE_MS)]).toEqual([['bob', 'gg']]);
-    expect(bubbles(chat, muted, 1001 + BUBBLE_MS).size).toBe(0);
-  });
-
-  it('counts unread messages from others that are not muted', () => {
-    let chat = reduceChat(
-      emptyChat,
-      { type: 'chat', tableId: 1, message: msg(1, 'bob', 'a') },
-      100,
-    );
-    chat = reduceChat(chat, { type: 'chat', tableId: 1, message: msg(2, 'alice', 'b') }, 200);
-    chat = reduceChat(chat, { type: 'chat', tableId: 1, message: msg(3, 'carol', 'c') }, 300);
-    chat = reduceChat(chat, { type: 'chat', tableId: 1, message: msg(4, 'bob', 'd') }, 400);
-    expect(unreadCount(chat, 150, mutedSet(['carol']), 'alice')).toBe(1);
-    expect(unreadCount(chat, 0, mutedSet([]), 'alice')).toBe(3);
   });
 });

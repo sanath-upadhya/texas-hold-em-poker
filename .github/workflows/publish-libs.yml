@@ -4,7 +4,7 @@ name: Publish libraries
 #   Maven Central  io.github.sanath-upadhya:holdem-engine, web-basics-starter, user-directory,
 #                  module-migrations-starter, friends-starter, auth-starter, chat-starter (+ holdem-parent)
 #   npmjs.com      @sanath-upadhya/ui, @sanath-upadhya/playing-cards, @sanath-upadhya/app-shell,
-#                  @sanath-upadhya/friends, @sanath-upadhya/auth
+#                  @sanath-upadhya/friends, @sanath-upadhya/auth, @sanath-upadhya/chat
 # Only for a tag libs-vMAJOR.MINOR.PATCH on a master commit (for example libs-v1.0.0). Every
 # module gets the tag's version; the versions in the repo (0.1.0-SNAPSHOT, 0.1.0) are never
 # published as they are. These tags don't start with "v", so they never build the game's images

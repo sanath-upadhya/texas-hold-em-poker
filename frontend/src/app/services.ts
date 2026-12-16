@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
+import { createChatMutesApi, type ChatMutesApi } from '@sanath-upadhya/chat';
 import { createFriendsApi, type FriendsApi } from '@sanath-upadhya/friends';
 import { createApiClient } from '../core/api/client';
 import { createEndpoints, type Endpoints } from '../core/api/endpoints';
@@ -30,6 +31,8 @@ export interface Services {
   authApi: AuthApi<UserResponse>;
   /** Friends (friends-starter's `/api/friends`), for `@sanath-upadhya/friends`. */
   friends: FriendsApi;
+  /** Chat mutes (chat-starter's `/api/chat/mutes`), for `@sanath-upadhya/chat`. */
+  chatMutes: ChatMutesApi;
   queryClient: QueryClient;
   /** Live table updates over one WebSocket. */
   tables: TableConnection;
@@ -72,6 +75,7 @@ export function createServices(storage: TokenStorage = browserTokenStorage): Ser
     api,
     authApi: createGameAuthApi(api),
     friends: createFriendsApi(client),
+    chatMutes: createChatMutesApi(client),
     queryClient,
     tables,
     tour,
