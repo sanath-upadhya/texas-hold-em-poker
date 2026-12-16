@@ -1881,23 +1881,29 @@ export interface components {
     FriendRequestRequest: {
       username: string;
     };
+    ActivityResponse: {
+      kind: string;
+      /** Format: int64 */
+      placeId: number | null;
+      placeName: string | null;
+    };
     FriendRequestResponse: {
       /** Format: int64 */
       id: number;
       username: string;
-      avatar: components['schemas']['Avatar'];
+      avatar: string | null;
       /** Format: date-time */
       sentAt: string;
     };
     FriendResponse: {
       username: string;
-      avatar: components['schemas']['Avatar'];
+      avatar: string | null;
       /** Format: date-time */
       since: string;
       online: boolean;
       /** Format: date-time */
       lastSeenAt: string | null;
-      playing: components['schemas']['PlayingResponse'];
+      activity: components['schemas']['ActivityResponse'];
     };
     FriendsResponse: {
       /** Format: int64 */
@@ -1905,13 +1911,6 @@ export interface components {
       friends: components['schemas']['FriendResponse'][];
       received: components['schemas']['FriendRequestResponse'][];
       sent: components['schemas']['FriendRequestResponse'][];
-    };
-    PlayingResponse: {
-      /** @enum {string} */
-      kind: 'PUBLIC' | 'PRIVATE' | 'PRACTICE';
-      /** Format: int64 */
-      tableId: number | null;
-      tableName: string | null;
     };
     RegisterRequest: {
       username: string;
@@ -2601,7 +2600,7 @@ export interface components {
     };
     FoundPlayerResponse: {
       username: string;
-      avatar: components['schemas']['Avatar'];
+      avatar: string | null;
       /** @enum {string} */
       relation: 'NONE' | 'FRIEND' | 'REQUEST_SENT' | 'REQUEST_RECEIVED';
     };

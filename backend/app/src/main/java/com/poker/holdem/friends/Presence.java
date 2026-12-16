@@ -1,5 +1,9 @@
 package com.poker.holdem.friends;
 
+import io.github.sanathupadhya.friends.FriendActivity;
+import io.github.sanathupadhya.friends.FriendPresence;
+import io.github.sanathupadhya.friends.FriendProperties;
+import io.github.sanathupadhya.friends.FriendStatus;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -11,41 +15,41 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * Whether players are online, for their friends. Every signed-in request and every message on the
+ * Whether players are online, for their friends (the friends-starter's {@link FriendPresence}). Every signed-in request and every message on the
  * table socket (its ping comes every 25 s) {@link #touch touches} the player, which writes
- * {@code users.last_seen_at} at most once per {@code app.friends.last-seen-interval}; a player seen
+ * {@code users.last_seen_at} at most once per {@code app.presence.last-seen-interval}; a player seen
  * within {@code online-window} is online. A player seen that recently with a seat at an open table
  * or a running practice table is playing, which counts as online too. A seat alone is not
  * enough: a player who closed the tab stays seated (and sitting in) until they leave. Private tables are never named. A player who chose
  * "Appear offline" is offline, last seen no later than when they turned it on.
  */
 @Service
-public class Presence {
+@EnableConfigurationProperties(PresenceProperties.class)
+public class Presence implements FriendPresence {
 
     private static final Logger log = LoggerFactory.getLogger(Presence.class);
     /** Past this many remembered writes, the stale ones are dropped. */
     private static final int MAX_REMEMBERED = 10_000;
 
+    /**
+     * Where a player is playing, the {@link FriendActivity#kind()} the frontend reads; the table id
+     * and name only for public tables.
+     */
     public enum Kind { PUBLIC, PRIVATE, PRACTICE }
-
-    /** Where a player is playing; table id and name only for public tables. */
-    public record Playing(Kind kind, Long tableId, String tableName) {}
-
-    public record Status(boolean online, Instant lastSeenAt, Playing playing) {
-        public static final Status OFFLINE = new Status(false, null, null);
-    }
 
     private final JdbcClient jdbc;
     private final Clock clock;
-    private final FriendProperties props;
+    private final PresenceProperties props;
     /** When this server last wrote each player's {@code last_seen_at}. */
     private final Map<UUID, Instant> written = new ConcurrentHashMap<>();
 
-    public Presence(JdbcClient jdbc, Clock clock, FriendProperties props) {
+    public Presence(JdbcClient jdbc, Clock clock, PresenceProperties props, FriendProperties friends) {
+        props.check(friends);
         this.jdbc = jdbc;
         this.clock = clock;
         this.props = props;
@@ -73,8 +77,9 @@ public class Presence {
     }
 
     /** Each of these players' status; players not found are offline. */
-    public Map<UUID, Status> of(Collection<UUID> userIds) {
-        Map<UUID, Status> result = new HashMap<>();
+    @Override
+    public Map<UUID, FriendStatus> statusOf(Collection<UUID> userIds) {
+        Map<UUID, FriendStatus> result = new HashMap<>();
         if (userIds.isEmpty()) {
             return result;
         }
@@ -103,19 +108,19 @@ public class Presence {
                         // Last seen stops when they turned it on, like any friend who went offline.
                         Instant from = hidden.toInstant().truncatedTo(ChronoUnit.SECONDS);
                         Instant shown = lastSeen == null || !lastSeen.isAfter(from) ? lastSeen : from;
-                        return Map.entry(rs.getObject("id", UUID.class), new Status(false, shown, null));
+                        return Map.entry(rs.getObject("id", UUID.class), new FriendStatus(false, shown, null));
                     }
-                    Playing playing = null;
+                    FriendActivity playing = null;
                     long tableId = rs.getLong("table_id");
                     if (!rs.wasNull()) {
                         playing = rs.getBoolean("private")
-                                ? new Playing(Kind.PRIVATE, null, null)
-                                : new Playing(Kind.PUBLIC, tableId, rs.getString("table_name"));
+                                ? new FriendActivity(Kind.PRIVATE.name(), null, null)
+                                : new FriendActivity(Kind.PUBLIC.name(), tableId, rs.getString("table_name"));
                     } else if (rs.getBoolean("practicing")) {
-                        playing = new Playing(Kind.PRACTICE, null, null);
+                        playing = new FriendActivity(Kind.PRACTICE.name(), null, null);
                     }
                     boolean online = playing != null || (lastSeen != null && lastSeen.isAfter(since));
-                    return Map.entry(rs.getObject("id", UUID.class), new Status(online, lastSeen, playing));
+                    return Map.entry(rs.getObject("id", UUID.class), new FriendStatus(online, lastSeen, playing));
                 })
                 .list().forEach(e -> result.put(e.getKey(), e.getValue()));
         return result;

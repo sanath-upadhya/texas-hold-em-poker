@@ -2,8 +2,9 @@ package com.poker.holdem.table.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.poker.holdem.friends.FriendProperties;
 import com.poker.holdem.friends.Presence;
+import com.poker.holdem.friends.PresenceProperties;
+import io.github.sanathupadhya.friends.FriendProperties;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -26,7 +27,7 @@ class TableSocketPresenceTest {
     private final List<String> sent = new ArrayList<>();
 
     private final Presence presence = new Presence(null, Clock.systemUTC(),
-            new FriendProperties(null, null, null, null, null)) {
+            new PresenceProperties(null, null), new FriendProperties(null, null, null, null)) {
         @Override
         public void touch(UUID userId) {
             touched.add(userId);

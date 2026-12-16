@@ -4,6 +4,7 @@ import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.friends.Presence;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.table.PrivateTables.PrivateTable;
+import io.github.sanathupadhya.friends.FriendStatus;
 import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -128,10 +129,10 @@ public class PrivateTableInvites {
                 .query((rs, i) -> new Row(rs.getObject("id", UUID.class), new Player(rs.getString("username"),
                         avatar(rs, "avatar"), rs.getBoolean("member"), rs.getBoolean("invited"), false)))
                 .list();
-        Map<UUID, Presence.Status> status = presence.of(rows.stream().map(Row::id).toList());
+        Map<UUID, FriendStatus> status = presence.statusOf(rows.stream().map(Row::id).toList());
         return rows.stream().map(r -> {
             Player p = r.player();
-            boolean online = status.getOrDefault(r.id(), Presence.Status.OFFLINE).online();
+            boolean online = status.getOrDefault(r.id(), FriendStatus.OFFLINE).online();
             return new Player(p.username(), p.avatar(), p.member(), p.invited(), online);
         }).toList();
     }

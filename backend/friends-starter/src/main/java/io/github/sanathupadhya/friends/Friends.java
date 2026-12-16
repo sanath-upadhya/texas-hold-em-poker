@@ -1,25 +1,27 @@
-package com.poker.holdem.friends;
+package io.github.sanathupadhya.friends;
 
-import com.poker.holdem.engine.IllegalActionException;
-import com.poker.holdem.persistence.entity.Avatar;
 import io.github.sanathupadhya.users.AccountDeletedEvent;
+import io.github.sanathupadhya.users.DirectoryUser;
+import io.github.sanathupadhya.users.UserDirectory;
 import io.github.sanathupadhya.webbasics.InvalidFieldException;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import io.github.sanathupadhya.webbasics.NotAllowedException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -28,9 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
  * someone who already asked you makes you friends at once. Declining, cancelling and removing a
  * friend delete the row and tell nobody, so either player can ask again later. Deleted accounts
  * never show (their rows are deleted with the account, {@link #forgetUser}).
+ *
+ * <p>Only the {@code friendships} table is this module's; accounts come from the app's
+ * {@link UserDirectory} and online status from its {@link FriendPresence}.
  */
-@Service
-@EnableConfigurationProperties(FriendProperties.class)
 public class Friends {
 
     private static final Logger log = LoggerFactory.getLogger(Friends.class);
@@ -42,12 +45,12 @@ public class Friends {
     /** How a player a search found stands with you. */
     public enum Relation { NONE, FRIEND, REQUEST_SENT, REQUEST_RECEIVED }
 
-    /** A friend, with whether they're online or playing ({@link Presence}). */
-    public record Friend(String username, Avatar avatar, Instant since, Presence.Status presence) {}
+    /** A friend, with whether they're online and what they're doing ({@link FriendPresence}). */
+    public record Friend(UUID id, String username, String avatar, Instant since, FriendStatus status) {}
 
-    public record Request(long id, String username, Avatar avatar, Instant sentAt) {}
+    public record Request(long id, String username, String avatar, Instant sentAt) {}
 
-    public record Found(String username, Avatar avatar, Relation relation) {}
+    public record Found(String username, String avatar, Relation relation) {}
 
     /** Everything on the friends card: friends A to Z, requests newest first. */
     public record Overview(List<Friend> friends, List<Request> received, List<Request> sent) {}
@@ -55,12 +58,15 @@ public class Friends {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final FriendProperties props;
-    private final Presence presence;
+    private final UserDirectory users;
+    private final FriendPresence presence;
 
-    public Friends(JdbcClient jdbc, Clock clock, FriendProperties props, Presence presence) {
+    public Friends(JdbcClient jdbc, Clock clock, FriendProperties props, UserDirectory users,
+                   FriendPresence presence) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.props = props;
+        this.users = users;
         this.presence = presence;
     }
 
@@ -69,38 +75,49 @@ public class Friends {
     }
 
     public Overview overview(UUID me) {
-        record Row(UUID id, String username, Avatar avatar, Instant since) {}
+        record Row(UUID other, Instant since) {}
         List<Row> rows = jdbc.sql("""
-                SELECT u.id, u.username, u.avatar, f.accepted_at
-                FROM friendships f
-                JOIN users u ON u.id = CASE WHEN f.requester_id = :me THEN f.addressee_id ELSE f.requester_id END
-                WHERE (f.requester_id = :me OR f.addressee_id = :me) AND f.status = 'ACCEPTED'
-                  AND u.deleted_at IS NULL
-                ORDER BY lower(u.username)
+                SELECT CASE WHEN requester_id = :me THEN addressee_id ELSE requester_id END AS other, accepted_at
+                FROM friendships
+                WHERE (requester_id = :me OR addressee_id = :me) AND status = 'ACCEPTED'
                 """).param("me", me)
-                .query((rs, i) -> new Row(rs.getObject("id", UUID.class), rs.getString("username"), avatar(rs),
+                .query((rs, i) -> new Row(rs.getObject("other", UUID.class),
                         rs.getTimestamp("accepted_at").toInstant()))
                 .list();
-        Map<UUID, Presence.Status> status = presence.of(rows.stream().map(Row::id).toList());
+        Map<UUID, DirectoryUser> accounts = live(rows.stream().map(Row::other));
+        Map<UUID, FriendStatus> status = accounts.isEmpty() ? Map.of() : presence.statusOf(accounts.keySet());
         List<Friend> friends = rows.stream()
-                .map(r -> new Friend(r.username(), r.avatar(), r.since(),
-                        status.getOrDefault(r.id(), Presence.Status.OFFLINE)))
+                .filter(r -> accounts.containsKey(r.other()))
+                .map(r -> {
+                    DirectoryUser u = accounts.get(r.other());
+                    return new Friend(u.id(), u.username(), u.avatar(), r.since(),
+                            status.getOrDefault(u.id(), FriendStatus.OFFLINE));
+                })
+                .sorted(Comparator.comparing((Friend f) -> f.username().toLowerCase(Locale.ROOT)))
                 .toList();
-        List<Request> received = requests("f.addressee_id = :me", "f.requester_id", me);
-        List<Request> sent = requests("f.requester_id = :me", "f.addressee_id", me);
+        List<Request> received = requests("addressee_id", "requester_id", me);
+        List<Request> sent = requests("requester_id", "addressee_id", me);
         return new Overview(friends, received, sent);
     }
 
     private List<Request> requests(String mine, String otherColumn, UUID me) {
-        return jdbc.sql("""
-                SELECT f.id, u.username, u.avatar, f.created_at
-                FROM friendships f JOIN users u ON u.id = %s
-                WHERE %s AND f.status = 'PENDING' AND u.deleted_at IS NULL
-                ORDER BY f.created_at DESC, f.id DESC
+        record Row(long id, UUID other, Instant sentAt) {}
+        List<Row> rows = jdbc.sql("""
+                SELECT id, %s AS other, created_at FROM friendships
+                WHERE %s = :me AND status = 'PENDING'
+                ORDER BY created_at DESC, id DESC
                 """.formatted(otherColumn, mine)).param("me", me)
-                .query((rs, i) -> new Request(rs.getLong("id"), rs.getString("username"), avatar(rs),
+                .query((rs, i) -> new Row(rs.getLong("id"), rs.getObject("other", UUID.class),
                         rs.getTimestamp("created_at").toInstant()))
                 .list();
+        Map<UUID, DirectoryUser> accounts = live(rows.stream().map(Row::other));
+        return rows.stream()
+                .filter(r -> accounts.containsKey(r.other()))
+                .map(r -> {
+                    DirectoryUser u = accounts.get(r.other());
+                    return new Request(r.id(), u.username(), u.avatar(), r.sentAt());
+                })
+                .toList();
     }
 
     /**
@@ -114,26 +131,29 @@ public class Friends {
         if (q.length() < MIN_SEARCH) {
             throw new InvalidFieldException("q", "Type at least " + MIN_SEARCH + " letters");
         }
-        String like = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return jdbc.sql("""
-                SELECT u.username, u.avatar, f.status, f.requester_id = :me AS mine
-                FROM users u
-                LEFT JOIN friendships f
-                       ON LEAST(f.requester_id, f.addressee_id) = LEAST(u.id, CAST(:me AS uuid))
-                      AND GREATEST(f.requester_id, f.addressee_id) = GREATEST(u.id, CAST(:me AS uuid))
-                WHERE lower(u.username) LIKE :like AND u.deleted_at IS NULL AND u.id <> :me
-                ORDER BY (lower(u.username) = :q) DESC, length(u.username), lower(u.username)
-                LIMIT :limit
-                """).param("me", me).param("like", like).param("q", q).param("limit", MAX_RESULTS)
-                .query((rs, i) -> new Found(rs.getString("username"), avatar(rs), relation(rs)))
-                .list();
+        List<DirectoryUser> found = users.search(q, MAX_RESULTS, Set.of(me));
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Pair> pairs = new HashMap<>();
+        jdbc.sql("""
+                SELECT CASE WHEN requester_id = :me THEN addressee_id ELSE requester_id END AS other,
+                       status, requester_id = :me AS mine
+                FROM friendships
+                WHERE (requester_id = :me AND addressee_id IN (:ids)) OR (addressee_id = :me AND requester_id IN (:ids))
+                """).param("me", me).param("ids", found.stream().map(DirectoryUser::id).toList())
+                .query((rs, i) -> new Pair(rs.getObject("other", UUID.class), rs.getString("status"),
+                        rs.getBoolean("mine")))
+                .list().forEach(p -> pairs.put(p.other(), p));
+        return found.stream()
+                .map(u -> new Found(u.username(), u.avatar(), relation(pairs.get(u.id()))))
+                .toList();
     }
 
-    private static Relation relation(ResultSet rs) throws SQLException {
-        String status = rs.getString("status");
-        if (status == null) return Relation.NONE;
-        if (status.equals("ACCEPTED")) return Relation.FRIEND;
-        return rs.getBoolean("mine") ? Relation.REQUEST_SENT : Relation.REQUEST_RECEIVED;
+    private static Relation relation(Pair pair) {
+        if (pair == null) return Relation.NONE;
+        if (pair.status().equals("ACCEPTED")) return Relation.FRIEND;
+        return pair.mine() ? Relation.REQUEST_SENT : Relation.REQUEST_RECEIVED;
     }
 
     /**
@@ -142,13 +162,12 @@ public class Friends {
      *
      * @return true if you are now friends, false if the request is waiting for their answer
      * @throws InvalidFieldException if there's no such player, or it's you
-     * @throws IllegalActionException if you're friends already, or a limit is reached
+     * @throws NotAllowedException if you're friends already, or a limit is reached
      */
     @Transactional
     public boolean request(UUID me, String username) {
         String name = username == null ? "" : username.strip();
-        UUID other = jdbc.sql("SELECT id FROM users WHERE lower(username) = lower(:n) AND deleted_at IS NULL")
-                .param("n", name).query(UUID.class).optional()
+        UUID other = users.findByUsername(name).map(DirectoryUser::id)
                 .orElseThrow(() -> new InvalidFieldException("username", "No player called " + name));
         if (other.equals(me)) {
             throw new InvalidFieldException("username", "That's you");
@@ -165,7 +184,7 @@ public class Friends {
         if (existing.isPresent()) {
             Row row = existing.get();
             if (row.status().equals("ACCEPTED")) {
-                throw new IllegalActionException("You're friends with " + name + " already");
+                throw new NotAllowedException("You're friends with " + name + " already");
             }
             if (row.requester().equals(me)) {
                 return false;
@@ -177,7 +196,7 @@ public class Friends {
         int waiting = jdbc.sql("SELECT count(*) FROM friendships WHERE requester_id = :me AND status = 'PENDING'")
                 .param("me", me).query(Integer.class).single();
         if (waiting >= props.maxWaitingRequests()) {
-            throw new IllegalActionException("You have " + props.maxWaitingRequests()
+            throw new NotAllowedException("You have " + props.maxWaitingRequests()
                     + " friend requests waiting for an answer. Cancel one to ask someone else.");
         }
         long id = jdbc.sql("""
@@ -193,7 +212,7 @@ public class Friends {
      * Accepts a friend request sent to you.
      *
      * @throws NoSuchElementException if there's no such request for you (cancelled, or answered)
-     * @throws IllegalActionException if either of you has the most friends allowed
+     * @throws NotAllowedException if either of you has the most friends allowed
      */
     @Transactional
     public void accept(UUID me, long requestId) {
@@ -225,12 +244,12 @@ public class Friends {
      */
     @Transactional
     public void remove(UUID me, String username) {
-        int deleted = jdbc.sql("""
-                DELETE FROM friendships f USING users u
-                WHERE lower(u.username) = lower(:n) AND u.deleted_at IS NULL AND f.status = 'ACCEPTED'
-                  AND ((f.requester_id = :me AND f.addressee_id = u.id)
-                       OR (f.addressee_id = :me AND f.requester_id = u.id))
-                """).param("n", username == null ? "" : username.strip()).param("me", me).update();
+        Optional<UUID> other = users.findByUsername(username == null ? "" : username).map(DirectoryUser::id);
+        int deleted = other.map(o -> jdbc.sql("""
+                DELETE FROM friendships
+                WHERE status = 'ACCEPTED'
+                  AND ((requester_id = :me AND addressee_id = :o) OR (addressee_id = :me AND requester_id = :o))
+                """).param("me", me).param("o", o).update()).orElse(0);
         if (deleted == 0) {
             throw new NoSuchElementException("You aren't friends with " + username);
         }
@@ -277,21 +296,34 @@ public class Friends {
 
     private record Row(long id, String status, UUID requester) {}
 
+    /** A friendship row as seen from one player: the other player, its status, whether you asked. */
+    private record Pair(UUID other, String status, boolean mine) {}
+
+    /** The live accounts among these ids. */
+    private Map<UUID, DirectoryUser> live(Stream<UUID> ids) {
+        List<UUID> list = ids.distinct().toList();
+        if (list.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, DirectoryUser> result = new HashMap<>(users.findAllById(list));
+        result.values().removeIf(DirectoryUser::deleted);
+        return result;
+    }
+
     /** The other player of a waiting request where you are {@code myColumn}. */
     private UUID pendingFor(long requestId, String myColumn, UUID me) {
         String other = myColumn.equals("addressee_id") ? "requester_id" : "addressee_id";
         return jdbc.sql("""
-                SELECT f.%s FROM friendships f JOIN users u ON u.id = f.%s
-                WHERE f.id = :id AND f.%s = :me AND f.status = 'PENDING' AND u.deleted_at IS NULL
-                """.formatted(other, other, myColumn))
+                SELECT %s FROM friendships WHERE id = :id AND %s = :me AND status = 'PENDING'
+                """.formatted(other, myColumn))
                 .param("id", requestId).param("me", me).query(UUID.class).optional()
+                .filter(id -> users.findById(id).isPresent())
                 .orElseThrow(() -> new NoSuchElementException("No friend request " + requestId));
     }
 
     private void acceptRow(long requestId, UUID me, UUID other) {
         checkFriendLimit(me, "You have");
-        String otherName = jdbc.sql("SELECT username FROM users WHERE id = :u").param("u", other)
-                .query(String.class).single();
+        String otherName = users.findAllById(List.of(other)).get(other).username();
         checkFriendLimit(other, otherName + " has");
         jdbc.sql("UPDATE friendships SET status = 'ACCEPTED', accepted_at = :now WHERE id = :id")
                 .param("now", Timestamp.from(clock.instant())).param("id", requestId).update();
@@ -300,7 +332,7 @@ public class Friends {
 
     private void checkFriendLimit(UUID user, String who) {
         if (friendCount(user) >= props.maxFriends()) {
-            throw new IllegalActionException(who + " the most friends allowed (" + props.maxFriends() + ")");
+            throw new NotAllowedException(who + " the most friends allowed (" + props.maxFriends() + ")");
         }
     }
 
@@ -311,14 +343,14 @@ public class Friends {
                 """).param("u", user).query(Integer.class).single();
     }
 
-    /** Both players' rows, in a fixed order, so two requests at once can't slip past a limit. */
+    /**
+     * Both players' locks (Postgres advisory locks for this transaction), in a fixed order, so two
+     * requests at once can't slip past a limit.
+     */
     private void lockUsers(UUID a, UUID b) {
-        jdbc.sql("SELECT id FROM users WHERE id IN (:a, :b) ORDER BY id FOR UPDATE")
-                .param("a", a).param("b", b).query(UUID.class).list();
-    }
-
-    private static Avatar avatar(ResultSet rs) throws SQLException {
-        String value = rs.getString("avatar");
-        return value == null ? null : Avatar.valueOf(value);
+        for (UUID id : a.compareTo(b) <= 0 ? List.of(a, b) : List.of(b, a)) {
+            jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))").param("key", "friends:" + id)
+                    .query((rs, i) -> 0).single();
+        }
     }
 }

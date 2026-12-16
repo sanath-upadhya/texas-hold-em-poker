@@ -17,7 +17,7 @@ const friend = (username: string, avatar: FriendResponse['avatar'] = 'FOX'): Fri
   since: '2026-11-20T10:00:00Z',
   online: false,
   lastSeenAt: null,
-  playing: null,
+  activity: null,
 });
 const request = (id: number, username: string, minutes = 5): FriendRequestResponse => ({
   id,
@@ -211,19 +211,19 @@ describe('Friends', () => {
         ...friend('priya_k', 'HEART'),
         online: true,
         lastSeenAt: ago(0),
-        playing: { kind: 'PUBLIC', tableId: 12, tableName: 'Main Street 1' },
+        activity: { kind: 'PUBLIC', placeId: 12, placeName: 'Main Street 1' },
       },
       {
         ...friend('tomasz', 'BEAR'),
         online: true,
         lastSeenAt: ago(0),
-        playing: { kind: 'PRIVATE', tableId: null, tableName: null },
+        activity: { kind: 'PRIVATE', placeId: null, placeName: null },
       },
       {
         ...friend('kofi', 'FOX'),
         online: true,
         lastSeenAt: ago(0),
-        playing: { kind: 'PRACTICE', tableId: null, tableName: null },
+        activity: { kind: 'PRACTICE', placeId: null, placeName: null },
       },
     ];
 

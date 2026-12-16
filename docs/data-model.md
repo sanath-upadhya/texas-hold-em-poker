@@ -11,7 +11,7 @@ All data lives in one PostgreSQL 16 database. The schema is created and changed 
 
 ### Module migrations
 
-A reusable feature module (for example the friends module, once it moves out of the app) keeps its
+A reusable feature module (for example `friends-starter`) keeps its
 own migrations instead of adding to the app's list: scripts in
 `<module>/src/main/resources/db/modules/<name>/` with their own numbering from `V1__`, and their own
 history table `flyway_<name>_history`. The module declares `ModuleMigration.of("<name>")` as a bean,
@@ -99,7 +99,7 @@ The leaderboard and analytics read these tables (with indexes added in V16 and V
 
 | Table | What it holds |
 |---|---|
-| `friendships` | One row per pair of players, either way: `PENDING` or `ACCEPTED`. Declining, cancelling or removing deletes the row |
+| `friendships` | One row per pair of players, either way: `PENDING` or `ACCEPTED`. Declining, cancelling or removing deletes the row. Owned by `friends-starter` (history `flyway_friends_history`, baselined at 1 here because the app's V21 made it) |
 | `referrals` | One row per account that signed up through an invite: `inviter_id`, `source` (`PERSONAL` = the inviter's own link or code, `TABLE` = their private table's link, with `private_table_id`), `created_at`. The invite bonus: `state` (`WAITING`, `PAID`, `HELD`, `NOT_PAID`, `EXPIRED`) with `reason`, `hands_counted`, `bonus_chips`, `decided_at`, `decided_by` (the admin who allowed or denied a held one; reason `DENIED` = refused), `signup_ip_hash` (keyed hash, cleared after 90 days), and whether the inviter dismissed the lobby notices (`joined_seen`, `paid_seen`). A deleted account's rows stay |
 | `table_chat_messages` | Chat at public and private tables, deleted after 7 days |
 | `chat_mutes` | Who muted whom |

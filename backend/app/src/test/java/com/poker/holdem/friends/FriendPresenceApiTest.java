@@ -59,7 +59,7 @@ class FriendPresenceApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.friends[0].username").value("bob"))
                 .andExpect(jsonPath("$.friends[0].online").value(false))
                 .andExpect(jsonPath("$.friends[0].lastSeenAt").isEmpty())
-                .andExpect(jsonPath("$.friends[0].playing").isEmpty());
+                .andExpect(jsonPath("$.friends[0].activity").isEmpty());
     }
 
     @Test
@@ -96,9 +96,9 @@ class FriendPresenceApiTest extends ApiTestBase {
         list(bob);
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(true))
-                .andExpect(jsonPath("$.friends[0].playing.kind").value("PUBLIC"))
-                .andExpect(jsonPath("$.friends[0].playing.tableId").value(table))
-                .andExpect(jsonPath("$.friends[0].playing.tableName").value("Main Street 1"));
+                .andExpect(jsonPath("$.friends[0].activity.kind").value("PUBLIC"))
+                .andExpect(jsonPath("$.friends[0].activity.placeId").value(table))
+                .andExpect(jsonPath("$.friends[0].activity.placeName").value("Main Street 1"));
     }
 
     @Test
@@ -107,24 +107,24 @@ class FriendPresenceApiTest extends ApiTestBase {
         list(bob);
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(true))
-                .andExpect(jsonPath("$.friends[0].playing.kind").value("PRIVATE"))
-                .andExpect(jsonPath("$.friends[0].playing.tableId").isEmpty())
-                .andExpect(jsonPath("$.friends[0].playing.tableName").isEmpty());
+                .andExpect(jsonPath("$.friends[0].activity.kind").value("PRIVATE"))
+                .andExpect(jsonPath("$.friends[0].activity.placeId").isEmpty())
+                .andExpect(jsonPath("$.friends[0].activity.placeName").isEmpty());
     }
 
     @Test
     void sittingInAfterClosingTheTabIsNotPlaying() throws Exception {
         long table = table("Main Street 1", null);
         seat(table, "ACTIVE");
-        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty())
+        friend().andExpect(jsonPath("$.friends[0].activity").isEmpty())
                 .andExpect(jsonPath("$.friends[0].online").value(false));
 
         list(bob);
-        friend().andExpect(jsonPath("$.friends[0].playing.kind").value("PUBLIC"));
+        friend().andExpect(jsonPath("$.friends[0].activity.kind").value("PUBLIC"));
 
         // The tab closed: still seated and sitting in, but nothing from them for over 2 minutes.
         clock.advance(Duration.ofSeconds(121));
-        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty())
+        friend().andExpect(jsonPath("$.friends[0].activity").isEmpty())
                 .andExpect(jsonPath("$.friends[0].online").value(false));
     }
 
@@ -132,11 +132,11 @@ class FriendPresenceApiTest extends ApiTestBase {
     void sittingOutAwayFromTheAppIsNotPlaying() throws Exception {
         long table = table("Main Street 1", null);
         seat(table, "SITTING_OUT");
-        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty())
+        friend().andExpect(jsonPath("$.friends[0].activity").isEmpty())
                 .andExpect(jsonPath("$.friends[0].online").value(false));
 
         list(bob);
-        friend().andExpect(jsonPath("$.friends[0].playing.kind").value("PUBLIC"));
+        friend().andExpect(jsonPath("$.friends[0].activity.kind").value("PUBLIC"));
     }
 
     @Test
@@ -145,11 +145,11 @@ class FriendPresenceApiTest extends ApiTestBase {
         jdbc.sql("INSERT INTO practice_tables (user_id, owner_node) VALUES (:u, 'presence-test')")
                 .param("u", bobId).update();
         list(bob);
-        friend().andExpect(jsonPath("$.friends[0].playing.kind").value("PRACTICE"));
+        friend().andExpect(jsonPath("$.friends[0].activity.kind").value("PRACTICE"));
 
         // The practice table runs on until it's idle for 10 minutes, but the tab is gone.
         clock.advance(Duration.ofSeconds(121));
-        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty())
+        friend().andExpect(jsonPath("$.friends[0].activity").isEmpty())
                 .andExpect(jsonPath("$.friends[0].online").value(false));
     }
 
@@ -159,7 +159,7 @@ class FriendPresenceApiTest extends ApiTestBase {
         seat(table, "ACTIVE");
         list(bob);
         jdbc.sql("UPDATE poker_tables SET status = 'CLOSED' WHERE id = :t").param("t", table).update();
-        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty());
+        friend().andExpect(jsonPath("$.friends[0].activity").isEmpty());
     }
 
     @Test
@@ -170,12 +170,12 @@ class FriendPresenceApiTest extends ApiTestBase {
         list(bob);
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(true))
-                .andExpect(jsonPath("$.friends[0].playing.kind").value("PRACTICE"));
+                .andExpect(jsonPath("$.friends[0].activity.kind").value("PRACTICE"));
 
         // The server stopped: its practice tables are gone.
         jdbc.sql("UPDATE server_nodes SET last_seen = now() - interval '1 hour' WHERE node_id = 'presence-test'")
                 .update();
-        friend().andExpect(jsonPath("$.friends[0].playing").isEmpty());
+        friend().andExpect(jsonPath("$.friends[0].activity").isEmpty());
     }
 
     @Test
@@ -187,7 +187,7 @@ class FriendPresenceApiTest extends ApiTestBase {
         appearOffline(true).andExpect(jsonPath("$.appearOffline").value(true));
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(false))
-                .andExpect(jsonPath("$.friends[0].playing").isEmpty())
+                .andExpect(jsonPath("$.friends[0].activity").isEmpty())
                 .andExpect(jsonPath("$.friends[0].lastSeenAt").value(turnedOn.toString()));
 
         // Still using the app an hour later: friends still see the time it was turned on.
@@ -203,7 +203,7 @@ class FriendPresenceApiTest extends ApiTestBase {
         appearOffline(false).andExpect(jsonPath("$.appearOffline").value(false));
         friend()
                 .andExpect(jsonPath("$.friends[0].online").value(true))
-                .andExpect(jsonPath("$.friends[0].playing.kind").value("PUBLIC"));
+                .andExpect(jsonPath("$.friends[0].activity.kind").value("PUBLIC"));
     }
 
     @Test
