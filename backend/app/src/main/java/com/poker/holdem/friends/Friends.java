@@ -2,6 +2,7 @@ package com.poker.holdem.friends;
 
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.persistence.entity.Avatar;
+import io.github.sanathupadhya.users.AccountDeletedEvent;
 import io.github.sanathupadhya.webbasics.InvalidFieldException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -256,6 +258,12 @@ public class Friends {
         log.info("Invited player {}: inviter={} newPlayer={}", full ? "asked to be friends" : "befriended",
                 inviter, newPlayer);
         return !full;
+    }
+
+    /** Removes the account's rows when it's deleted, in the deleting transaction. */
+    @EventListener
+    public void onAccountDeleted(AccountDeletedEvent event) {
+        forgetUser(event.userId());
     }
 
     /** A deleted account leaves no friends or requests behind. */

@@ -2,18 +2,24 @@ package com.poker.holdem.chat;
 
 import com.poker.holdem.engine.IllegalActionException;
 import com.poker.holdem.persistence.entity.Avatar;
+import io.github.sanathupadhya.users.AccountDeletedEvent;
+import io.github.sanathupadhya.users.DirectoryUser;
+import io.github.sanathupadhya.users.UserDirectory;
 import io.github.sanathupadhya.webbasics.InvalidFieldException;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Players someone muted in table chat. The app hides a muted player's messages and speech bubbles
  * for the player who muted them, at every table; the muted player isn't told. Deleted accounts
- * leave no mutes behind ({@link #forgetUser}).
+ * leave no mutes behind ({@link #forgetUser}). Accounts come from the {@link UserDirectory}; this
+ * class only reads its own {@code chat_mutes} table.
  */
 @Service
 public class ChatMutes {
@@ -35,26 +42,36 @@ public class ChatMutes {
     public record Found(String username, Avatar avatar, boolean muted) {}
 
     private final JdbcClient jdbc;
+    private final UserDirectory users;
     private final Clock clock;
     private final ChatProperties props;
 
-    public ChatMutes(JdbcClient jdbc, Clock clock, ChatProperties props) {
+    public ChatMutes(JdbcClient jdbc, UserDirectory users, Clock clock, ChatProperties props) {
         this.jdbc = jdbc;
+        this.users = users;
         this.clock = clock;
         this.props = props;
     }
 
+    private record MuteRow(UUID mutedUserId, Instant mutedAt) {}
+
     /** The players you muted, most recent first. */
     public List<Muted> list(UUID me) {
-        return jdbc.sql("""
-                SELECT u.username, u.avatar, m.created_at
-                FROM chat_mutes m JOIN users u ON u.id = m.muted_user_id
-                WHERE m.user_id = :me AND u.deleted_at IS NULL
-                ORDER BY m.created_at DESC, lower(u.username)
-                """).param("me", me)
-                .query((rs, i) -> new Muted(rs.getString("username"), avatar(rs),
+        List<MuteRow> rows = jdbc.sql("SELECT muted_user_id, created_at FROM chat_mutes WHERE user_id = :me")
+                .param("me", me)
+                .query((rs, i) -> new MuteRow(rs.getObject("muted_user_id", UUID.class),
                         rs.getTimestamp("created_at").toInstant()))
                 .list();
+        Map<UUID, DirectoryUser> found = users.findAllById(rows.stream().map(MuteRow::mutedUserId).toList());
+        return rows.stream()
+                .filter(r -> found.containsKey(r.mutedUserId()) && !found.get(r.mutedUserId()).deleted())
+                .map(r -> {
+                    DirectoryUser u = found.get(r.mutedUserId());
+                    return new Muted(u.username(), avatar(u), r.mutedAt());
+                })
+                .sorted(Comparator.comparing(Muted::mutedAt).reversed()
+                        .thenComparing(m -> m.username().toLowerCase(Locale.ROOT)))
+                .toList();
     }
 
     /**
@@ -70,7 +87,9 @@ public class ChatMutes {
         if (other.equals(me)) {
             throw new InvalidFieldException("username", "You can't mute yourself");
         }
-        jdbc.sql("SELECT id FROM users WHERE id = :me FOR UPDATE").param("me", me).query(UUID.class).optional();
+        // One mute at a time per player, so two at once can't both pass the limit.
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))").param("key", "chat-mutes:" + me)
+                .query((rs, i) -> 0).single();
         int count = jdbc.sql("SELECT count(*) FROM chat_mutes WHERE user_id = :me").param("me", me)
                 .query(Integer.class).single();
         if (count >= props.maxMutes()) {
@@ -89,13 +108,13 @@ public class ChatMutes {
     /** Unmutes a player; unmuting someone who isn't muted changes nothing. */
     @Transactional
     public void unmute(UUID me, String username) {
-        int removed = jdbc.sql("""
-                DELETE FROM chat_mutes m USING users u
-                WHERE m.user_id = :me AND m.muted_user_id = u.id AND lower(u.username) = lower(:n)
-                """).param("me", me).param("n", username == null ? "" : username.strip()).update();
-        if (removed > 0) {
-            log.info("Chat player unmuted: by={}", me);
-        }
+        users.findByUsername(username).ifPresent(other -> {
+            int removed = jdbc.sql("DELETE FROM chat_mutes WHERE user_id = :me AND muted_user_id = :other")
+                    .param("me", me).param("other", other.id()).update();
+            if (removed > 0) {
+                log.info("Chat player unmuted: by={}", me);
+            }
+        });
     }
 
     /** Players whose username starts with {@code q} (2+ letters), not you, each with whether you muted them. */
@@ -104,17 +123,20 @@ public class ChatMutes {
         if (q.length() < MIN_SEARCH) {
             throw new InvalidFieldException("q", "Type at least " + MIN_SEARCH + " letters");
         }
-        String like = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return jdbc.sql("""
-                SELECT u.username, u.avatar, m.user_id IS NOT NULL AS muted
-                FROM users u
-                LEFT JOIN chat_mutes m ON m.user_id = :me AND m.muted_user_id = u.id
-                WHERE lower(u.username) LIKE :like AND u.deleted_at IS NULL AND u.id <> :me
-                ORDER BY (lower(u.username) = :q) DESC, length(u.username), lower(u.username)
-                LIMIT :limit
-                """).param("me", me).param("like", like).param("q", q).param("limit", MAX_RESULTS)
-                .query((rs, i) -> new Found(rs.getString("username"), avatar(rs), rs.getBoolean("muted")))
-                .list();
+        List<DirectoryUser> found = users.search(q, MAX_RESULTS, Set.of(me));
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> muted = new HashSet<>(jdbc.sql(
+                        "SELECT muted_user_id FROM chat_mutes WHERE user_id = :me AND muted_user_id IN (:ids)")
+                .param("me", me).param("ids", found.stream().map(DirectoryUser::id).toList())
+                .query(UUID.class).list());
+        return found.stream().map(u -> new Found(u.username(), avatar(u), muted.contains(u.id()))).toList();
+    }
+
+    @EventListener
+    public void onAccountDeleted(AccountDeletedEvent event) {
+        forgetUser(event.userId());
     }
 
     /** A deleted account's mutes go, both ways. */
@@ -127,14 +149,12 @@ public class ChatMutes {
     }
 
     private UUID find(String username) {
-        String name = username == null ? "" : username.strip();
-        return jdbc.sql("SELECT id FROM users WHERE lower(username) = lower(:n) AND deleted_at IS NULL")
-                .param("n", name).query(UUID.class).optional()
-                .orElseThrow(() -> new NoSuchElementException("No player called " + name));
+        return users.findByUsername(username).map(DirectoryUser::id)
+                .orElseThrow(() -> new NoSuchElementException(
+                        "No player called " + (username == null ? "" : username.strip())));
     }
 
-    private static Avatar avatar(ResultSet rs) throws SQLException {
-        String value = rs.getString("avatar");
-        return value == null ? null : Avatar.valueOf(value);
+    private static Avatar avatar(DirectoryUser user) {
+        return user.avatar() == null ? null : Avatar.valueOf(user.avatar());
     }
 }

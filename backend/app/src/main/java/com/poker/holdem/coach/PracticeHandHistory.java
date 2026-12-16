@@ -1,6 +1,7 @@
 package com.poker.holdem.coach;
 
 import com.poker.holdem.table.practice.PracticeHandLog;
+import io.github.sanathupadhya.users.AccountDeletedEvent;
 import jakarta.annotation.PreDestroy;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -113,6 +115,12 @@ public class PracticeHandHistory {
         if (deleted > 0) {
             log.info("Old practice hand history deleted: rows={} before={}", deleted, before);
         }
+    }
+
+    /** Removes the account's rows when it's deleted, in the deleting transaction. */
+    @EventListener
+    public void onAccountDeleted(AccountDeletedEvent event) {
+        forgetUser(event.userId());
     }
 
     /** Deletes all of a player's practice hands (account deletion). */
