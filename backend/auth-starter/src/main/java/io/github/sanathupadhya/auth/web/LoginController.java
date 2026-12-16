@@ -1,7 +1,6 @@
 package io.github.sanathupadhya.auth.web;
 
 import io.github.sanathupadhya.auth.LoginService;
-import io.github.sanathupadhya.auth.SignedIn;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,8 +25,6 @@ public class LoginController {
     /** 429 with {@code retryAfterSeconds} after too many failed logins for the account or from this address. */
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        SignedIn in = logins.login(request.login(), request.password(), http.getRemoteAddr());
-        return new TokenResponse(in.accessToken(), "Bearer", in.expiresIn(),
-                new SignedInUserResponse(in.account().id(), in.account().username()));
+        return SignUpController.token(logins.login(request.login(), request.password(), http.getRemoteAddr()));
     }
 }

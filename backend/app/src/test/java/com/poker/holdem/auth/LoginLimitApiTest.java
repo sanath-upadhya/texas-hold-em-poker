@@ -26,7 +26,8 @@ class LoginLimitApiTest extends ApiTestBase {
 
     @BeforeEach
     void createAccount() {
-        auth.createAccount("alice", "alice@example.com", passwordEncoder.encode("correct-horse"), null, null);
+        auth.createAccount(new io.github.sanathupadhya.auth.NewAccount("alice", "alice@example.com",
+                passwordEncoder.encode("correct-horse"), java.util.Map.of()));
     }
 
     @Test

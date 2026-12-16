@@ -70,9 +70,12 @@ behaves. The modules live here, next to the game, and are published from here by
   last seen and which table a friend is at), since the tables also use last-seen times.
   `backend/auth-starter/` is sign-in: access tokens (signing, checking, the issuer), login by
   username or email with the failed-login limit, the password encoder, and a check on every signed-in
-  request that the account still exists and isn't locked, with its roles read fresh. The game gives
-  it accounts (`user/UserAuthAccounts`) and keeps its own login answer (`auth/AuthController`, with
-  the full user), sign-up and password reset, which move to the starter next.
+  request that the account still exists and isn't locked, with its roles read fresh, plus two-step
+  sign-up and password reset with emailed codes (`SignUps`, `PasswordResets`, their tables as module
+  migration `auth`), and a default `users` table for projects without accounts of their own. The game
+  gives it accounts (`user/UserAuthAccounts`), its own code emails, the Terms and invite codes as
+  sign-up details (`invites/InviteSignUpHook`), and keeps its own endpoints (`auth/AuthController`,
+  answering with the full user).
   `cd backend && ./mvnw test` builds and tests every module; tests run with the module's folder as
   the working directory, so paths like `../../training/fixtures` start from `backend/app`.
 - **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
@@ -86,7 +89,7 @@ behaves. The modules live here, next to the game, and are published from here by
   `@sanath-upadhya/friends` has the friends screens over `friends-starter`'s API; the game plugs in
   its avatars, table words and Join through `FriendsProvider` (`src/features/friends/gameFriends.ts`).
 
-Planned order from here: the rest of auth (sign-up and password reset, then the login screens package), then chat.
+Planned order from here: the login screens package, then chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 

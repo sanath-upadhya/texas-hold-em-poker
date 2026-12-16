@@ -3,6 +3,8 @@ package com.poker.holdem.auth.registration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.sanathupadhya.auth.AuthProperties;
+import io.github.sanathupadhya.auth.EmailDeliveryException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -36,6 +38,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "VAULT_CREDENTIALS_DIR=${java.io.tmpdir}/holdem-smtp-test",
         "MAIL_STARTTLS=true",
         "spring.mail.username=holdem@smtp.test",
+        "app.auth.jwt-secret=test-only-secret-that-is-at-least-32-bytes",
         // The test server's certificate is self-signed; the real relay's is checked.
         "spring.mail.properties.mail.smtp.ssl.trust=*"})
 @Testcontainers(disabledWithoutDocker = true)
@@ -74,7 +77,7 @@ class SmtpStartTlsTest {
 
     @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration(MailSenderAutoConfiguration.class)
-    @EnableConfigurationProperties(RegistrationProperties.class)
+    @EnableConfigurationProperties(AuthProperties.class)
     @Import(SmtpVerificationEmailSender.class)
     static class Config {
     }
@@ -126,7 +129,8 @@ class SmtpStartTlsTest {
 
     private static void send(JavaMailSenderImpl mailSender) {
         new SmtpVerificationEmailSender(mailSender,
-                new RegistrationProperties(Duration.ofMinutes(10), 5, Duration.ZERO, 5, Duration.ZERO, "a@b.c"))
+                new AuthProperties("x".repeat(32), null, null, null, null, null, null,
+                        new AuthProperties.Mail("a@b.c", null)))
                 .sendCode("player@example.com", "player", "654321", Duration.ofMinutes(10));
     }
 }

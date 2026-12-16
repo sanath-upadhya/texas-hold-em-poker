@@ -1,6 +1,9 @@
 package com.poker.holdem.auth.registration;
 
 import com.poker.holdem.metrics.AppMetrics;
+import io.github.sanathupadhya.auth.AuthProperties;
+import io.github.sanathupadhya.auth.EmailDeliveryException;
+import io.github.sanathupadhya.auth.mail.VerificationEmailSender;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Duration;
@@ -10,16 +13,22 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
-/** Sends code emails over SMTP (Mailpit locally, a real provider in production). */
+/**
+ * The game's code emails over SMTP (Mailpit locally, Brevo in production), in place of auth-starter's
+ * own sender: Hold'em wording and the {@code holdem.emails} metric. From = {@code auth.mail.from}.
+ */
 @Component
 public class SmtpVerificationEmailSender implements VerificationEmailSender {
 
     private final JavaMailSender mailSender;
-    private final RegistrationProperties props;
+    private final String from;
 
-    public SmtpVerificationEmailSender(JavaMailSender mailSender, RegistrationProperties props) {
+    public SmtpVerificationEmailSender(JavaMailSender mailSender, AuthProperties props) {
+        if (props.mail().from() == null) {
+            throw new IllegalStateException("auth.mail.from (env MAIL_FROM) must be set");
+        }
         this.mailSender = mailSender;
-        this.props = props;
+        this.from = props.mail().from();
     }
 
     @Override
@@ -59,7 +68,7 @@ public class SmtpVerificationEmailSender implements VerificationEmailSender {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(props.mailFrom());
+            helper.setFrom(from);
             helper.setTo(to);
             helper.setSubject(subject + code);
             helper.setText(text, html);

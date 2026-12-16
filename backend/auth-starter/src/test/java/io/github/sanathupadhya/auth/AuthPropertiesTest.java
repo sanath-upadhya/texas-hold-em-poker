@@ -12,7 +12,7 @@ class AuthPropertiesTest {
 
     @Test
     void fillsInDefaults() {
-        AuthProperties props = new AuthProperties(GOOD_SECRET, null, null, null, null, null);
+        AuthProperties props = new AuthProperties(GOOD_SECRET, null, null, null, null, null, null, null);
         assertThat(props.issuer()).isEqualTo("app");
         assertThat(props.tokenTtl()).isEqualTo(Duration.ofHours(4));
         assertThat(props.web()).isTrue();
@@ -23,17 +23,17 @@ class AuthPropertiesTest {
 
     @Test
     void refusesAMissingOrShortSecret() {
-        assertThatThrownBy(() -> new AuthProperties(null, null, null, null, null, null))
+        assertThatThrownBy(() -> new AuthProperties(null, null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("openssl rand");
-        assertThatThrownBy(() -> new AuthProperties("", null, null, null, null, null))
+        assertThatThrownBy(() -> new AuthProperties("", null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> new AuthProperties("x".repeat(31), null, null, null, null, null))
+        assertThatThrownBy(() -> new AuthProperties("x".repeat(31), null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void refusesBadTtlOrLimits() {
-        assertThatThrownBy(() -> new AuthProperties(GOOD_SECRET, null, Duration.ZERO, null, null, null))
+        assertThatThrownBy(() -> new AuthProperties(GOOD_SECRET, null, Duration.ZERO, null, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> new AuthProperties.LoginLimit(null, 0, null, null, null))
                 .isInstanceOf(IllegalStateException.class);

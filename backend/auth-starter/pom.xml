@@ -16,13 +16,26 @@
     <name>Auth starter</name>
     <description>Spring Boot starter: sign-in with signed access tokens (JWT, HS256), a login by
         username or email with a failed-login limit per account and per address (in memory or
-        Valkey), and tokens of deleted or locked accounts refused on every request. Accounts come
-        from your AuthAccounts bean.</description>
+        Valkey), tokens of deleted or locked accounts refused on every request, two-step sign-up and
+        password reset with emailed 6-digit codes, and a default users table when your app has no
+        accounts of its own.</description>
 
     <dependencies>
         <dependency>
             <groupId>io.github.sanath-upadhya</groupId>
             <artifactId>web-basics-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.sanath-upadhya</groupId>
+            <artifactId>user-directory</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.sanath-upadhya</groupId>
+            <artifactId>module-migrations-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -35,6 +48,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- The default code emails over SMTP; bring your own VerificationEmailSender instead if you like. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+            <optional>true</optional>
         </dependency>
         <!-- Shared failed-login counts across servers; only when auth.login-limit.valkey-url is set. -->
         <dependency>
@@ -56,6 +75,26 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

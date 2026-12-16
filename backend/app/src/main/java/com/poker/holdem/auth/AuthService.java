@@ -10,9 +10,8 @@ import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
-import io.github.sanathupadhya.auth.AccountLockedException;
-import io.github.sanathupadhya.auth.AuthProperties;
 import io.github.sanathupadhya.auth.InvalidCredentialsException;
+import io.github.sanathupadhya.auth.NewAccount;
 import io.github.sanathupadhya.auth.SignedIn;
 import io.github.sanathupadhya.webbasics.ConflictException;
 import io.github.sanathupadhya.webbasics.LogValues;
@@ -32,17 +31,12 @@ public class AuthService {
 
     private final UserRepository users;
     private final ChipTransactionRepository transactions;
-    private final TokenService tokens;
     private final SignupProperties props;
-    private final AuthProperties auth;
 
-    public AuthService(UserRepository users, ChipTransactionRepository transactions, TokenService tokens,
-                       SignupProperties props, AuthProperties auth) {
+    public AuthService(UserRepository users, ChipTransactionRepository transactions, SignupProperties props) {
         this.users = users;
         this.transactions = transactions;
-        this.tokens = tokens;
         this.props = props;
-        this.auth = auth;
     }
 
     /** Throws 409 if the username or email already belongs to an account. */
@@ -56,17 +50,24 @@ public class AuthService {
         }
     }
 
+    /** Where the sign-up form's Terms tick is kept between step 1 and the account ({@code NewAccount.details}). */
+    public static final String TERMS_VERSION = "termsVersion";
+    public static final String TERMS_ACCEPTED_AT = "termsAcceptedAt";
+
     /**
-     * Creates the account from an already-hashed password with a random avatar, grants the signup
-     * bonus and logs the user in. Called once the email address has been verified.
+     * Creates the account from an already-hashed password with a random avatar and the signup bonus,
+     * once auth-starter has verified the email address (its transaction).
      */
     @Transactional
-    public AuthResponse createAccount(String username, String email, String passwordHash,
-                                      String termsVersion, Instant termsAcceptedAt) {
+    public UserEntity createAccount(NewAccount account) {
+        String username = account.username();
+        String email = account.email();
         ensureAvailable(username, email);
-        UserEntity user = new UserEntity(username, email, passwordHash,
+        UserEntity user = new UserEntity(username, email, account.passwordHash(),
                 Avatar.random(ThreadLocalRandom.current()));
-        user.acceptedTerms(termsVersion, termsAcceptedAt);
+        String termsVersion = account.details().get(TERMS_VERSION);
+        String acceptedAt = account.details().get(TERMS_ACCEPTED_AT);
+        user.acceptedTerms(termsVersion, acceptedAt == null ? null : Instant.parse(acceptedAt));
         long bonus = props.signupBonusChips();
         if (bonus > 0) {
             user.credit(bonus);
@@ -86,7 +87,7 @@ public class AuthService {
         log.info("Account created: user={} id={} email={} bonusChips={} avatar={} terms={}",
                 user.getUsername(), user.getId(), LogValues.maskEmail(user.getEmail()), bonus, user.getAvatar(),
                 termsVersion);
-        return authResponse(user);
+        return user;
     }
 
     /**
@@ -100,24 +101,11 @@ public class AuthService {
         return AuthResponse.bearer(in.accessToken(), in.expiresIn(), UserResponse.from(user));
     }
 
-    /**
-     * Sets a new (already hashed) password after a verified reset and logs the user in. Throws 401
-     * if the account no longer exists, 403 (password unchanged) if an admin locked it.
-     */
+    /** Stores a new (already hashed) password after auth-starter verified a reset. */
     @Transactional
-    public AuthResponse resetPassword(UUID userId, String passwordHash) {
+    public void changePassword(UUID userId, String passwordHash) {
         UserEntity user = users.findById(userId).orElseThrow(InvalidCredentialsException::new);
-        if (user.getLockedAt() != null) {
-            log.info("Password reset refused: user={} reason=locked", user.getUsername());
-            throw new AccountLockedException(auth.lockedMessage());
-        }
         user.setPasswordHash(passwordHash);
         users.saveAndFlush(user);
-        log.info("Password reset: user={}", user.getUsername());
-        return authResponse(user);
-    }
-
-    private AuthResponse authResponse(UserEntity user) {
-        return AuthResponse.bearer(tokens.issue(user), tokens.ttlSeconds(), UserResponse.from(user));
     }
 }

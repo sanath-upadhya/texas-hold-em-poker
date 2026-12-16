@@ -1,11 +1,5 @@
 package com.poker.holdem.web;
 
-import com.poker.holdem.auth.registration.CodeExpiredException;
-import com.poker.holdem.auth.registration.EmailDeliveryException;
-import com.poker.holdem.auth.registration.InvalidCodeException;
-import com.poker.holdem.auth.registration.RegistrationNotFoundException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -16,14 +10,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * The game's own exceptions as RFC 9457 {@code application/problem+json} responses. Validation,
  * conflicts, 404s, 429s, Spring MVC's exceptions and the catch-all 500 (with the request id) come
- * from web-basics-starter's {@code ProblemDetailsAdvice}, which runs after this one; sign-in's 401
- * and 403 from auth-starter's {@code AuthProblemsAdvice}.
+ * from web-basics-starter's {@code ProblemDetailsAdvice}, which runs after this one; sign-in, sign-up
+ * and reset errors from auth-starter's {@code AuthProblemsAdvice}.
  */
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ApiExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     /** A table move the rules don't allow right now (not your turn, seat taken, ...). */
     @ExceptionHandler(com.poker.holdem.engine.IllegalActionException.class)
@@ -45,33 +37,5 @@ public class ApiExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
         problem.setProperty("retryAfterSeconds", 3);
         return problem;
-    }
-
-    @ExceptionHandler(InvalidCodeException.class)
-    ProblemDetail invalidCode(InvalidCodeException ex) {
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-        body.setProperty("attemptsRemaining", ex.getAttemptsRemaining());
-        return body;
-    }
-
-    @ExceptionHandler(CodeExpiredException.class)
-    ProblemDetail codeExpired(CodeExpiredException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.GONE, ex.getMessage());
-    }
-
-    @ExceptionHandler(RegistrationNotFoundException.class)
-    ProblemDetail registrationNotFound(RegistrationNotFoundException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(com.poker.holdem.auth.reset.PasswordResetNotFoundException.class)
-    ProblemDetail passwordResetNotFound(com.poker.holdem.auth.reset.PasswordResetNotFoundException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(EmailDeliveryException.class)
-    ProblemDetail emailDelivery(EmailDeliveryException ex) {
-        log.warn("Verification email failed", ex);
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 }

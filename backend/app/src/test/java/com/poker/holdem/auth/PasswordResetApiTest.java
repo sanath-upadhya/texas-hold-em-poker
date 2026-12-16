@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.poker.holdem.persistence.repository.PasswordResetRepository;
 import com.poker.holdem.support.ApiTestBase;
 import com.poker.holdem.support.RecordingEmailSender.Kind;
 import java.time.Duration;
@@ -23,7 +22,7 @@ class PasswordResetApiTest extends ApiTestBase {
     private static final String EMAIL = "alice@example.com";
 
     @Autowired MockMvc mvc;
-    @Autowired PasswordResetRepository resets;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @BeforeEach
     void createAlice() throws Exception {
@@ -60,7 +59,7 @@ class PasswordResetApiTest extends ApiTestBase {
         login("battery-staple").andExpect(status().isOk());
         login("correct-horse").andExpect(status().isUnauthorized());
         // Used up.
-        assertThat(resets.findAll()).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from password_resets", Integer.class)).isZero();
         confirm(id(resetId), emails.lastCodeFor(EMAIL), "another-one").andExpect(status().isNotFound());
     }
 
