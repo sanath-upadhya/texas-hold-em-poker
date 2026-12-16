@@ -1,0 +1,9 @@
+/*
+ * @sanath-upadhya/friends: tells Tailwind 4 to scan the friends screens for class names. They use
+ * the tokens from @sanath-upadhya/ui (bg-surface, text-muted, bg-accent, text-success, ...), so
+ * import both after Tailwind:
+ *   @import 'tailwindcss';
+ *   @import '@sanath-upadhya/ui/theme.css';
+ *   @import '@sanath-upadhya/friends/theme.css';
+ */
+@source './src';

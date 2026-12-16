@@ -1,19 +1,18 @@
-import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useServices } from '../../app/services';
-import { JoinFriend, PresenceAvatar, PresenceLine } from './FriendPresence';
-import { byPresence, isOnline } from './presence';
-import { useFriends } from './useFriends';
+import { byPresence, isOnline } from './core/presence.ts';
+import { useFriendsConfig } from './config.ts';
+import { PresenceAvatar, PresenceLine } from './PresenceAvatar.tsx';
+import { useFriends } from './useFriends.ts';
 
 const SHOWN = 4;
 
 /**
- * In the lobby: your friends who are online now, playing ones first, with Join for a friend at a
- * public table, and a reminder while you appear offline. Hidden when nobody is online.
+ * Your friends who are online now (e.g. in a lobby), busy ones first, each with the app's
+ * `FriendAction` (e.g. Join), and an optional `footer` line. Hidden when nobody is online.
  */
-export function LobbyFriendsOnline() {
-  const { api } = useServices();
-  const me = useQuery({ queryKey: ['me'], queryFn: api.me }).data;
+export function FriendsOnline({ footer }: { footer?: ReactNode }) {
+  const { FriendAction, friendsPath } = useFriendsConfig();
   const friends = useFriends().data?.friends ?? [];
   const online = friends.filter(isOnline).sort(byPresence);
   if (online.length === 0) return null;
@@ -32,7 +31,7 @@ export function LobbyFriendsOnline() {
           Friends online · {online.length}
         </h2>
         <Link
-          to="/profile#friends"
+          to={friendsPath}
           className="inline-flex min-h-11 items-center text-[14px] font-semibold text-accent"
         >
           All friends
@@ -46,30 +45,16 @@ export function LobbyFriendsOnline() {
               <span className="truncate text-[15px] font-medium">{f.username}</span>
               <PresenceLine presence={f} />
             </div>
-            <JoinFriend friend={f} />
+            {FriendAction && <FriendAction friend={f} />}
           </li>
         ))}
       </ul>
       {more > 0 && (
-        <Link
-          to="/profile#friends"
-          className="min-h-11 py-3 text-[13px] text-muted hover:text-text"
-        >
+        <Link to={friendsPath} className="min-h-11 py-3 text-[13px] text-muted hover:text-text">
           and {more} more online
         </Link>
       )}
-      {me?.appearOffline && (
-        <p className="flex flex-wrap items-center gap-x-2 border-t border-border pt-2 text-[13px] text-muted">
-          <span className="size-2 rounded-full bg-muted" aria-hidden="true" />
-          You appear offline to friends.
-          <Link
-            to="/profile#friends"
-            className="inline-flex min-h-11 items-center font-semibold text-accent"
-          >
-            Change
-          </Link>
-        </p>
-      )}
+      {footer}
     </section>
   );
 }

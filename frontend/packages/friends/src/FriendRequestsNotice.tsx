@@ -1,17 +1,18 @@
 import { Link } from 'react-router';
-import { Avatar } from '../../ui/Avatar';
-import { useFriends } from './useFriends';
+import { useFriendsConfig } from './config.ts';
+import { useFriends } from './useFriends.ts';
 
 const SHOWN_AVATARS = 3;
 
-/** Top of the lobby: a one-line notice when friend requests are waiting, linking to the profile. */
-export function LobbyFriendRequests() {
+/** A one-line notice (e.g. top of a lobby) when friend requests are waiting, linking to the friends list. */
+export function FriendRequestsNotice() {
+  const { Avatar, friendsPath } = useFriendsConfig();
   const received = useFriends().data?.received ?? [];
   if (received.length === 0) return null;
   const others = received.length - 1;
   return (
     <Link
-      to="/profile#friends"
+      to={friendsPath}
       className="flex min-h-14 items-center gap-3 rounded-2xl border border-accent/50 bg-[color-mix(in_srgb,var(--color-accent)_8%,var(--color-surface))] px-4 py-2 hover:border-accent"
     >
       <span className="flex shrink-0 -space-x-2">

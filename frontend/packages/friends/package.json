@@ -1,0 +1,51 @@
+{
+  "name": "@sanath-upadhya/friends",
+  "version": "0.1.0",
+  "description": "Friends for React apps on Tailwind 4 with TanStack Query and React Router: friends list with online status, friend requests, add by username, a lobby card of friends online and a requests notice. Talks to friends-starter's /api/friends; your avatar, activity words and actions come in through FriendsProvider.",
+  "license": "MIT",
+  "author": "Sanath Upadhya (https://github.com/sanath-upadhya)",
+  "homepage": "https://github.com/sanath-upadhya/texas-hold-em-poker/tree/master/frontend/packages/friends#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sanath-upadhya/texas-hold-em-poker.git",
+    "directory": "frontend/packages/friends"
+  },
+  "bugs": "https://github.com/sanath-upadhya/texas-hold-em-poker/issues",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "@sanath-upadhya/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./core": {
+      "@sanath-upadhya/source": "./src/core/index.ts",
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./theme.css": "./theme.css"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "theme.css"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@sanath-upadhya/ui": ">=0.1.0",
+    "@tanstack/react-query": "^5.90.0",
+    "react": "^19.3.1",
+    "react-router": "^8.5.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

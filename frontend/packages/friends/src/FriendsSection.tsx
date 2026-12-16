@@ -1,31 +1,25 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
-import { useServices } from '../../app/services';
-import type {
-  FoundPlayerResponse,
-  FriendRequestResponse,
-  FriendResponse,
-  FriendsResponse,
-  UserResponse,
-} from '../../core/api/types';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button } from '@sanath-upadhya/ui';
-import { Avatar } from '../../ui/Avatar';
-import { sentAgo } from '../private/format';
-import { PresenceAvatar, PresenceLine } from './FriendPresence';
-import { byPresence, isOnline } from './presence';
-import { AppearOffline } from './AppearOffline';
-import { useFriends } from './useFriends';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
+import { byPresence, isOnline, timeAgo } from './core/presence.ts';
+import type { FoundPlayer, Friend, FriendRequest, FriendsList } from './core/types.ts';
+import { useFriendsConfig } from './config.ts';
+import { PresenceAvatar, PresenceLine } from './PresenceAvatar.tsx';
+import { FRIEND_SEARCH_QUERY_KEY, FRIENDS_QUERY_KEY, useFriends } from './useFriends.ts';
 
 const MIN_LETTERS = 2;
 const heading = 'text-[13px] font-semibold uppercase tracking-[.08em] text-muted';
 
 /**
- * On the profile: your own status (Appear offline), Add friend (search by username), friend requests for you (Accept / Decline),
- * your friends (Remove, after asking), and the requests you sent (Cancel).
+ * The friends card (e.g. on a profile, `id="friends"`): Add friend (search by username), friend
+ * requests for you (Accept / Decline), your friends (Remove, after asking), and the requests you
+ * sent (Cancel). `top` goes under the title (e.g. an Appear offline switch); `tour` names the card
+ * for a guided tour (`data-tour`).
  */
-export function FriendsSection({ me }: { me: UserResponse }) {
-  const { api, queryClient } = useServices();
+export function FriendsSection({ top, tour }: { top?: ReactNode; tour?: string }) {
+  const { api, Avatar } = useFriendsConfig();
+  const queryClient = useQueryClient();
   const friends = useFriends();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -38,16 +32,16 @@ export function FriendsSection({ me }: { me: UserResponse }) {
     if (hash === '#friends' && loaded) sectionRef.current?.scrollIntoView({ block: 'start' });
   }, [hash, loaded]);
 
-  const update = (next?: FriendsResponse | void) => {
-    if (next) queryClient.setQueryData(['friends'], next);
-    else void queryClient.invalidateQueries({ queryKey: ['friends'] });
-    void queryClient.invalidateQueries({ queryKey: ['friend-search'] });
+  const update = (next?: FriendsList | void) => {
+    if (next) queryClient.setQueryData(FRIENDS_QUERY_KEY, next);
+    else void queryClient.invalidateQueries({ queryKey: FRIENDS_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: FRIEND_SEARCH_QUERY_KEY });
   };
-  const accept = useMutation({ mutationFn: api.acceptFriend, onSuccess: update });
-  const decline = useMutation({ mutationFn: api.declineFriend, onSuccess: update });
-  const cancel = useMutation({ mutationFn: api.cancelFriendRequest, onSuccess: update });
+  const accept = useMutation({ mutationFn: api.accept, onSuccess: update });
+  const decline = useMutation({ mutationFn: api.decline, onSuccess: update });
+  const cancel = useMutation({ mutationFn: api.cancel, onSuccess: update });
   const remove = useMutation({
-    mutationFn: api.removeFriend,
+    mutationFn: api.remove,
     onSuccess: () => {
       setRemoving(null);
       update();
@@ -64,7 +58,7 @@ export function FriendsSection({ me }: { me: UserResponse }) {
   return (
     <section
       id="friends"
-      data-tour="profile-friends"
+      data-tour={tour}
       ref={sectionRef}
       aria-labelledby="friends-heading"
       className="flex scroll-mt-4 flex-col gap-5 rounded-2xl border border-border bg-surface p-5 md:p-6"
@@ -80,7 +74,7 @@ export function FriendsSection({ me }: { me: UserResponse }) {
         )}
       </div>
 
-      <AppearOffline me={me} />
+      {top}
 
       {adding && <AddFriend onDone={() => setAdding(false)} onChanged={update} />}
 
@@ -148,7 +142,7 @@ export function FriendsSection({ me }: { me: UserResponse }) {
               <li key={s.id} className="flex min-h-12 items-center gap-3 px-1">
                 <Avatar avatar={s.avatar} username={s.username} className="size-7" />
                 <span className="min-w-0 flex-1 truncate text-[15px]">{s.username}</span>
-                <span className="text-[13px] text-muted">Waiting · {sentAgo(s.sentAt)}</span>
+                <span className="text-[13px] text-muted">Waiting · {timeAgo(s.sentAt)}</span>
                 <Button
                   variant="ghost"
                   aria-label={`Cancel request to ${s.username}`}
@@ -171,21 +165,21 @@ function AddFriend({
   onChanged,
 }: {
   onDone: () => void;
-  onChanged: (next: FriendsResponse) => void;
+  onChanged: (next: FriendsList) => void;
 }) {
-  const { api } = useServices();
+  const { api } = useFriendsConfig();
   const inputId = useId();
   const [text, setText] = useState('');
   const term = useDebounced(text.trim(), 250);
   const searching = term.length >= MIN_LETTERS;
   const results = useQuery({
-    queryKey: ['friend-search', term.toLowerCase()],
-    queryFn: () => api.searchFriends(term),
+    queryKey: [...FRIEND_SEARCH_QUERY_KEY, term.toLowerCase()],
+    queryFn: () => api.search(term),
     enabled: searching,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
-  const request = useMutation({ mutationFn: api.requestFriend, onSuccess: onChanged });
+  const request = useMutation({ mutationFn: api.request, onSuccess: onChanged });
   const players = searching ? (results.data ?? []) : [];
 
   return (
@@ -244,11 +238,12 @@ function FoundRow({
   busy,
   onRequest,
 }: {
-  player: FoundPlayerResponse;
+  player: FoundPlayer;
   term: string;
   busy: boolean;
   onRequest: () => void;
 }) {
+  const { Avatar } = useFriendsConfig();
   const matched = player.username.toLowerCase().startsWith(term.toLowerCase()) ? term.length : 0;
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
@@ -290,12 +285,13 @@ function ReceivedRow({
   onAccept,
   onDecline,
 }: {
-  request: FriendRequestResponse;
+  request: FriendRequest;
   accepting: boolean;
   declining: boolean;
   onAccept: () => void;
   onDecline: () => void;
 }) {
+  const { Avatar } = useFriendsConfig();
   return (
     <li
       aria-label={`Friend request from ${request.username}`}
@@ -305,7 +301,7 @@ function ReceivedRow({
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[15px] font-semibold">{request.username}</span>
         <span className="text-[13px] text-muted">
-          Wants to be friends · {sentAgo(request.sentAt)}
+          Wants to be friends · {timeAgo(request.sentAt)}
         </span>
       </div>
       <div className="flex w-full gap-2 sm:w-auto">
@@ -331,7 +327,7 @@ function ReceivedRow({
   );
 }
 
-function FriendRow({ friend, onRemove }: { friend: FriendResponse; onRemove: () => void }) {
+function FriendRow({ friend, onRemove }: { friend: Friend; onRemove: () => void }) {
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
       <PresenceAvatar
@@ -357,11 +353,12 @@ function ConfirmRemove({
   onCancel,
   onConfirm,
 }: {
-  friend: FriendResponse;
+  friend: Friend;
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { Avatar } = useFriendsConfig();
   return (
     <li className="flex flex-col gap-3 border-b border-border bg-danger/5 p-3 last:border-b-0 sm:flex-row sm:items-center">
       <span className="flex flex-1 items-center gap-3">
