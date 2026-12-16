@@ -18,8 +18,6 @@ import type {
   DeployOverviewResponse,
   ChangePasswordRequest,
   CreatePrivateTableRequest,
-  FoundPlayerResponse,
-  FriendsResponse,
   HandDetailResponse,
   CoachPeriod,
   CoachReportResponse,
@@ -358,24 +356,6 @@ export function createEndpoints(api: ApiClient) {
     /** Declines an invite. */
     declineInvite: (inviteId: number) =>
       api<void>(`/api/private-tables/invitations/${inviteId}/decline`, { method: 'POST' }),
-    /** Your friends, requests for you and requests you sent, and how often to check again. */
-    friends: () => api<FriendsResponse>('/api/friends'),
-    /** Players whose username starts with `q` (2+ letters), up to 8, each with how they stand with you. */
-    searchFriends: (q: string) =>
-      api<FoundPlayerResponse[]>(`/api/friends/search?q=${encodeURIComponent(q)}`),
-    /** Sends a friend request (if they had asked you, you become friends). */
-    requestFriend: (username: string) =>
-      api<FriendsResponse>('/api/friends/requests', { method: 'POST', json: { username } }),
-    acceptFriend: (requestId: number) =>
-      api<FriendsResponse>(`/api/friends/requests/${requestId}/accept`, { method: 'POST' }),
-    declineFriend: (requestId: number) =>
-      api<void>(`/api/friends/requests/${requestId}/decline`, { method: 'POST' }),
-    /** Takes back a request you sent. */
-    cancelFriendRequest: (requestId: number) =>
-      api<void>(`/api/friends/requests/${requestId}`, { method: 'DELETE' }),
-    removeFriend: (username: string) =>
-      api<void>(`/api/friends/${encodeURIComponent(username)}`, { method: 'DELETE' }),
-
     /** Who an invite code (a player's own or a private table's) is from. No login needed; 404 if it doesn't work. */
     inviter: (code: string) =>
       api<InviterResponse>(`/api/invite-codes/${encodeURIComponent(code)}`),

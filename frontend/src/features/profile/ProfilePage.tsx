@@ -16,7 +16,8 @@ import { Avatar } from '../../ui/Avatar';
 import { AVATAR_ART, AVATAR_GROUPS } from '../../ui/avatars';
 import { ChipIcon } from '@sanath-upadhya/playing-cards';
 import { ProfileChatSection } from '../chat/ProfileChatSection';
-import { FriendsSection } from '../friends/FriendsSection';
+import { FriendsSection } from '@sanath-upadhya/friends';
+import { AppearOffline } from '../friends/AppearOffline';
 import { InviteFriendsSection } from '../invites/InviteFriendsSection';
 import { HelpCard } from '../tour/HelpCard';
 
@@ -184,7 +185,7 @@ function ProfileContent({ user }: { user: UserResponse }) {
         />
       )}
 
-      <FriendsSection me={user} />
+      <FriendsSection top={<AppearOffline me={user} />} tour="profile-friends" />
 
       <InviteFriendsSection />
 

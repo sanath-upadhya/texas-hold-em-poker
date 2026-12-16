@@ -4,6 +4,7 @@ import { useAuth, useServices } from '../../app/services';
 import { ApiError } from '../../core/api/errors';
 import type { InviterResponse } from '../../core/api/types';
 import { normalizePersonalCode, savePendingPersonalInvite } from '../../core/invites/invites';
+import { FRIENDS_QUERY_KEY } from '@sanath-upadhya/friends';
 import { Alert, Button } from '@sanath-upadhya/ui';
 import { Avatar } from '../../ui/Avatar';
 
@@ -56,10 +57,10 @@ function SignedInInvite({ code }: { code: string }) {
 }
 
 function Invite({ inviter, own }: { inviter: InviterResponse; own: boolean }) {
-  const { api, queryClient } = useServices();
+  const { friends, queryClient } = useServices();
   const add = useMutation({
-    mutationFn: () => api.requestFriend(inviter.username),
-    onSuccess: (next) => queryClient.setQueryData(['friends'], next),
+    mutationFn: () => friends.request(inviter.username),
+    onSuccess: (next) => queryClient.setQueryData(FRIENDS_QUERY_KEY, next),
   });
   const nowFriends = add.data?.friends.some((f) => f.username === inviter.username) ?? false;
 

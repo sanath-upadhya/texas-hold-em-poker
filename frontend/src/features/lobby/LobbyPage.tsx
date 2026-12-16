@@ -10,9 +10,9 @@ import type {
   TableSummaryResponse,
 } from '../../core/api/types';
 import { takePendingInvite } from '../../core/privateTables/invite';
-import { LobbyFriendRequests } from '../friends/LobbyFriendRequests';
+import { FriendRequestsNotice, FriendsOnline } from '@sanath-upadhya/friends';
+import { AppearOfflineReminder } from '../friends/AppearOfflineReminder';
 import { LobbyInviteNotices } from '../invites/LobbyInviteNotices';
-import { LobbyFriendsOnline } from '../friends/LobbyFriendsOnline';
 import { LobbyInvites } from '../private/LobbyInvites';
 import { PrivateTablesSection } from '../private/PrivateTablesSection';
 import { TopUpCard } from '../topup/TopUp';
@@ -81,11 +81,11 @@ export function LobbyPage() {
         <LobbyInvites />
 
         <LobbyInviteNotices />
-        <LobbyFriendRequests />
+        <FriendRequestsNotice />
 
         <TopUpCard {...topUp} />
 
-        <LobbyFriendsOnline />
+        <FriendsOnline footer={<AppearOfflineReminder />} />
 
         <PrivateTablesSection />
 

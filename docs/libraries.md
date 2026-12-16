@@ -12,6 +12,7 @@ project needs no token to add them.
 | `io.github.sanath-upadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
 | `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
+| `@sanath-upadhya/friends` | npmjs.com | The friends screens for `friends-starter`: friends card (add by username, requests, online status), friends online, requests notice; your avatar and words through `FriendsProvider` |
 | `@sanath-upadhya/app-shell` | npmjs.com | Page frame for React Router: header tabs (per screen size) with count badges, profile link, footer with social and page links; your logo, tabs and links as props |
 
 They are licensed MIT (each module folder has its `LICENSE`). They live in this repository next to
@@ -76,7 +77,7 @@ friends:
 Online status is optional: a `FriendPresence` bean answers who is online, when they were last seen
 and what they are doing (`FriendActivity(kind, placeId, placeName)`, kinds are yours to name).
 Without one, friends show offline. `Friends.befriendInvited` makes two players friends at once, for
-invite links.
+invite links. The screens are `@sanath-upadhya/friends` (its README shows the setup).
 
 ### Frontend
 
@@ -149,7 +150,7 @@ still build.
    that exists. From a clean checkout of `master` (Node isn't needed on the computer):
    ```bash
    docker run --rm -it -v "$PWD/frontend":/app -w /app node:26.13.1-alpine sh -c \
-     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards && npm publish -w packages/app-shell"
+     "npm ci && npm login && npm publish -w packages/ui && npm publish -w packages/playing-cards && npm publish -w packages/app-shell && npm publish -w packages/friends"
    ```
    That publishes the placeholder `0.1.0`; the first tag (`libs-v1.0.0`) follows it.
 3. On npmjs.com, each package › Settings › Trusted publishing › GitHub Actions: user

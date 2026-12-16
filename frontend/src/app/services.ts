@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
+import { createFriendsApi, type FriendsApi } from '@sanath-upadhya/friends';
 import { createApiClient } from '../core/api/client';
 import { createEndpoints, type Endpoints } from '../core/api/endpoints';
 import { ApiError } from '../core/api/errors';
@@ -17,6 +18,8 @@ import {
 export interface Services {
   auth: AuthStore;
   api: Endpoints;
+  /** Friends (friends-starter's `/api/friends`), for `@sanath-upadhya/friends`. */
+  friends: FriendsApi;
   queryClient: QueryClient;
   /** Live table updates over one WebSocket. */
   tables: TableConnection;
@@ -54,7 +57,7 @@ export function createServices(storage: TokenStorage = browserTokenStorage): Ser
       tour.getState().close();
     }
   });
-  return { auth, api, queryClient, tables, tour };
+  return { auth, api, friends: createFriendsApi(client), queryClient, tables, tour };
 }
 
 export const ServicesContext = createContext<Services | null>(null);

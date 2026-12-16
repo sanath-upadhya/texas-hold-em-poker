@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useServices } from '../../app/services';
 import type { UserResponse } from '../../core/api/types';
 import { Alert } from '@sanath-upadhya/ui';
-import { PresenceAvatar } from './FriendPresence';
+import { PresenceAvatar } from '@sanath-upadhya/friends';
 
 /**
  * At the top of the profile's Friends card: your own status and the Appear offline switch. While

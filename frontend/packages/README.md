@@ -13,6 +13,7 @@ Tailwind (it also tells Tailwind to scan the package for class names).
 | `ui/` (`@sanath-upadhya/ui`)                       | Design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, formatting |
 | `playing-cards/` (`@sanath-upadhya/playing-cards`) | `PlayingCard`, court-card art, `ChipIcon`, suit colours, card names                                             |
 | `app-shell/` (`@sanath-upadhya/app-shell`)         | Page frame: header with tabs and count badges, profile link, footer with social and page links                  |
+| `friends/` (`@sanath-upadhya/friends`)             | Friends card, friends online, requests notice, presence avatar; talks to `friends-starter`                      |
 
 The packages are published to npmjs.com by `libs-v*` tags (how-to, setup and how they are built:
 `docs/libraries.md`). The app reads their TypeScript source through the `@sanath-upadhya/source`

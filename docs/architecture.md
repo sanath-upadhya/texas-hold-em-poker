@@ -78,8 +78,10 @@ behaves. The modules live here, next to the game, and are published from here by
   has `PlayingCard`, its art, the chip icon and suit colours; `@sanath-upadhya/app-shell` is the page
   frame (header tabs with badges, profile link, footer), which the game fills with its own tabs and
   links in `src/app/AppHeader.tsx` and `SiteFooter.tsx`. The route guards stay in the app until auth moves.
+  `@sanath-upadhya/friends` has the friends screens over `friends-starter`'s API; the game plugs in
+  its avatars, table words and Join through `FriendsProvider` (`src/features/friends/gameFriends.ts`).
 
-Planned order from here: the friends UI package, auth and chat.
+Planned order from here: auth and chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 

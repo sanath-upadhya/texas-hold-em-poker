@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Outlet, useLocation } from 'react-router';
 import { isStaff } from '../core/analytics/analytics';
 import { tourForPath } from '../core/tour/tours';
-import { useFriends } from '../features/friends/useFriends';
+import { useFriends } from '@sanath-upadhya/friends';
 import { useInvitations } from '../features/private/useInvitations';
 import { TourOverlay } from '../features/tour/TourOverlay';
 import { AppHeader } from './AppHeader';
