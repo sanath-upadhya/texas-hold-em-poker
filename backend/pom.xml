@@ -56,6 +56,7 @@
         <module>holdem-engine</module>
         <module>web-basics-starter</module>
         <module>user-directory</module>
+        <module>module-migrations-starter</module>
         <module>app</module>
     </modules>
 
@@ -87,6 +88,11 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
+                <groupId>io.github.sanath-upadhya</groupId>
+                <artifactId>module-migrations-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
                 <version>${spring-cloud.version}</version>
@@ -108,7 +114,7 @@
 
     <profiles>
         <!-- Publishing to Maven Central, used only by .github/workflows/publish-libs.yml:
-             ./mvnw -P release -pl holdem-engine,web-basics-starter,user-directory -am deploy
+             ./mvnw -P release -pl holdem-engine,web-basics-starter,user-directory,module-migrations-starter -am deploy
              Adds sources and javadoc jars, signs everything with GPG and uploads one bundle
              to the Central Portal, which publishes it once it passes validation. The app is
              never published (it is left out with -pl, and skips publishing in its own pom). -->

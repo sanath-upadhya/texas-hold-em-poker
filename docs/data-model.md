@@ -9,6 +9,27 @@ All data lives in one PostgreSQL 16 database. The schema is created and changed 
 - Prefer `CHECK` constraints for allowed values, so bad data can't get in from scripts either.
 - Update the JPA entity in `persistence/entity/` in the same change, or the backend refuses to start.
 
+### Module migrations
+
+A reusable feature module (for example the friends module, once it moves out of the app) keeps its
+own migrations instead of adding to the app's list: scripts in
+`<module>/src/main/resources/db/modules/<name>/` with their own numbering from `V1__`, and their own
+history table `flyway_<name>_history`. The module declares `ModuleMigration.of("<name>")` as a bean,
+and `module-migrations-starter` runs every module's scripts right after the app's own, before JPA
+starts (it supplies Spring Boot's Flyway migration strategy). Keep them out of `db/migration/`: the
+app's Flyway reads every folder under it.
+
+- Module tables store user ids as plain UUIDs, with no foreign key to `users` (a module never
+  assumes whose users table it runs next to; see `UserDirectory`).
+- When a module takes over tables the app's own migrations already made (friendships, chat mutes),
+  the module's `V1__` creates them for new projects, and this app sets
+  `module-migrations.modules.<name>.baseline-version: 1`: on the first start the module's history
+  starts at version 1, its `V1__` is skipped and the existing rows are left as they are; only later
+  scripts run. Nothing else happens on the server, and `deploy.sh` backs up the database before every
+  deploy anyway. The app's old migrations stay as they are (merged migrations are never edited).
+- `module-migrations.modules.<name>.enabled: false` skips a module; `module-migrations.enabled: false`
+  skips them all.
+
 ## Overview
 
 ```mermaid

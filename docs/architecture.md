@@ -62,6 +62,8 @@ behaves. The modules live here, next to the game, and are published from here by
   `users` table: `UserDirectory` (look up by username or ids, prefix search; the game implements it in
   `user/JdbcUserDirectory`) and `AccountDeletedEvent`, which account deletion publishes so each feature
   removes its own rows. Chat mutes already go through it; friends and chat follow as their modules move.
+  `backend/module-migrations-starter/` lets each module keep its own Flyway migrations (own folder,
+  numbering and history table), run right after the app's own ([Data model › Module migrations](data-model.md#module-migrations)).
   `cd backend && ./mvnw test` builds and tests every module; tests run with the module's folder as
   the working directory, so paths like `../../training/fixtures` start from `backend/app`.
 - **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
@@ -71,7 +73,7 @@ behaves. The modules live here, next to the game, and are published from here by
   components (buttons, fields, alerts, form controls, formatting); `@sanath-upadhya/playing-cards`
   has `PlayingCard`, its art, the chip icon and suit colours.
 
-Planned order from here: the shared user directory and per-module database migrations, the app shell, friends, auth and chat.
+Planned order from here: the app shell, friends, auth and chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 

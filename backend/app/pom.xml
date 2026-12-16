@@ -81,6 +81,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
+        <!-- Feature modules' own Flyway migrations, run right after the app's (docs/data-model.md). -->
+        <dependency>
+            <groupId>io.github.sanath-upadhya</groupId>
+            <artifactId>module-migrations-starter</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-flyway</artifactId>
