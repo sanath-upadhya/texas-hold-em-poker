@@ -1,6 +1,6 @@
 package com.poker.holdem.metrics;
 
-import io.github.sanathupadhya.auth.LoginAttemptEvent;
+import com.sanathupadhya.auth.LoginAttemptEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 

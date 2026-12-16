@@ -1,1 +1,1 @@
-io.github.sanathupadhya.migrations.ModuleMigrationsAutoConfiguration
+com.sanathupadhya.migrations.ModuleMigrationsAutoConfiguration

@@ -11,7 +11,7 @@ import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
 import com.poker.holdem.support.ApiTestBase;
-import io.github.sanathupadhya.auth.signup.SignUps;
+import com.sanathupadhya.auth.signup.SignUps;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

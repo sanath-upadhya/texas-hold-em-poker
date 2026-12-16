@@ -1,6 +1,6 @@
 package com.poker.holdem.invites;
 
-import io.github.sanathupadhya.auth.AuthProperties;
+import com.sanathupadhya.auth.AuthProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;

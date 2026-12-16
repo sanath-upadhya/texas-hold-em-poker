@@ -1,7 +1,7 @@
 package com.poker.holdem.support;
 
-import io.github.sanathupadhya.auth.limit.FailureCounter;
-import io.github.sanathupadhya.auth.limit.LocalFailureCounter;
+import com.sanathupadhya.auth.limit.FailureCounter;
+import com.sanathupadhya.auth.limit.LocalFailureCounter;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

@@ -1,7 +1,7 @@
 package com.poker.holdem.auth;
 
 import com.poker.holdem.persistence.entity.UserEntity;
-import io.github.sanathupadhya.auth.AccessTokens;
+import com.sanathupadhya.auth.AccessTokens;
 import org.springframework.stereotype.Service;
 
 /** Access tokens for the game's accounts, from auth-starter's {@link AccessTokens}. */

@@ -10,7 +10,7 @@ import com.poker.holdem.table.LeaseLostException;
 import com.poker.holdem.table.TableUnavailableException;
 import com.poker.holdem.table.bus.TableBus;
 import com.poker.holdem.table.practice.PracticeRoutes;
-import io.github.sanathupadhya.webbasics.NotAllowedException;
+import com.sanathupadhya.webbasics.NotAllowedException;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;

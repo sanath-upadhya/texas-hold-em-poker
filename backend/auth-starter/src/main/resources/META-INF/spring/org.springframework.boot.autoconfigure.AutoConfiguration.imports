@@ -1,2 +1,2 @@
-io.github.sanathupadhya.auth.accounts.DefaultAccountsAutoConfiguration
-io.github.sanathupadhya.auth.AuthAutoConfiguration
+com.sanathupadhya.auth.accounts.DefaultAccountsAutoConfiguration
+com.sanathupadhya.auth.AuthAutoConfiguration

@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.poker.holdem.support.SharedValkey;
-import io.github.sanathupadhya.auth.AuthProperties;
-import io.github.sanathupadhya.auth.limit.FailureCounter;
-import io.github.sanathupadhya.auth.limit.LoginLimiter;
-import io.github.sanathupadhya.auth.limit.ValkeyFailureCounter;
+import com.sanathupadhya.auth.AuthProperties;
+import com.sanathupadhya.auth.limit.FailureCounter;
+import com.sanathupadhya.auth.limit.LoginLimiter;
+import com.sanathupadhya.auth.limit.ValkeyFailureCounter;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

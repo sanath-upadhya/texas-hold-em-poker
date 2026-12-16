@@ -5,13 +5,13 @@ project needs no token to add them.
 
 | Library | Where | What |
 |---|---|---|
-| `io.github.sanath-upadhya:holdem-engine` | Maven Central | Texas Hold'em rules as plain Java, no dependencies: cards, the hand evaluator, `TableEngine` (commands in, events out, deterministic), side pots |
-| `io.github.sanath-upadhya:web-basics-starter` | Maven Central | Spring Boot starter: RFC 9457 problem-details errors, a request log with request ids, `LogValues` masking, a UTC `Clock` bean |
-| `io.github.sanath-upadhya:user-directory` | Maven Central | The contract feature modules use to see accounts: `UserDirectory` (your app implements it over its own users) and `AccountDeletedEvent` (publish it when an account is deleted; modules remove their rows). Plain Java |
-| `io.github.sanath-upadhya:friends-starter` | Maven Central | Spring Boot starter: friend requests by username, friends list, search, limits, a REST API at `/api/friends` and its own table; accounts from your `UserDirectory`, online status from an optional `FriendPresence` |
-| `io.github.sanath-upadhya:auth-starter` | Maven Central | Spring Boot starter: sign-in with signed access tokens (JWT), login by username or email with a failed-login limit (in memory or Valkey), tokens of deleted or locked accounts refused on every request, roles read fresh each time; accounts from your `AuthAccounts` |
-| `io.github.sanath-upadhya:chat-starter` | Maven Central | Spring Boot starter: chat in rooms you name (a table, a match, a group), swear-word masking, a slow-down limit, recent history, old messages deleted, and mutes with a REST API at `/api/chat/mutes`; its own tables; who may write is yours to decide (`ChatRoomAccess`) |
-| `io.github.sanath-upadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
+| `com.sanathupadhya:holdem-engine` | Maven Central | Texas Hold'em rules as plain Java, no dependencies: cards, the hand evaluator, `TableEngine` (commands in, events out, deterministic), side pots |
+| `com.sanathupadhya:web-basics-starter` | Maven Central | Spring Boot starter: RFC 9457 problem-details errors, a request log with request ids, `LogValues` masking, a UTC `Clock` bean |
+| `com.sanathupadhya:user-directory` | Maven Central | The contract feature modules use to see accounts: `UserDirectory` (your app implements it over its own users) and `AccountDeletedEvent` (publish it when an account is deleted; modules remove their rows). Plain Java |
+| `com.sanathupadhya:friends-starter` | Maven Central | Spring Boot starter: friend requests by username, friends list, search, limits, a REST API at `/api/friends` and its own table; accounts from your `UserDirectory`, online status from an optional `FriendPresence` |
+| `com.sanathupadhya:auth-starter` | Maven Central | Spring Boot starter: sign-in with signed access tokens (JWT), login by username or email with a failed-login limit (in memory or Valkey), tokens of deleted or locked accounts refused on every request, roles read fresh each time; accounts from your `AuthAccounts` |
+| `com.sanathupadhya:chat-starter` | Maven Central | Spring Boot starter: chat in rooms you name (a table, a match, a group), swear-word masking, a slow-down limit, recent history, old messages deleted, and mutes with a REST API at `/api/chat/mutes`; its own tables; who may write is yours to decide (`ChatRoomAccess`) |
+| `com.sanathupadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
 | `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
 | `@sanath-upadhya/friends` | npmjs.com | The friends screens for `friends-starter`: friends card (add by username, requests, online status), friends online, requests notice; your avatar and words through `FriendsProvider` |
@@ -31,12 +31,12 @@ Requirements: Java 21 and Spring Boot 4.1 for the jars; React 19 and Tailwind 4 
 
 ```xml
 <dependency>
-    <groupId>io.github.sanath-upadhya</groupId>
+    <groupId>com.sanathupadhya</groupId>
     <artifactId>web-basics-starter</artifactId>
     <version>1.0.0</version>
 </dependency>
 <dependency>
-    <groupId>io.github.sanath-upadhya</groupId>
+    <groupId>com.sanathupadhya</groupId>
     <artifactId>holdem-engine</artifactId>
     <version>1.0.0</version>
 </dependency>
@@ -262,9 +262,11 @@ still build.
 ### Maven Central
 
 1. Sign in at [central.sonatype.com](https://central.sonatype.com) with GitHub.
-2. Namespaces › Add namespace `io.github.sanath-upadhya`. Signing in with GitHub usually verifies it
-   at once; if not, it shows a key: create a public repository named after the key, verify, then
-   delete the repository.
+2. Namespaces › Add namespace `com.sanathupadhya` (the reverse of the domain `sanathupadhya.com`,
+   which proves the name is yours). Central shows a verification key: add a DNS **TXT** record on
+   the domain's root (`@`) with that key as its value (Cloudflare › sanathupadhya.com › DNS ›
+   Add record), wait a few minutes, then press Verify. The record can be deleted once the namespace
+   shows as verified.
 3. Make a signing key and publish its public half:
    ```bash
    gpg --quick-gen-key "Sanath Upadhya" ed25519 sign 5y

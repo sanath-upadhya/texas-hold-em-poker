@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.poker.holdem.support.ApiTestBase;
-import io.github.sanathupadhya.webbasics.RequestLoggingFilter;
+import com.sanathupadhya.webbasics.RequestLoggingFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;

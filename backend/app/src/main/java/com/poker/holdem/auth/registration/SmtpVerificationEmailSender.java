@@ -1,9 +1,9 @@
 package com.poker.holdem.auth.registration;
 
 import com.poker.holdem.metrics.AppMetrics;
-import io.github.sanathupadhya.auth.AuthProperties;
-import io.github.sanathupadhya.auth.EmailDeliveryException;
-import io.github.sanathupadhya.auth.mail.VerificationEmailSender;
+import com.sanathupadhya.auth.AuthProperties;
+import com.sanathupadhya.auth.EmailDeliveryException;
+import com.sanathupadhya.auth.mail.VerificationEmailSender;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Duration;

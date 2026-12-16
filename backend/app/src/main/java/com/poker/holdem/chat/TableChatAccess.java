@@ -1,7 +1,7 @@
 package com.poker.holdem.chat;
 
 import com.poker.holdem.engine.IllegalActionException;
-import io.github.sanathupadhya.chat.ChatRoomAccess;
+import com.sanathupadhya.chat.ChatRoomAccess;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;

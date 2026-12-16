@@ -1,7 +1,7 @@
 package com.poker.holdem.coach;
 
 import com.poker.holdem.table.practice.PracticeHandLog;
-import io.github.sanathupadhya.users.AccountDeletedEvent;
+import com.sanathupadhya.users.AccountDeletedEvent;
 import jakarta.annotation.PreDestroy;
 import java.sql.Timestamp;
 import java.time.Clock;

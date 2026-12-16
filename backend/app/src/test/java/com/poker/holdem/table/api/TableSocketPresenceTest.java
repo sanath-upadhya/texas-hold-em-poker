@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.poker.holdem.friends.Presence;
 import com.poker.holdem.friends.PresenceProperties;
-import io.github.sanathupadhya.friends.FriendProperties;
+import com.sanathupadhya.friends.FriendProperties;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.util.ArrayList;
