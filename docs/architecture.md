@@ -85,11 +85,18 @@ behaves. The modules live here, next to the game, and are published from here by
   components (buttons, fields, alerts, form controls, formatting); `@sanath-upadhya/playing-cards`
   has `PlayingCard`, its art, the chip icon and suit colours; `@sanath-upadhya/app-shell` is the page
   frame (header tabs with badges, profile link, footer), which the game fills with its own tabs and
-  links in `src/app/AppHeader.tsx` and `SiteFooter.tsx`. The route guards stay in the app until auth moves.
+  links in `src/app/AppHeader.tsx` and `SiteFooter.tsx`.
   `@sanath-upadhya/friends` has the friends screens over `friends-starter`'s API; the game plugs in
   its avatars, table words and Join through `FriendsProvider` (`src/features/friends/gameFriends.ts`).
 
-Planned order from here: the login screens package, then chat.
+  `@sanath-upadhya/auth` has the sign-in screens (sign in, sign-up with the emailed code, forgot
+  password), the `RequireAuth`/`GuestOnly` guards and the session store. The game gives it its felt
+  layout, the lobby as home, the Hold'em words and its endpoints (`src/features/auth/gameAuth.ts`,
+  `src/core/auth/gameAuthApi.ts`, which maps the game's `registrationId`/`resetId`), and wraps two
+  screens: `features/auth/LoginPage.tsx` (account-deleted and invite notices) and `RegisterPage.tsx`
+  (inviter banner, invite code, Terms checkbox).
+
+Planned order from here: chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 
@@ -133,7 +140,7 @@ frontend/src/
   ui/         app-only components: avatars, logo, social icons (shared ones are in frontend/packages/)
   features/   one folder per screen: auth, lobby, table, practice, private, history, leaderboard,
               profile, friends, chat, topup, rules, legal, analytics, admin
-  app/        routes, guards (RequireStaff, RequireAdmin), layout, header and footer
+  app/        routes, guards (RequireAuth with the Terms gate, RequireStaff, RequireAdmin), layout, header and footer
 ```
 
 - `core/` stays free of React so the planned mobile app (Capacitor, wrapping the same app) can reuse it unchanged.
