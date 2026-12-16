@@ -68,7 +68,7 @@ Game settings worth knowing, all under `app.` in `application.yml`:
 | `practice.*` | Up to 8 bots, 100 big blinds, closes after 10 min idle |
 | `bot-learning.*` | Brains, hand retention (90 d), tuning schedule and sizes, model download (see [Bots](bots-and-training.md)) |
 | `login-limit.*` | 10 failures per account, 30 per address, in 15 minutes |
-| `friends.*`, `table-chat.*`, `admin.max-chip-adjustment` | Limits for friends, chat and admin chip adjustments |
+| `presence.*`, `table-chat.*`, `admin.max-chip-adjustment` | Online window for friends, chat limits, admin chip adjustments (friends' own limits are the top-level `friends.*`) |
 
 ## Scaling to more backends
 

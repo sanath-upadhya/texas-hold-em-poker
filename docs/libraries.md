@@ -8,6 +8,7 @@ project needs no token to add them.
 | `io.github.sanath-upadhya:holdem-engine` | Maven Central | Texas Hold'em rules as plain Java, no dependencies: cards, the hand evaluator, `TableEngine` (commands in, events out, deterministic), side pots |
 | `io.github.sanath-upadhya:web-basics-starter` | Maven Central | Spring Boot starter: RFC 9457 problem-details errors, a request log with request ids, `LogValues` masking, a UTC `Clock` bean |
 | `io.github.sanath-upadhya:user-directory` | Maven Central | The contract feature modules use to see accounts: `UserDirectory` (your app implements it over its own users) and `AccountDeletedEvent` (publish it when an account is deleted; modules remove their rows). Plain Java |
+| `io.github.sanath-upadhya:friends-starter` | Maven Central | Spring Boot starter: friend requests by username, friends list, search, limits, a REST API at `/api/friends` and its own table; accounts from your `UserDirectory`, online status from an optional `FriendPresence` |
 | `io.github.sanath-upadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
 | `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
@@ -50,8 +51,32 @@ web-basics:
 
 A `RequestUserResolver` bean names the user in each log line (without one it logs `-`). Throw
 `InvalidFieldException`, `ConflictException` or `TooManyRequestsException` for 400, 409 and 429
-answers. The starter's error handler has the lowest precedence: give your own
-`@RestControllerAdvice` an `@Order` to handle your exceptions first.
+answers, and `NotAllowedException` for a 409 without a field (a limit, a state). The starter's
+error handler has the lowest precedence: give your own `@RestControllerAdvice` an `@Order` to handle
+your exceptions first.
+
+#### Friends
+
+Add `friends-starter` (it brings `user-directory`, `web-basics-starter` and
+`module-migrations-starter`) and give it your accounts as a `UserDirectory` bean. It creates its
+`friendships` table on start (its own Flyway history, `flyway_friends_history`) and serves
+`/api/friends` (list, search, requests, accept, decline, cancel, remove). Secure that path like the
+rest of your API: the starter takes the signed-in user's id from the principal's name, so with a JWT
+the `sub` claim must be the user id (a UUID). Publish an `AccountDeletedEvent` when an account goes
+and its rows go with it.
+
+```yaml
+friends:
+  max-friends: 200
+  max-waiting-requests: 50
+  poll-interval: 30s   # sent to the frontend as pollSeconds
+  web: true            # false = no REST API, use the Friends bean yourself
+```
+
+Online status is optional: a `FriendPresence` bean answers who is online, when they were last seen
+and what they are doing (`FriendActivity(kind, placeId, placeName)`, kinds are yours to name).
+Without one, friends show offline. `Friends.befriendInvited` makes two players friends at once, for
+invite links.
 
 ### Frontend
 

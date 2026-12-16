@@ -118,16 +118,35 @@ export type HandPlayerResponse = Omit<components['schemas']['HandPlayerResponse'
 export type HandDetailResponse = Omit<components['schemas']['HandDetailResponse'], 'players'> & {
   players: HandPlayerResponse[];
 };
-/** Where a friend is playing; a public table's id and name only (private tables are never named). */
-export type PlayingResponse = components['schemas']['PlayingResponse'];
-export type FriendResponse = Omit<components['schemas']['FriendResponse'], 'playing'> & {
-  /** Null when they aren't at a table. */
-  playing: PlayingResponse | null;
+/**
+ * What a friend is doing (friends-starter's activity): at a public table (`placeId`/`placeName` =
+ * the table, so you can join), a private table (never named) or practicing.
+ */
+export type ActivityResponse = Omit<components['schemas']['ActivityResponse'], 'kind'> & {
+  kind: 'PUBLIC' | 'PRIVATE' | 'PRACTICE';
 };
-export type FriendsResponse = Omit<components['schemas']['FriendsResponse'], 'friends'> & {
+export type FriendResponse = Omit<
+  components['schemas']['FriendResponse'],
+  'activity' | 'avatar'
+> & {
+  avatar: Avatar | null;
+  /** Null when they aren't playing. */
+  activity: ActivityResponse | null;
+};
+export type FriendsResponse = Omit<
+  components['schemas']['FriendsResponse'],
+  'friends' | 'received' | 'sent'
+> & {
   friends: FriendResponse[];
+  received: FriendRequestResponse[];
+  sent: FriendRequestResponse[];
 };
-export type FriendRequestResponse = components['schemas']['FriendRequestResponse'];
+export type FriendRequestResponse = Omit<
+  components['schemas']['FriendRequestResponse'],
+  'avatar'
+> & {
+  avatar: Avatar | null;
+};
 export type InviterResponse = components['schemas']['InviterResponse'];
 export type InvitesResponse = components['schemas']['InvitesResponse'];
 /** A held invite bonus in Admin › Invites; `reason` SAME_IP or MANY_FROM_IP. */
@@ -161,7 +180,9 @@ export type AllowInviteResponse = Omit<components['schemas']['AllowInviteRespons
 export type JoinedPlayerResponse = components['schemas']['JoinedPlayerResponse'];
 export type InviteNoticeResponse = components['schemas']['InviteNoticeResponse'];
 export type InviteNoticesResponse = components['schemas']['InviteNoticesResponse'];
-export type FoundPlayerResponse = components['schemas']['FoundPlayerResponse'];
+export type FoundPlayerResponse = Omit<components['schemas']['FoundPlayerResponse'], 'avatar'> & {
+  avatar: Avatar | null;
+};
 export type FriendRelation = FoundPlayerResponse['relation'];
 export type TableChatSettingRequest = components['schemas']['TableChatSettingRequest'];
 /** A player you muted in table chat. */

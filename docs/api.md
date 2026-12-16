@@ -92,7 +92,7 @@ Play then goes through `/api/tables/{id}` and `/ws` like any table, for its play
 
 | Method and path | What it does |
 |---|---|
-| `GET /` | Friends (with online status), requests received and sent, `pollSeconds` |
+| `GET /` | Friends (with `online`, `lastSeenAt` and `activity`: `kind` `PUBLIC` with the table as `placeId`/`placeName`, `PRIVATE` or `PRACTICE`), requests received and sent, `pollSeconds` |
 | `GET /search?q=` | Players by name (2+ letters), each with your relation to them |
 | `POST /requests` | Send a request by username (asking someone who asked you makes you friends) |
 | `POST /requests/{id}/accept`, `/decline`; `DELETE /requests/{id}` | Answer or cancel a request |

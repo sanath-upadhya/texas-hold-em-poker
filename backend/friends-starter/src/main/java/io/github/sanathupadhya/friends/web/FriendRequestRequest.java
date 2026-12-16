@@ -1,4 +1,4 @@
-package com.poker.holdem.friends.api;
+package io.github.sanathupadhya.friends.web;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

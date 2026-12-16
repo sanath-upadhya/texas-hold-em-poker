@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** Invite links and codes: making and replacing codes, looking them up, and signing up through one. */
-@TestPropertySource(properties = "app.friends.max-friends=1")
+@TestPropertySource(properties = "friends.max-friends=1")
 class InviteApiTest extends ApiTestBase {
 
     @Autowired MockMvc mvc;

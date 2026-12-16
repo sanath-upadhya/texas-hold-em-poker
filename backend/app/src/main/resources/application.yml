@@ -64,6 +64,20 @@ web-basics:
     logger-name: holdem.requests
     security-chain: true
 
+# Friends (friends-starter). A player has at most max-friends friends and max-waiting-requests
+# sent requests waiting for an answer; requests don't expire. poll-interval: how often the app
+# checks for new friend requests (the lobby notice and the avatar dot).
+friends:
+  max-friends: 200
+  max-waiting-requests: 50
+  poll-interval: 30s
+
+module-migrations:
+  modules:
+    # The friendships table came with the app's V21, so the module's own V1 is skipped (rows kept).
+    friends:
+      baseline-version: 1
+
 app:
   auth:
     # HMAC key used to sign login tokens. Must be at least 32 bytes. Never commit a real value.
@@ -172,16 +186,10 @@ app:
     # paused (its link stops working) until an admin unpauses it in Admin > Invites.
     code-pause-sign-ups: 20
     code-pause-window: 24h
-  friends:
-    # Friend requests by username. A player has at most max-friends friends and
-    # max-waiting-requests sent requests waiting for an answer; requests don't expire.
-    max-friends: 200
-    max-waiting-requests: 50
-    # How often the app checks for new friend requests (the lobby notice and the avatar dot).
-    poll-interval: 30s
+  presence:
     # Friends see a player as online while they were seen (any signed-in request) within
     # online-window; users.last_seen_at is written at most once per last-seen-interval each.
-    # The app's friends check (poll-interval) keeps an open app online.
+    # The app's friends check (friends.poll-interval) keeps an open app online.
     online-window: 2m
     last-seen-interval: 1m
   table-chat:

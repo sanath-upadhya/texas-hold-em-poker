@@ -30,6 +30,15 @@ class ProblemDetailsAdviceTest {
     }
 
     @Test
+    void notAllowedIsA409WithTheMessage() {
+        ProblemDetail body = handler.notAllowed(new NotAllowedException("You have the most friends allowed (200)"));
+
+        assertThat(body.getStatus()).isEqualTo(409);
+        assertThat(body.getDetail()).isEqualTo("You have the most friends allowed (200)");
+        assertThat(body.getProperties()).isNullOrEmpty();
+    }
+
+    @Test
     void securityExceptionsAreLeftToSpringSecurity() {
         AccessDeniedException denied = new AccessDeniedException("no");
 

@@ -12,6 +12,7 @@ COPY holdem-engine/pom.xml holdem-engine/
 COPY web-basics-starter/pom.xml web-basics-starter/
 COPY user-directory/pom.xml user-directory/
 COPY module-migrations-starter/pom.xml module-migrations-starter/
+COPY friends-starter/pom.xml friends-starter/
 COPY app/pom.xml app/
 RUN ./mvnw --batch-mode --quiet dependency:go-offline
 
@@ -19,6 +20,7 @@ COPY holdem-engine/src holdem-engine/src
 COPY web-basics-starter/src web-basics-starter/src
 COPY user-directory/src user-directory/src
 COPY module-migrations-starter/src module-migrations-starter/src
+COPY friends-starter/src friends-starter/src
 COPY app/src app/src
 RUN ./mvnw --batch-mode --quiet package -DskipTests \
     && cp app/target/holdem-*.jar /workspace/app.jar

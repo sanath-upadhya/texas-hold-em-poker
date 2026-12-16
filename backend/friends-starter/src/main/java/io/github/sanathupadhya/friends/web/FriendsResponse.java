@@ -1,4 +1,4 @@
-package com.poker.holdem.friends.api;
+package io.github.sanathupadhya.friends.web;
 
 import java.util.List;
 

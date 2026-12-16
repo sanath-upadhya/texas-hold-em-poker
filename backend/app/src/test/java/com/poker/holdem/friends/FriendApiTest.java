@@ -25,8 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** Friends against a real Postgres: requests, accepting, declining, cancelling, removing, search, limits. */
-@TestPropertySource(properties = {"app.friends.max-friends=2", "app.friends.max-waiting-requests=2",
-    "app.friends.poll-interval=30s"})
+@TestPropertySource(properties = {"friends.max-friends=2", "friends.max-waiting-requests=2",
+    "friends.poll-interval=30s"})
 class FriendApiTest extends ApiTestBase {
 
     @Autowired MockMvc mvc;

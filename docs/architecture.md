@@ -61,9 +61,13 @@ behaves. The modules live here, next to the game, and are published from here by
   `backend/user-directory/` is the contract feature modules use to see accounts without touching the
   `users` table: `UserDirectory` (look up by username or ids, prefix search; the game implements it in
   `user/JdbcUserDirectory`) and `AccountDeletedEvent`, which account deletion publishes so each feature
-  removes its own rows. Chat mutes already go through it; friends and chat follow as their modules move.
+  removes its own rows. Chat mutes and friends go through it; chat follows as its module moves.
   `backend/module-migrations-starter/` lets each module keep its own Flyway migrations (own folder,
   numbering and history table), run right after the app's own ([Data model › Module migrations](data-model.md#module-migrations)).
+  `backend/friends-starter/` is friends as a plug-in feature: requests, the friends list, search,
+  limits and `/api/friends`, with its own `friendships` migration and accounts from `UserDirectory`.
+  The game only supplies online status through the starter's `FriendPresence` (`friends/Presence`:
+  last seen and which table a friend is at), since the tables also use last-seen times.
   `cd backend && ./mvnw test` builds and tests every module; tests run with the module's folder as
   the working directory, so paths like `../../training/fixtures` start from `backend/app`.
 - **Frontend:** `frontend/` is still the app and is also the root of npm workspaces: packages live
@@ -75,7 +79,7 @@ behaves. The modules live here, next to the game, and are published from here by
   frame (header tabs with badges, profile link, footer), which the game fills with its own tabs and
   links in `src/app/AppHeader.tsx` and `SiteFooter.tsx`. The route guards stay in the app until auth moves.
 
-Planned order from here: friends, auth and chat.
+Planned order from here: the friends UI package, auth and chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 
