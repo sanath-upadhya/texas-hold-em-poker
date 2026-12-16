@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.poker.holdem.config.SecurityConfig;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
@@ -170,7 +169,7 @@ class AuthApiTest extends ApiTestBase {
 
         Instant past = Instant.now().minus(5, ChronoUnit.HOURS);
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(SecurityConfig.TOKEN_ISSUER)
+                .issuer("holdem")
                 .subject(subject)
                 .issuedAt(past)
                 .expiresAt(past.plus(1, ChronoUnit.HOURS))

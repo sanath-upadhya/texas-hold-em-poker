@@ -1,4 +1,4 @@
-package com.poker.holdem.auth.limit;
+package io.github.sanathupadhya.auth.limit;
 
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;

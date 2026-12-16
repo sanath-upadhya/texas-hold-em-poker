@@ -1,6 +1,5 @@
 package com.poker.holdem.web;
 
-import com.poker.holdem.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.registration.CodeExpiredException;
 import com.poker.holdem.auth.registration.EmailDeliveryException;
 import com.poker.holdem.auth.registration.InvalidCodeException;
@@ -17,7 +16,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * The game's own exceptions as RFC 9457 {@code application/problem+json} responses. Validation,
  * conflicts, 404s, 429s, Spring MVC's exceptions and the catch-all 500 (with the request id) come
- * from web-basics-starter's {@code ProblemDetailsAdvice}, which runs after this one.
+ * from web-basics-starter's {@code ProblemDetailsAdvice}, which runs after this one; sign-in's 401
+ * and 403 from auth-starter's {@code AuthProblemsAdvice}.
  */
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -45,18 +45,6 @@ public class ApiExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
         problem.setProperty("retryAfterSeconds", 3);
         return problem;
-    }
-
-    @ExceptionHandler(InvalidCredentialsException.class)
-    ProblemDetail invalidCredentials(InvalidCredentialsException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
-    }
-
-    @ExceptionHandler(com.poker.holdem.auth.AccountLockedException.class)
-    ProblemDetail accountLocked(com.poker.holdem.auth.AccountLockedException ex) {
-        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
-        body.setTitle("Account locked");
-        return body;
     }
 
     @ExceptionHandler(InvalidCodeException.class)

@@ -9,6 +9,7 @@ project needs no token to add them.
 | `io.github.sanath-upadhya:web-basics-starter` | Maven Central | Spring Boot starter: RFC 9457 problem-details errors, a request log with request ids, `LogValues` masking, a UTC `Clock` bean |
 | `io.github.sanath-upadhya:user-directory` | Maven Central | The contract feature modules use to see accounts: `UserDirectory` (your app implements it over its own users) and `AccountDeletedEvent` (publish it when an account is deleted; modules remove their rows). Plain Java |
 | `io.github.sanath-upadhya:friends-starter` | Maven Central | Spring Boot starter: friend requests by username, friends list, search, limits, a REST API at `/api/friends` and its own table; accounts from your `UserDirectory`, online status from an optional `FriendPresence` |
+| `io.github.sanath-upadhya:auth-starter` | Maven Central | Spring Boot starter: sign-in with signed access tokens (JWT), login by username or email with a failed-login limit (in memory or Valkey), tokens of deleted or locked accounts refused on every request, roles read fresh each time; accounts from your `AuthAccounts` |
 | `io.github.sanath-upadhya:module-migrations-starter` | Maven Central | Spring Boot starter: each feature module keeps its own Flyway migrations (own folder, numbering and history table), run right after your app's own; a baseline setting for databases that already have a module's tables |
 | `@sanath-upadhya/ui` | npmjs.com | React UI kit for Tailwind 4: design tokens and base styles, `Button`, `TextField`, `CodeInput`, `Alert`, form controls, `useNow`, number/date formatting |
 | `@sanath-upadhya/playing-cards` | npmjs.com | `PlayingCard` (codes like `As`), court-card art, `ChipIcon`, suit colours, card names |
@@ -78,6 +79,52 @@ Online status is optional: a `FriendPresence` bean answers who is online, when t
 and what they are doing (`FriendActivity(kind, placeId, placeName)`, kinds are yours to name).
 Without one, friends show offline. `Friends.befriendInvited` makes two players friends at once, for
 invite links. The screens are `@sanath-upadhya/friends` (its README shows the setup).
+
+#### Sign-in
+
+Add `auth-starter` (it brings `web-basics-starter`, Spring Security and the OAuth2 resource server)
+and give it your accounts as an `AuthAccounts` bean: `findByLogin` (username or email, ignoring case;
+id, username, password hash, locked) and `authoritiesIfActive` (called on every signed-in request
+with the token's subject: the account's roles, or empty if it was deleted or locked, which answers
+401). It serves `POST /api/auth/login` (`{"login", "password"}` → `accessToken`, `tokenType`,
+`expiresIn` in seconds, `user` = `{id, username}`), signs tokens with your secret (subject = the
+account id, so friends and the other starters see it as the principal's name) and adds a
+`PasswordEncoder` (BCrypt, stored as `{bcrypt}...`). Wire it into your security chain:
+
+```java
+@Bean
+SecurityFilterChain api(HttpSecurity http, AccountJwtConverter accounts) throws Exception {
+    return http.csrf(c -> c.disable())
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(a -> a
+                    .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                    .anyRequest().authenticated())
+            .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(accounts)))
+            .build();
+}
+```
+
+```yaml
+auth:
+  jwt-secret: ${JWT_SECRET}   # required, at least 32 bytes: openssl rand -base64 32
+  issuer: app                 # the tokens' iss claim; others are refused
+  token-ttl: 4h
+  locked-message: This account is locked.
+  web: true                   # false = no login endpoint; call LoginService yourself
+  login-limit:
+    enabled: true
+    account-failures: 10      # per account (or name typed) ...
+    ip-failures: 30           # ... or per address, within the window: then 429 until it ends
+    window: 15m
+    valkey-url: ""            # e.g. redis://valkey:6379 to share counts between servers (add lettuce-core)
+```
+
+Wrong passwords, unknown names and passwords over 72 bytes all answer the same 401; a locked
+account with the right password gets 403 with your `locked-message`. Every attempt publishes a
+`LoginAttemptEvent` (account id, `LoginOutcome`, address) for metrics or anything else you do on
+sign-in. To answer login with your own user details, set `auth.web: false` and call
+`LoginService.login(login, password, ip)` from your controller (the game does this). Sign-up and
+password reset come in the next version.
 
 ### Frontend
 

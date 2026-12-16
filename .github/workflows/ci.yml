@@ -93,7 +93,7 @@ jobs:
       # What publish-libs.yml uploads (sources and javadoc jars), minus signing and the upload,
       # so a javadoc or packaging problem shows up here rather than on release day.
       - name: Library jars for Maven Central
-        run: ./mvnw --batch-mode -P release -Dgpg.skip -DskipTests -pl holdem-engine,web-basics-starter,user-directory,module-migrations-starter,friends-starter -am package
+        run: ./mvnw --batch-mode -P release -Dgpg.skip -DskipTests -pl holdem-engine,web-basics-starter,user-directory,module-migrations-starter,friends-starter,auth-starter -am package
 
   frontend:
     needs: changes

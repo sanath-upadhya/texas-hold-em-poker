@@ -1,6 +1,6 @@
-package com.poker.holdem.auth.limit;
+package io.github.sanathupadhya.auth.limit;
 
-import com.poker.holdem.metrics.AppMetrics;
+import io.github.sanathupadhya.auth.AuthProperties;
 import io.github.sanathupadhya.webbasics.TooManyRequestsException;
 import java.time.Duration;
 import java.util.Locale;
@@ -8,7 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Limits failed logins per account and per address (see {@link LoginLimitProperties}). Unknown
+ * Limits failed logins per account and per address ({@code auth.login-limit}, {@link AuthProperties.LoginLimit}). Unknown
  * accounts are counted by the name typed, so the answer is the same whether an account exists.
  * If the counter can't be reached (Valkey down), logins are let through rather than refused.
  */
@@ -17,9 +17,9 @@ public class LoginLimiter {
     private static final Logger log = LoggerFactory.getLogger(LoginLimiter.class);
 
     private final FailureCounter counter;
-    private final LoginLimitProperties props;
+    private final AuthProperties.LoginLimit props;
 
-    public LoginLimiter(FailureCounter counter, LoginLimitProperties props) {
+    public LoginLimiter(FailureCounter counter, AuthProperties.LoginLimit props) {
         this.counter = counter;
         this.props = props;
     }
@@ -50,7 +50,6 @@ public class LoginLimiter {
             long seconds = Math.max(1, (wait.toMillis() + 999) / 1000);
             log.info("Login refused: login={} ip={} reason=too-many-failures-{} retryAfterSeconds={}",
                     logName, ip, reason, seconds);
-            AppMetrics.login("rate_limited");
             throw new TooManyRequestsException(message(seconds), seconds);
         }
     }

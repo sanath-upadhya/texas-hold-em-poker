@@ -2,7 +2,7 @@ name: Publish libraries
 
 # Publishes the reusable modules for other projects (how-to: docs/libraries.md):
 #   Maven Central  io.github.sanath-upadhya:holdem-engine, web-basics-starter, user-directory,
-#                  module-migrations-starter, friends-starter (+ holdem-parent)
+#                  module-migrations-starter, friends-starter, auth-starter (+ holdem-parent)
 #   npmjs.com      @sanath-upadhya/ui, @sanath-upadhya/playing-cards, @sanath-upadhya/app-shell,
 #                  @sanath-upadhya/friends
 # Only for a tag libs-vMAJOR.MINOR.PATCH on a master commit (for example libs-v1.0.0). Every
@@ -108,7 +108,7 @@ jobs:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        run: ./mvnw --batch-mode -P release -pl holdem-engine,web-basics-starter,user-directory,module-migrations-starter,friends-starter -am deploy
+        run: ./mvnw --batch-mode -P release -pl holdem-engine,web-basics-starter,user-directory,module-migrations-starter,friends-starter,auth-starter -am deploy
 
   npm:
     needs: check
