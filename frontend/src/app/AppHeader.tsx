@@ -1,90 +1,35 @@
-import { NavLink } from 'react-router';
-import type { Avatar as AvatarKey } from '../core/api/types';
-import { Avatar } from '../ui/Avatar';
+import { ProfileLink, ShellHeader, countLabel, type ShellTab } from '@sanath-upadhya/app-shell';
 import { ChipIcon } from '@sanath-upadhya/playing-cards';
 import { formatChips } from '@sanath-upadhya/ui';
+import type { Avatar as AvatarKey } from '../core/api/types';
+import { Avatar } from '../ui/Avatar';
 import { Logo } from '../ui/Logo';
 
-const TABS = [
-  { to: '/lobby', label: 'Lobby' },
-  { to: '/practice', label: 'Practice' },
-  { to: '/history', label: 'History' },
-  { to: '/coach', label: 'Coach' },
-  { to: '/leaderboard', label: 'Leaderboard' },
-  { to: '/rules', label: 'Rules' },
-];
-
-/** Staff only, and on wider screens only: phones reach it from the profile's Staff tools. */
-const ANALYTICS_TAB = { to: '/analytics', label: 'Analytics' };
-/** Admins only, from `lg` up where seven tabs fit; smaller screens use the profile's Staff tools. */
-const ADMIN_TAB = { to: '/admin', label: 'Admin' };
-
-function Tabs({
-  className = '',
-  invites = 0,
-  staff = false,
-  admin = false,
-}: {
-  className?: string;
-  invites?: number;
-  staff?: boolean;
-  admin?: boolean;
-}) {
-  const tabs = [...TABS, ...(staff ? [ANALYTICS_TAB] : []), ...(admin ? [ADMIN_TAB] : [])];
-  return (
-    <nav aria-label="Main" className={className}>
-      <ul className="flex h-full">
-        {tabs.map((tab) => (
-          <li
-            key={tab.to}
-            className={`flex-auto sm:flex-none ${
-              tab === ADMIN_TAB ? 'hidden lg:block' : tab.to === '/rules' ? 'hidden sm:block' : ''
-            }`}
-          >
-            <NavLink
-              to={tab.to}
-              data-tour={`tab-${tab.to.slice(1)}`}
-              className={({ isActive }) =>
-                `flex h-full min-h-11 items-center justify-center border-b-2 px-2 text-[15px] sm:px-4 font-semibold transition-colors ${
-                  isActive
-                    ? 'border-accent text-text'
-                    : 'border-transparent text-muted hover:text-text'
-                }`
-              }
-            >
-              {tab.label}
-              {tab.to === '/lobby' && <InviteBadge count={invites} />}
-            </NavLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 /**
- * How many private-table invites are waiting: a count from `sm` up, a dot on phones (where the
- * five tabs leave no room for more). The count is in the tab's name for screen readers.
+ * The game's tabs. Rules shows from `sm` up (phones reach it from the footer), Analytics only for
+ * staff from `sm` up (phones reach it from the profile's Staff tools), Admin only for admins from
+ * `lg` up where seven tabs fit (smaller screens use the profile's Staff tools).
  */
-function InviteBadge({ count }: { count: number }) {
-  if (count <= 0) return null;
-  const label = count === 1 ? '1 invite' : `${count} invites`;
-  return (
-    <>
-      <span className="sr-only">, {label}</span>
-      <span
-        aria-hidden="true"
-        className="ml-1 inline-block size-2 shrink-0 rounded-full bg-accent sm:ml-1.5 sm:inline-grid sm:size-auto sm:min-w-5 sm:place-items-center sm:px-1.5 sm:text-[12px] sm:font-bold sm:leading-5 sm:text-on-accent"
-      >
-        <span className="hidden sm:inline">{count}</span>
-      </span>
-    </>
-  );
+function gameTabs(invites: number, staff: boolean, admin: boolean): ShellTab[] {
+  return [
+    {
+      to: '/lobby',
+      label: 'Lobby',
+      badge: { count: invites, label: countLabel(invites, 'invite', 'invites') },
+    },
+    { to: '/practice', label: 'Practice' },
+    { to: '/history', label: 'History' },
+    { to: '/coach', label: 'Coach' },
+    { to: '/leaderboard', label: 'Leaderboard' },
+    { to: '/rules', label: 'Rules', showFrom: 'sm' },
+    ...(staff ? [{ to: '/analytics', label: 'Analytics', showFrom: 'sm' } as const] : []),
+    ...(admin ? [{ to: '/admin', label: 'Admin', showFrom: 'lg' } as const] : []),
+  ];
 }
 
 /**
- * Header for signed-in pages: logo, tabs, balance, user (links to their profile), log out. Tabs
- * get their own row on phones.
+ * Header for signed-in pages (the shell's header with the game's tabs): logo, tabs, balance, user
+ * (links to their profile), log out. Tabs get their own row on phones.
  */
 export function AppHeader({
   username,
@@ -113,13 +58,11 @@ export function AppHeader({
   onLogout: () => void;
 }) {
   return (
-    <header className="border-b border-border">
-      <div className="flex h-16 items-center justify-between gap-4 px-4 md:px-7">
-        <div className="flex h-full items-center gap-6">
-          <Logo className="text-[17px]" />
-          <Tabs className="hidden h-full sm:block" invites={invites} staff={staff} admin={admin} />
-        </div>
-        <div className="flex items-center gap-2 md:gap-3.5">
+    <ShellHeader
+      logo={<Logo className="text-[17px]" />}
+      tabs={gameTabs(invites, staff, admin)}
+      end={
+        <>
           {balance !== undefined && (
             <div
               data-tour="balance"
@@ -134,31 +77,16 @@ export function AppHeader({
             </div>
           )}
           {username && (
-            <NavLink
+            <ProfileLink
               to="/profile"
-              data-tour="profile"
-              aria-label={
-                friendRequests > 0
-                  ? `Your profile, ${friendRequests === 1 ? '1 friend request' : `${friendRequests} friend requests`}`
-                  : 'Your profile'
-              }
-              className={({ isActive }) =>
-                `flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-1.5 transition-colors hover:bg-surface md:pr-3 ${
-                  isActive ? 'bg-surface' : ''
-                }`
-              }
-            >
-              <span className="relative shrink-0">
-                <Avatar avatar={avatar} username={username} />
-                {friendRequests > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-accent ring-2 ring-bg"
-                  />
-                )}
-              </span>
-              <span className="hidden text-[15px] font-medium md:inline">{username}</span>
-            </NavLink>
+              tour="profile"
+              name={username}
+              picture={<Avatar avatar={avatar} username={username} />}
+              badge={{
+                count: friendRequests,
+                label: countLabel(friendRequests, 'friend request', 'friend requests'),
+              }}
+            />
           )}
           {onTour && (
             <button
@@ -179,9 +107,8 @@ export function AppHeader({
           >
             Log out
           </button>
-        </div>
-      </div>
-      <Tabs className="h-12 border-t border-border sm:hidden" invites={invites} />
-    </header>
+        </>
+      }
+    />
   );
 }

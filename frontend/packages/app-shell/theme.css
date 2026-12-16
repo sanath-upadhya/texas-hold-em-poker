@@ -1,0 +1,9 @@
+/*
+ * @sanath-upadhya/app-shell: tells Tailwind 4 to scan the shell for class names. It uses the
+ * tokens from @sanath-upadhya/ui (border-border, bg-surface, text-muted, bg-accent, ...), so import
+ * both after Tailwind:
+ *   @import 'tailwindcss';
+ *   @import '@sanath-upadhya/ui/theme.css';
+ *   @import '@sanath-upadhya/app-shell/theme.css';
+ */
+@source './src';

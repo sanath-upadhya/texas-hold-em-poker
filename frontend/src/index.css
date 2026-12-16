@@ -2,6 +2,7 @@
 @import 'tailwindcss';
 @import '@sanath-upadhya/ui/theme.css';
 @import '@sanath-upadhya/playing-cards/theme.css';
+@import '@sanath-upadhya/app-shell/theme.css';
 
 /* The game's own tokens; the shared ones come from the packages above. */
 @theme {

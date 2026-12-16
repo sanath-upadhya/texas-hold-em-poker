@@ -71,9 +71,11 @@ behaves. The modules live here, next to the game, and are published from here by
   links them in. Each package keeps a React-free `core` entry for the planned mobile app and a
   `theme.css` for Tailwind 4. `@sanath-upadhya/ui` has the design tokens, base styles and shared
   components (buttons, fields, alerts, form controls, formatting); `@sanath-upadhya/playing-cards`
-  has `PlayingCard`, its art, the chip icon and suit colours.
+  has `PlayingCard`, its art, the chip icon and suit colours; `@sanath-upadhya/app-shell` is the page
+  frame (header tabs with badges, profile link, footer), which the game fills with its own tabs and
+  links in `src/app/AppHeader.tsx` and `SiteFooter.tsx`. The route guards stay in the app until auth moves.
 
-Planned order from here: the app shell, friends, auth and chat.
+Planned order from here: friends, auth and chat.
 
 ### Backend packages (`com.poker.holdem`, in `backend/app/`)
 
