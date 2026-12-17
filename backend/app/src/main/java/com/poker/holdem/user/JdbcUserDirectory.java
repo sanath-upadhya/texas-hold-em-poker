@@ -1,7 +1,7 @@
 package com.poker.holdem.user;
 
-import io.github.sanathupadhya.users.DirectoryUser;
-import io.github.sanathupadhya.users.UserDirectory;
+import com.sanathupadhya.users.DirectoryUser;
+import com.sanathupadhya.users.UserDirectory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;

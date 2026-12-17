@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>io.github.sanath-upadhya</groupId>
+        <groupId>com.sanathupadhya</groupId>
         <artifactId>holdem-parent</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
@@ -23,17 +23,17 @@
     <dependencies>
         <!-- The poker rules (engine/ and model/), a module of its own. -->
         <dependency>
-            <groupId>io.github.sanath-upadhya</groupId>
+            <groupId>com.sanathupadhya</groupId>
             <artifactId>holdem-engine</artifactId>
         </dependency>
         <!-- Problem-details errors, request log + request id, LogValues, the Clock bean. -->
         <dependency>
-            <groupId>io.github.sanath-upadhya</groupId>
+            <groupId>com.sanathupadhya</groupId>
             <artifactId>web-basics-starter</artifactId>
         </dependency>
         <!-- UserDirectory + AccountDeletedEvent: how feature modules see accounts (user/JdbcUserDirectory). -->
         <dependency>
-            <groupId>io.github.sanath-upadhya</groupId>
+            <groupId>com.sanathupadhya</groupId>
             <artifactId>user-directory</artifactId>
         </dependency>
         <dependency>
@@ -83,19 +83,19 @@
         </dependency>
         <!-- Feature modules' own Flyway migrations, run right after the app's (docs/data-model.md). -->
         <dependency>
-            <groupId>io.github.sanath-upadhya</groupId>
+            <groupId>com.sanathupadhya</groupId>
             <artifactId>module-migrations-starter</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.github.sanath-upadhya</groupId>
+            <groupId>com.sanathupadhya</groupId>
             <artifactId>friends-starter</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.github.sanath-upadhya</groupId>
+            <groupId>com.sanathupadhya</groupId>
             <artifactId>auth-starter</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.github.sanath-upadhya</groupId>
+            <groupId>com.sanathupadhya</groupId>
             <artifactId>chat-starter</artifactId>
         </dependency>
         <dependency>

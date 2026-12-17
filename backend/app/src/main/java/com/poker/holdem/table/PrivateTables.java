@@ -106,7 +106,7 @@ public class PrivateTables implements TableAccess {
      *
      * @return the new table's id
      * @throws NoSuchElementException for an unknown stake level or speed
-     * @throws io.github.sanathupadhya.webbasics.InvalidFieldException for a seat count out of range
+     * @throws com.sanathupadhya.webbasics.InvalidFieldException for a seat count out of range
      * @throws IllegalActionException if the user already hosts an open private table
      */
     public long create(UUID hostId, String name, String levelId, int seats, String speedId) {
@@ -115,7 +115,7 @@ public class PrivateTables implements TableAccess {
         PracticeTables.Speed speed = speeds().stream().filter(s -> s.id().equals(speedId)).findFirst()
                 .orElseThrow(() -> new NoSuchElementException("No table speed " + speedId));
         if (seats < props.minSeats() || seats > props.maxSeats()) {
-            throw new io.github.sanathupadhya.webbasics.InvalidFieldException("seats",
+            throw new com.sanathupadhya.webbasics.InvalidFieldException("seats",
                     "Pick " + props.minSeats() + " to " + props.maxSeats() + " seats");
         }
         String tableName = name.strip();

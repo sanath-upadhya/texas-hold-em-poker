@@ -1,7 +1,7 @@
 name: Publish libraries
 
 # Publishes the reusable modules for other projects (how-to: docs/libraries.md):
-#   Maven Central  io.github.sanath-upadhya:holdem-engine, web-basics-starter, user-directory,
+#   Maven Central  com.sanathupadhya:holdem-engine, web-basics-starter, user-directory,
 #                  module-migrations-starter, friends-starter, auth-starter, chat-starter (+ holdem-parent)
 #   npmjs.com      @sanath-upadhya/ui, @sanath-upadhya/playing-cards, @sanath-upadhya/app-shell,
 #                  @sanath-upadhya/friends, @sanath-upadhya/auth, @sanath-upadhya/chat

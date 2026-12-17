@@ -51,7 +51,7 @@ behaves. The modules live here, next to the game, and are published from here by
 - **Backend:** `backend/pom.xml` is a Maven parent that holds the shared versions (Spring Boot,
   Spring Cloud, springdoc, ONNX Runtime) and lists the modules. The game itself is the `app` module
   (`backend/app/`, artifact `holdem`, the jar the Docker image runs). Reusable modules get their own
-  folder beside it and the app depends on them (groupId `io.github.sanath-upadhya`, the Maven
+  folder beside it and the app depends on them (groupId `com.sanathupadhya`, the Maven
   Central namespace; the `release` profile adds what Central needs). `backend/holdem-engine/` is the first: the poker
   rules (`engine/`, `model/`) as plain Java with no dependencies. `backend/web-basics-starter/` is a
   Spring Boot starter (wires itself when it's on the classpath; settings under `web-basics.*`): a UTC

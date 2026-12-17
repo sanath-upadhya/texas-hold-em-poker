@@ -120,7 +120,7 @@ public class AdminController {
         try {
             return AdminUsers.Filter.valueOf(filter.toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new io.github.sanathupadhya.webbasics.InvalidFieldException("filter", "Unknown filter");
+            throw new com.sanathupadhya.webbasics.InvalidFieldException("filter", "Unknown filter");
         }
     }
 }

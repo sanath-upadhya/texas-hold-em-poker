@@ -1,15 +1,15 @@
 package com.poker.holdem.user;
 
-import io.github.sanathupadhya.auth.InvalidCredentialsException;
+import com.sanathupadhya.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.legal.LegalTerms;
 import com.poker.holdem.persistence.entity.Avatar;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
-import io.github.sanathupadhya.users.AccountDeletedEvent;
-import io.github.sanathupadhya.webbasics.ConflictException;
-import io.github.sanathupadhya.webbasics.InvalidFieldException;
+import com.sanathupadhya.users.AccountDeletedEvent;
+import com.sanathupadhya.webbasics.ConflictException;
+import com.sanathupadhya.webbasics.InvalidFieldException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.NoSuchElementException;

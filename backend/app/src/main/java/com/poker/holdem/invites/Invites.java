@@ -2,8 +2,8 @@ package com.poker.holdem.invites;
 
 import com.poker.holdem.metrics.AppMetrics;
 import com.poker.holdem.persistence.entity.Avatar;
-import io.github.sanathupadhya.friends.Friends;
-import io.github.sanathupadhya.users.AccountDeletedEvent;
+import com.sanathupadhya.friends.Friends;
+import com.sanathupadhya.users.AccountDeletedEvent;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;

@@ -3,8 +3,8 @@ package com.poker.holdem.auth.registration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.sanathupadhya.auth.AuthProperties;
-import io.github.sanathupadhya.auth.EmailDeliveryException;
+import com.sanathupadhya.auth.AuthProperties;
+import com.sanathupadhya.auth.EmailDeliveryException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;

@@ -1,6 +1,6 @@
 package com.poker.holdem.friends;
 
-import io.github.sanathupadhya.friends.FriendProperties;
+import com.sanathupadhya.friends.FriendProperties;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

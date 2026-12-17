@@ -1,8 +1,8 @@
 package com.poker.holdem.invites;
 
-import io.github.sanathupadhya.auth.AuthAccount;
-import io.github.sanathupadhya.auth.SignUpHook;
-import io.github.sanathupadhya.webbasics.InvalidFieldException;
+import com.sanathupadhya.auth.AuthAccount;
+import com.sanathupadhya.auth.SignUpHook;
+import com.sanathupadhya.webbasics.InvalidFieldException;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;

@@ -1,9 +1,9 @@
 package com.poker.holdem.config;
 
 import com.poker.holdem.friends.Presence;
-import io.github.sanathupadhya.auth.AccountJwtConverter;
-import io.github.sanathupadhya.webbasics.RequestLoggingFilter;
-import io.github.sanathupadhya.webbasics.RequestUserResolver;
+import com.sanathupadhya.auth.AccountJwtConverter;
+import com.sanathupadhya.webbasics.RequestLoggingFilter;
+import com.sanathupadhya.webbasics.RequestUserResolver;
 import java.util.List;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;

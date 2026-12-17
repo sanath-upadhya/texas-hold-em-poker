@@ -12,7 +12,7 @@ import com.poker.holdem.invites.InviteProperties;
 import com.poker.holdem.invites.Invites;
 import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.UserRepository;
-import io.github.sanathupadhya.webbasics.ConflictException;
+import com.sanathupadhya.webbasics.ConflictException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;

@@ -1,6 +1,6 @@
 package com.poker.holdem.user.topup;
 
-import io.github.sanathupadhya.auth.InvalidCredentialsException;
+import com.sanathupadhya.auth.InvalidCredentialsException;
 import com.poker.holdem.auth.dto.UserResponse;
 import com.poker.holdem.persistence.entity.ChipTransactionEntity;
 import com.poker.holdem.persistence.entity.ChipTransactionType;
@@ -8,7 +8,7 @@ import com.poker.holdem.persistence.entity.UserEntity;
 import com.poker.holdem.persistence.repository.ChipTransactionRepository;
 import com.poker.holdem.persistence.repository.TableSeatRepository;
 import com.poker.holdem.persistence.repository.UserRepository;
-import io.github.sanathupadhya.webbasics.ConflictException;
+import com.sanathupadhya.webbasics.ConflictException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;

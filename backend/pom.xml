@@ -13,7 +13,7 @@
     </parent>
 
     <!-- The Maven Central namespace the reusable modules are published under (docs/libraries.md). -->
-    <groupId>io.github.sanath-upadhya</groupId>
+    <groupId>com.sanathupadhya</groupId>
     <artifactId>holdem-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
@@ -78,37 +78,37 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
-                <groupId>io.github.sanath-upadhya</groupId>
+                <groupId>com.sanathupadhya</groupId>
                 <artifactId>holdem-engine</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.sanath-upadhya</groupId>
+                <groupId>com.sanathupadhya</groupId>
                 <artifactId>web-basics-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.sanath-upadhya</groupId>
+                <groupId>com.sanathupadhya</groupId>
                 <artifactId>user-directory</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.sanath-upadhya</groupId>
+                <groupId>com.sanathupadhya</groupId>
                 <artifactId>module-migrations-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.sanath-upadhya</groupId>
+                <groupId>com.sanathupadhya</groupId>
                 <artifactId>friends-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.sanath-upadhya</groupId>
+                <groupId>com.sanathupadhya</groupId>
                 <artifactId>auth-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.sanath-upadhya</groupId>
+                <groupId>com.sanathupadhya</groupId>
                 <artifactId>chat-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>

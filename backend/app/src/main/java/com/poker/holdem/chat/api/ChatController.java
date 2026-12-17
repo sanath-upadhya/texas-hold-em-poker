@@ -1,7 +1,7 @@
 package com.poker.holdem.chat.api;
 
 import com.poker.holdem.persistence.entity.Avatar;
-import io.github.sanathupadhya.chat.ChatMutes;
+import com.sanathupadhya.chat.ChatMutes;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

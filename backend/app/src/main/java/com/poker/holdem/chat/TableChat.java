@@ -1,9 +1,9 @@
 package com.poker.holdem.chat;
 
 import com.poker.holdem.persistence.entity.Avatar;
-import io.github.sanathupadhya.chat.Chat;
-import io.github.sanathupadhya.chat.ChatProperties;
-import io.github.sanathupadhya.users.DirectoryUser;
+import com.sanathupadhya.chat.Chat;
+import com.sanathupadhya.chat.ChatProperties;
+import com.sanathupadhya.users.DirectoryUser;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -48,7 +48,7 @@ public class TableChat {
      *
      * @throws IllegalArgumentException if the text is empty, too long, or the table has no chat
      * @throws com.poker.holdem.engine.IllegalActionException if the player isn't seated there
-     * @throws io.github.sanathupadhya.webbasics.NotAllowedException if the player writes too fast
+     * @throws com.sanathupadhya.webbasics.NotAllowedException if the player writes too fast
      */
     public ChatMessage send(long tableId, UUID userId, String text) {
         if (!hasChat(tableId)) {
@@ -70,7 +70,7 @@ public class TableChat {
         chat.purge();
     }
 
-    private static ChatMessage of(long tableId, io.github.sanathupadhya.chat.ChatMessage m) {
+    private static ChatMessage of(long tableId, com.sanathupadhya.chat.ChatMessage m) {
         return new ChatMessage(m.id(), tableId, m.username(), avatar(m.avatar()), m.text(), m.sentAt());
     }
 

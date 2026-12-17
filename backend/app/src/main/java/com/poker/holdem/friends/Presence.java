@@ -1,9 +1,9 @@
 package com.poker.holdem.friends;
 
-import io.github.sanathupadhya.friends.FriendActivity;
-import io.github.sanathupadhya.friends.FriendPresence;
-import io.github.sanathupadhya.friends.FriendProperties;
-import io.github.sanathupadhya.friends.FriendStatus;
+import com.sanathupadhya.friends.FriendActivity;
+import com.sanathupadhya.friends.FriendPresence;
+import com.sanathupadhya.friends.FriendProperties;
+import com.sanathupadhya.friends.FriendStatus;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
