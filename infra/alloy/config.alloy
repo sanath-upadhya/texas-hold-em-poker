@@ -47,6 +47,28 @@ loki.source.docker "compose" {
   forward_to       = [loki.process.backend.receiver]
 }
 
+// Churn of Ages (repo sanath-upadhya/churn-of-ages), another Compose project on the same server
+// (docs/operations.md, "Other apps on this server"): its containers' output goes to the same Loki
+// with project="churn". Nothing matches where it doesn't run (locally, CI).
+discovery.docker "churn" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=churn"]
+  }
+}
+
+loki.source.docker "churn" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.docker.churn.targets
+  relabel_rules    = discovery.relabel.compose.rules
+  labels           = {"project" = "churn"}
+  refresh_interval = "10s"
+  forward_to       = [loki.write.local.receiver]
+}
+
 loki.process "backend" {
   // Spring Boot lines look like:
   // 2026-12-03T16:34:25.878Z  INFO 1 --- [holdem] [exec-10] [cf161511] com.poker...AuthService : Login failed: ...
@@ -211,10 +233,28 @@ prometheus.exporter.blackbox "probes" {
     address = sys.env("PROBE_SITE_URL")
     module  = "http_2xx"
   }
+  // Churn of Ages' public address (PROBE_CHURN_URL, production only). Unset or empty: the address
+  // is the placeholder "off" (an empty one is refused), which is dropped below, so nothing is
+  // probed and its alert stays quiet.
+  target {
+    name    = "churn"
+    address = coalesce(sys.env("PROBE_CHURN_URL"), "off")
+    module  = "http_2xx"
+  }
+}
+
+discovery.relabel "probes" {
+  targets = prometheus.exporter.blackbox.probes.targets
+
+  rule {
+    source_labels = ["__param_target"]
+    regex         = "off"
+    action        = "drop"
+  }
 }
 
 prometheus.scrape "probes" {
-  targets         = prometheus.exporter.blackbox.probes.targets
+  targets         = discovery.relabel.probes.output
   scrape_interval = "30s"
   forward_to      = [prometheus.relabel.jobs.receiver]
 }

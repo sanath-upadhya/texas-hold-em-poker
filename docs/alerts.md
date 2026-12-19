@@ -59,6 +59,14 @@ The server's own probe of the public address (`PUBLIC_ORIGIN`) has failed for 3 
 - If the certificate is the problem, see [Certificate expiring](#certificate-expiring).
 - If everything looks fine on the server, check DNS (`dig poker.sanathupadhya.com`) and the netcup firewall.
 
+### Churn of Ages not answering
+
+The server's own probe of Churn of Ages' public address (`PROBE_CHURN_URL` in `/etc/holdem/holdem.env`) has failed for 3 minutes. It's another app on this server, its own Compose project `churn` in `/opt/churn` ([Operations › Other apps on this server](operations.md#other-apps-on-this-server)); Hold'em itself isn't affected unless Caddy is down too.
+
+- `cd /opt/churn && docker compose -f docker-compose.prod.yml ps` (its `docs/hosting.md` has the settings to load first): are `web` and `server` running and healthy?
+- `docker compose logs --tail 50 caddy` here: is `/etc/caddy-sites/churn.caddy` loaded and its certificate in place?
+- If the certificate is the problem, see [Certificate expiring](#certificate-expiring).
+
 ### Both backends down
 
 Neither backend answers. Nobody can log in or play.
@@ -203,7 +211,7 @@ Over 80% of Postgres's connections are in use.
 
 ### Certificate expiring
 
-The HTTPS certificate has under 14 days left (warning) or under 3 (urgent). Caddy renews it with 30 days left, so its renewals are failing.
+The HTTPS certificate of the site, or of Churn of Ages (the alert says which), has under 14 days left (warning) or under 3 (urgent). Caddy renews both with 30 days left, so its renewals are failing.
 
 - `docker compose logs caddy | grep -i -E "error|certificate"`.
 - Let's Encrypt checks over port 80: DNS must point straight at the server (Cloudflare grey cloud) and ufw must allow 80. See [Operations › HTTPS](operations.md#https).

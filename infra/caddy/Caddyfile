@@ -44,3 +44,9 @@ sanathupadhya.com {
 www.sanathupadhya.com {
 	redir https://sanathupadhya.com{uri} permanent
 }
+
+# Other sites on this server, each its own Compose project, drop a site file into the host folder
+# /etc/caddy-sites (CADDY_SITES_DIR in docker-compose.prod.yml), which is imported here. Churn of
+# Ages (repo sanath-upadhya/churn-of-ages) writes churn.caddy there from its scripts/deploy.sh and
+# reloads Caddy. An empty folder is fine: Caddy only logs that nothing matched.
+import /etc/caddy-sites/*.caddy
