@@ -31,6 +31,8 @@
 #                   /etc/holdem/mail; mode 700, owner root). Never put the key in holdem.env
 #   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com); Caddy
 #                   gets the certificate for its host
+#   PERSONAL_SITE_DIR  checkout of sanath-upadhya/personal-website, whose public/ folder Caddy
+#                   serves at sanathupadhya.com (default /opt/personal-website)
 #   BACKUP_AGE_RECIPIENT   age public key the nightly backups are encrypted to (required)
 #   BACKUP_REMOTE          rclone destination off the machine, e.g. storagebox:holdem-backups
 #                          (required); its credentials are in /etc/holdem/rclone.conf, or the
@@ -162,6 +164,8 @@ services:
     volumes:
       # The folder, not the file: a file mount would keep the old file after a git checkout.
       - ./infra/caddy:/etc/caddy:ro
+      # The personal site's files (infra/caddy/Caddyfile, sanathupadhya.com).
+      - ${PERSONAL_SITE_DIR:-/opt/personal-website}/public:/srv/personal-website:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

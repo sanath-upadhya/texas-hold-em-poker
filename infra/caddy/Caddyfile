@@ -29,3 +29,18 @@
 	# nginx trusts both from here (frontend/nginx.conf).
 	reverse_proxy 127.0.0.1:3000
 }
+
+# The personal site at sanathupadhya.com (repo sanath-upadhya/personal-website): static files only,
+# from that repo's public/ folder, mounted at /srv/personal-website (PERSONAL_SITE_DIR in
+# docker-compose.prod.yml). A `git pull` there publishes a change; no reload needed. Caddy gets the
+# certificates once DNS for both names points at this server.
+sanathupadhya.com {
+	header Strict-Transport-Security "max-age=31536000"
+	root * /srv/personal-website
+	encode zstd gzip
+	file_server
+}
+
+www.sanathupadhya.com {
+	redir https://sanathupadhya.com{uri} permanent
+}
