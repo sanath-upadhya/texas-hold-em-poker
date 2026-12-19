@@ -76,7 +76,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1536m
+          # Uses well under 100 MB at today's traffic (Dec 2026); room for growth and the nightly
+          # pg_dump. Trimmed from 1.5 GB so Churn of Ages fits on the same server.
+          memory: 512m
     environment:
       POSTGRES_DB: holdem
       POSTGRES_USER: holdem
@@ -102,12 +104,13 @@ services:
   backend: &backend
     build: ./backend
     logging: *default-logging
-    # The JVM takes up to 75% of this for its heap (backend/Dockerfile).
+    # The JVM takes up to 75% of this for its heap (backend/Dockerfile): 768 MB. Each backend uses
+    # about 490 MB in production (Dec 2026). Trimmed from 1.5 GB so Churn of Ages fits beside it.
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          memory: 1536m
+          memory: 1024m
     # On docker compose stop, running hands get up to SHUTDOWN_WAIT (25 s) to finish before the
     # tables move to the other backend; give the server time for that.
     stop_grace_period: 40s
@@ -267,6 +270,8 @@ services:
       COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
       # The site check (job "probe"); docker-compose.prod.yml sets the public https:// address.
       PROBE_SITE_URL: http://frontend:8080/
+      # Churn of Ages' public address, production only (docker-compose.prod.yml). Empty: no probe.
+      PROBE_CHURN_URL: ""
     volumes:
       - ./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -292,7 +297,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256m
+          # It sat at about 90% of 256 MB in production (Dec 2026); -memory.allowedPercent=50 sizes
+          # its caches from this.
+          memory: 384m
     volumes:
       - metrics-data:/storage
     ports:

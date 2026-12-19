@@ -53,6 +53,10 @@
 #   ALERT_TIMEZONE         this time zone (default America/New_York)
 #   HEALTHCHECKS_HEARTBEAT_URL  Healthchecks.io ping URL Grafana calls every minute (optional)
 #   HEALTHCHECKS_BACKUP_URL     Healthchecks.io ping URL called after every backup (optional)
+#   CADDY_SITES_DIR        host folder with other apps' Caddy site files, imported by the Caddyfile
+#                          (default /etc/caddy-sites; docs/operations.md, "Other apps on this server")
+#   PROBE_CHURN_URL        Churn of Ages' public address, probed like the site (optional; e.g.
+#                          https://churn.sanathupadhya.com/). Empty: not probed
 #
 # scripts/deploy.sh reads these from /etc/holdem/holdem.env (settings, not secrets).
 
@@ -147,6 +151,8 @@ services:
   alloy:
     environment:
       PROBE_SITE_URL: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}/
+      # Churn of Ages on the same server, e.g. https://churn.sanathupadhya.com/ (empty: not probed).
+      PROBE_CHURN_URL: ${PROBE_CHURN_URL:-}
 
   # HTTPS (infra/caddy/Caddyfile). On the host's network so it sees players' real addresses (also
   # over IPv6, which Docker's port publishing would replace with its gateway's) and ufw applies.
@@ -166,6 +172,8 @@ services:
       - ./infra/caddy:/etc/caddy:ro
       # The personal site's files (infra/caddy/Caddyfile, sanathupadhya.com).
       - ${PERSONAL_SITE_DIR:-/opt/personal-website}/public:/srv/personal-website:ro
+      # Site files of other apps on this server (infra/caddy/Caddyfile imports them).
+      - ${CADDY_SITES_DIR:-/etc/caddy-sites}:/etc/caddy-sites:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

@@ -20,7 +20,7 @@ Today the app runs as one Docker Compose stack on one machine. This page covers 
 | `backup` | built from `infra/backup/` | Nightly encrypted database backups, copied off the machine (always on in production; locally only with `--profile backup`). See [Backups](#backups) |
 | `caddy` | `caddy` | Production only: HTTPS on ports 80 and 443 with a Let's Encrypt certificate, in front of the frontend. See [HTTPS](#https) |
 
-Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production. Every long-running service has `restart: unless-stopped` and a memory limit: 1.5 GB for each backend (the JVM heap takes up to 75% of it) and for Postgres, 512 MB for Loki and Grafana, 384 MB for Alloy, 256 MB for VictoriaMetrics and the backup service, 64 MB for postgres-exporter, 128 MB for the rest (about 6.9 GB in production). The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
+Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production. Every long-running service has `restart: unless-stopped` and a memory limit: 1 GB for each backend (the JVM heap takes up to 75% of it, 768 MB), 512 MB for Postgres, Loki and Grafana, 384 MB for Alloy and VictoriaMetrics, 256 MB for the backup service, 64 MB for postgres-exporter, 128 MB for the rest (about 5.1 GB in production). They were trimmed in December 2026, from real use, so that Churn of Ages fits on the same 8 GB server (its own limits add up to about 1.7 GB; see "Other apps on this server"). The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
 
 ### Volumes
 
@@ -194,6 +194,15 @@ What's in the keys folder (`openbao-bootstrap` volume locally, `/etc/holdem/open
 - To look at the secrets (OpenBao UI at `:8200` over an SSH tunnel, method Token, or the `bao` CLI): `sudo ./scripts/openbao-token.sh` prints a `holdem-init` token valid for 10 minutes.
 - If the keys folder is lost but OpenBao's data isn't, put `unseal-key` back from the offline copy. If the `init-*` files are lost too, the simplest way back is a fresh OpenBao: stop the stack, delete the `openbao-data` volume and the keys folder, and start again. New secrets are generated: the database password changes (set the new one in Postgres with `ALTER USER holdem PASSWORD '...'` from `docker compose exec db psql -U holdem`, reading it with `openbao-token.sh` and `bao kv get secret/holdem`), and everyone signs in again because the token signing key changed.
 - Changing what `holdem-init` or the backend may do (a new policy rule, a new AppRole) needs a root token, which isn't kept, and OpenBao 2.5+ won't mint one from the unseal key alone. Do it with a fresh OpenBao, as above: the first start writes the policies from `infra/openbao/policies/`.
+
+## Other apps on this server
+
+The server also runs **Churn of Ages** (repo `sanath-upadhya/churn-of-ages`, setup in its `docs/hosting.md`): its own Compose project `churn` in `/opt/churn`, with its own MongoDB, PostgreSQL, backups and deploys, at `https://churn.sanathupadhya.com`. What it shares with Hold'em:
+
+- **Caddy.** Only one program can own ports 80 and 443, so Hold'em's Caddy serves both. The Caddyfile ends with `import /etc/caddy-sites/*.caddy`, and the `caddy` service mounts that host folder (`CADDY_SITES_DIR`) read-only. Churn of Ages' `scripts/deploy.sh` writes `churn.caddy` there (forwarding to its nginx on `127.0.0.1:3200`) and reloads Caddy; Caddy gets its certificate the same way as Hold'em's. With the folder empty, Caddy just logs that nothing matched.
+- **Memory.** Hold'em's limits add up to about 5.1 GB and Churn of Ages' to about 1.7 GB, on an 8 GB server with 2 GB of swap. Limits are ceilings, not reserved memory; real use was about 2.1 GB for Hold'em in December 2026. The "Memory low", "Swap in use" and "Container near its memory limit" alerts cover its containers too.
+- **Monitoring.** Alloy ships its containers' logs to Loki with `project="churn"` (discovery `churn` in `infra/alloy/config.alloy`), cAdvisor already sees its containers, and with `PROBE_CHURN_URL=https://churn.sanathupadhya.com/` in `/etc/holdem/holdem.env` its address is probed like the site's, with the [Churn of Ages not answering](alerts.md#churn-of-ages-not-answering) and certificate alerts.
+- **Backups and mail.** Its backups use the same age key and B2 credentials (`/etc/holdem/rclone.conf`) under their own folder, and its emails the same Brevo login.
 
 ## Releases
 

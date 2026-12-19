@@ -13,7 +13,7 @@ Commands are for **Debian 13 (trixie), minimal image**, as on a netcup VPS. On U
 ## 0. Before you start
 
 - **The server must be x86 (amd64), not Arm.** The released images are built for amd64 only. Step 1 checks it with `dpkg --print-architecture`, which must print `amd64` (netcup's ARM servers print `arm64` and can't run them).
-- About 4 vCPU and 8 GB RAM: the containers' memory limits add up to about 6.4 GB.
+- About 4 vCPU and 8 GB RAM: the containers' memory limits add up to about 5.1 GB (about 6.8 GB with Churn of Ages beside it, [Operations › Other apps on this server](operations.md#other-apps-on-this-server)).
 - netcup sends the server's IP addresses and root password by email, and has the **Server Control Panel (SCP)** at [servercontrolpanel.de](https://www.servercontrolpanel.de/). The SCP's console (Screen / VNC) logs in even when SSH doesn't: your way back in if a step below locks you out.
 - **An SSH key on your computer.** If you don't have one yet:
   ```bash
@@ -116,7 +116,7 @@ you@server$ systemctl status unattended-upgrades --no-pager      # active (runni
 # UTC, which the backups' schedule (BACKUP_AT) and the nightly bot tuning use
 you@server$ sudo timedatectl set-timezone UTC
 
-# Swap, as a cushion if memory runs short (the containers' limits leave ~1.5 GB for the rest).
+# Swap, as a cushion if memory runs short (with Churn of Ages too, the containers' limits leave ~1 GB for the rest).
 # First check: if this prints a line, there's swap already and you can skip the next four commands.
 you@server$ sudo swapon --show
 you@server$ sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
