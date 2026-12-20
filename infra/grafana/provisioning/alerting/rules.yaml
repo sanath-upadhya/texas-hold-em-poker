@@ -1111,7 +1111,9 @@ groups:
         to: 0
       model:
         refId: A
-        expr: sum(count_over_time({service="backup"} |= "Backup failed" [1h]))
+        # Hold'em's own backup service only: Churn of Ages' logs reach this Loki too, with
+        # project="churn" and a service also named "backup" (its own alert below).
+        expr: sum(count_over_time({service="backup", project!="churn"} |= "Backup failed" [1h]))
         queryType: instant
         intervalMs: 1000
         maxDataPoints: 43200
@@ -1138,6 +1140,45 @@ groups:
       summary: The nightly backup failed; it tries again every hour.
       description: Look at the backup service's logs.
       runbook_url: https://github.com/sanath-upadhya/texas-hold-em-poker/blob/master/docs/alerts.md#backup-failed
+    isPaused: false
+  - uid: churn-backup-failed
+    title: Churn of Ages backup failed
+    condition: C
+    data:
+    - refId: A
+      datasourceUid: loki
+      relativeTimeRange:
+        from: 3600
+        to: 0
+      model:
+        refId: A
+        expr: sum(count_over_time({service="backup", project="churn"} |= "Backup failed" [1h]))
+        queryType: instant
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 0
+        to: 0
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+    noDataState: OK
+    execErrState: KeepLast
+    for: 0s
+    labels:
+      severity: warning
+    annotations:
+      summary: Churn of Ages' nightly backup failed; it tries again every hour.
+      description: It runs as its own Compose project, churn in /opt/churn; look at its backup service's logs there.
+      runbook_url: https://github.com/sanath-upadhya/texas-hold-em-poker/blob/master/docs/alerts.md#churn-of-ages-backup-failed
     isPaused: false
 - orgId: 1
   name: Monitoring

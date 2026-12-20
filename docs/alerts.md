@@ -218,10 +218,17 @@ The HTTPS certificate of the site, or of Churn of Ages (the alert says which), h
 
 ### Backup failed
 
-A nightly backup failed. It tries again every hour.
+Hold'em's nightly backup (03:30 UTC) failed. It tries again every hour. (Churn of Ages' backup, which runs on the same server, has [its own alert](#churn-of-ages-backup-failed).)
 
 - `docker compose logs --tail 50 backup`, then try one by hand: `docker compose exec backup backup.sh`.
 - Usually the off-machine copy: check `/etc/holdem/rclone.conf` and the Backblaze B2 key ([Operations › Backups](operations.md#backups)).
+
+### Churn of Ages backup failed
+
+Churn of Ages' nightly backup (04:00 UTC) failed. It's another app on this server, its own Compose project `churn` in `/opt/churn` ([Operations › Other apps on this server](operations.md#other-apps-on-this-server)); Hold'em's own backups are the [Backup failed](#backup-failed) alert. It tries again every hour.
+
+- `cd /opt/churn && docker compose -f docker-compose.prod.yml logs --tail 50 backup` (its `docs/hosting.md` has the settings to load first), then try one by hand: `docker compose -f docker-compose.prod.yml exec backup backup.sh`.
+- It uses Hold'em's `/etc/holdem/rclone.conf` and B2 key, under its own folder (`BACKUP_REMOTE` in `/etc/churn/churn.env`): the remote's name there must match a section in that file, and the B2 key must be allowed to write that folder.
 
 ### Backup missed
 
