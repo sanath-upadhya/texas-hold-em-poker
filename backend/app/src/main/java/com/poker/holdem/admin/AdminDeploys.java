@@ -46,8 +46,7 @@ public class AdminDeploys {
             "Update OpenBao, Postgres, Valkey and logs",
             "Replace backend 1",
             "Replace backend 2",
-            "Replace the website",
-            "Reload HTTPS");
+            "Replace the website");
 
     private static final String SELECT_DEPLOY = """
             SELECT d.id, d.version, d.status, d.requested_by, d.note, d.requested_at, d.started_at,

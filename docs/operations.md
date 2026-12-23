@@ -18,9 +18,8 @@ Today the app runs as one Docker Compose stack on one machine. This page covers 
 | `db-monitor-init` | `postgres:16` | Runs once per start: creates the read-only Postgres login (`holdem_monitor`, `pg_monitor` only) for database metrics |
 | `postgres-exporter` | `prometheuscommunity/postgres-exporter` | Database metrics for Alloy, logged in as `holdem_monitor` |
 | `backup` | built from `infra/backup/` | Nightly encrypted database backups, copied off the machine (always on in production; locally only with `--profile backup`). See [Backups](#backups) |
-| `caddy` | `caddy` | Production only: HTTPS on ports 80 and 443 with a Let's Encrypt certificate, in front of the frontend. See [HTTPS](#https) |
 
-Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production. Every long-running service has `restart: unless-stopped` and a memory limit: 1 GB for each backend (the JVM heap takes up to 75% of it, 768 MB), 512 MB for Postgres, Loki and Grafana, 384 MB for Alloy and VictoriaMetrics, 256 MB for the backup service, 64 MB for postgres-exporter, 128 MB for the rest (about 5.1 GB in production). They were trimmed in December 2026, from real use, so that Churn of Ages fits on the same 8 GB server (its own limits add up to about 1.7 GB; see "Other apps on this server"). The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
+Every port listens on `127.0.0.1` only; in production, Caddy (its own repo, see [HTTPS](#https)) owns 80 and 443. Every long-running service has `restart: unless-stopped` and a memory limit: 1 GB for each backend (the JVM heap takes up to 75% of it, 768 MB), 512 MB for Postgres, Loki and Grafana, 384 MB for Alloy and VictoriaMetrics, 256 MB for the backup service, 64 MB for postgres-exporter, 128 MB for the rest (about 5 GB in production, plus 128 MB for Caddy in its own repo). They were trimmed in December 2026, from real use, so that Churn of Ages fits on the same 8 GB server (its own limits add up to about 1.7 GB; see "Other apps on this server"). The backends get 40 s to stop (`stop_grace_period`), enough for running hands to finish (`SHUTDOWN_WAIT`, 25 s) before their tables move to the other backend.
 
 ### Volumes
 
@@ -34,7 +33,6 @@ Every port listens on `127.0.0.1` only, except Caddy's 80 and 443 in production.
 | `bot-models` | Downloaded bot models, shared by both backends |
 | `loki-data`, `alloy-data`, `grafana-data` | Logs and Grafana's settings |
 | `metrics-data` | Metrics, 30 days (about 1 GB) |
-| `caddy-data`, `caddy-config` | Production only: the HTTPS certificates and Caddy's own state |
 
 `docker compose down` keeps them all; `docker compose down -v` deletes them all. OpenBao's and Postgres's volumes must always go together.
 
@@ -157,17 +155,17 @@ Other workflows:
 
 ### HTTPS
 
-The `caddy` service (production only, `infra/caddy/Caddyfile`) answers on ports 80 and 443 for the host in `PUBLIC_ORIGIN`:
+HTTPS isn't part of this repository. **Caddy** answers on ports 80 and 443 for every site on the server (Hold'em, Churn of Ages and the personal site at `sanathupadhya.com`) and has its own repo, `sanath-upadhya/server-edge`, checked out at `/opt/server-edge`, with one site file per site. A change there goes live with its `scripts/deploy.sh` (git pull, check, reload), without a Hold'em release; its README has the details. Until December 2026 it was the `caddy` service here, with `infra/caddy/Caddyfile`.
 
-- It gets a [Let's Encrypt](https://letsencrypt.org) certificate by itself on its first start (Let's Encrypt checks over port 80 that the name points at this server) and renews it about 30 days before it expires. Certificates live in the `caddy-data` volume: keep it, or each new start asks Let's Encrypt again, which allows only 5 certificates per name per week.
-- Plain HTTP redirects to HTTPS, and every answer carries `Strict-Transport-Security: max-age=31536000` (not `includeSubDomains`, since other names under the domain may still be plain HTTP).
-- It forwards everything, `/ws` included, to the frontend on `127.0.0.1:3000`, with `X-Forwarded-For` set to the player's address alone and `X-Forwarded-Proto: https`. nginx trusts those two headers from Docker's own addresses (`set_real_ip_from`, `frontend/nginx.conf`), so the request log and the failed-login limit per address see the player.
-- It runs on the host's network rather than Docker's, so it sees real addresses over IPv6 as well (Docker's port publishing would hand it its own gateway's address for IPv6 connections) and ufw decides who reaches 80 and 443. Its admin API is only a socket inside the container; `scripts/deploy.sh` uses it to reload the Caddyfile on every deploy, which keeps open connections.
-- DNS must point straight at the server (Cloudflare's **DNS only**, grey cloud). With Cloudflare's proxy (orange cloud) every request would come from a Cloudflare address: the failed-login limit would count all players as one, and certificate checks would need Cloudflare's SSL mode set to Full (strict) and "Always Use HTTPS" off. Switching it on needs Caddy to trust Cloudflare's ranges (`trusted_proxies` with `client_ip_headers CF-Connecting-IP`) first.
+What Hold'em relies on:
 
-- It also serves the personal site at `sanathupadhya.com` (and redirects `www.sanathupadhya.com` there): plain files from the `public/` folder of a checkout of `sanath-upadhya/personal-website` at `PERSONAL_SITE_DIR` (default `/opt/personal-website`). Clone it there once; after that `git pull` in that folder publishes a change, with no reload. PDFs there (the resume) get `X-Robots-Tag: noindex`, so search engines leave them out. Both names need DNS records pointing straight at the server, like `poker`, before Caddy can get their certificates; until then Caddy keeps retrying and the game is unaffected.
+- Caddy forwards everything for `poker.sanathupadhya.com`, `/ws` included, to the frontend on `127.0.0.1:3000`, with `X-Forwarded-For` set to the player's address alone and `X-Forwarded-Proto: https`. nginx trusts those two headers from Docker's own addresses (`set_real_ip_from`, `frontend/nginx.conf`), so the request log and the failed-login limit per address see the player. Keep the frontend published on `127.0.0.1:3000` only.
+- Caddy runs on the host's network, so it sees real addresses over IPv6 as well and ufw decides who reaches 80 and 443. It gets and renews the Let's Encrypt certificate by itself; the certificates stay in the Docker volume `holdem_caddy-data`, made by this project before Caddy moved. Never delete it (Let's Encrypt allows only 5 certificates per name per week), and don't run `docker compose down -v` here with a checkout from before the move, whose compose file still lists it.
+- Plain HTTP redirects to HTTPS, and every answer carries `Strict-Transport-Security: max-age=31536000`.
+- DNS must point straight at the server (Cloudflare's **DNS only**, grey cloud). With Cloudflare's proxy (orange cloud) every request would come from a Cloudflare address: the failed-login limit would count all players as one. Switching it on needs Caddy to trust Cloudflare's ranges (`trusted_proxies` with `client_ip_headers CF-Connecting-IP`) first.
+- A Hold'em deploy doesn't touch Caddy: replacing the frontend container is a blip of about a second, and Caddy carries on forwarding to the new one.
 
-Check it from anywhere: `curl -sI https://poker.sanathupadhya.com` answers `200` with `strict-transport-security`, and `curl -sI http://poker.sanathupadhya.com` answers `308` to the `https://` address. Caddy's own messages (certificates obtained or renewed, errors) are in `docker compose logs caddy` and in Grafana like every container.
+Check it from anywhere: `curl -sI https://poker.sanathupadhya.com` answers `200` with `strict-transport-security`, and `curl -sI http://poker.sanathupadhya.com` answers `308` to the `https://` address. Caddy's own messages are in `cd /opt/server-edge && docker compose logs caddy`, and in Grafana with `project="server-edge"` (discovery `server_edge` in `infra/alloy/config.alloy`). The site probe and the certificate alerts here keep watching the public address.
 
 ### Email
 
@@ -199,7 +197,7 @@ What's in the keys folder (`openbao-bootstrap` volume locally, `/etc/holdem/open
 
 The server also runs **Churn of Ages** (repo `sanath-upadhya/churn-of-ages`, setup in its `docs/hosting.md`): its own Compose project `churn` in `/opt/churn`, with its own MongoDB, PostgreSQL, backups and deploys, at `https://churn.sanathupadhya.com`. What it shares with Hold'em:
 
-- **Caddy.** Only one program can own ports 80 and 443, so Hold'em's Caddy serves both. The Caddyfile ends with `import /etc/caddy-sites/*.caddy`, and the `caddy` service mounts that host folder (`CADDY_SITES_DIR`) read-only. Churn of Ages' `scripts/deploy.sh` writes `churn.caddy` there (forwarding to its nginx on `127.0.0.1:3200`) and reloads Caddy; Caddy gets its certificate the same way as Hold'em's. With the folder empty, Caddy just logs that nothing matched.
+- **Caddy.** Only one program can own ports 80 and 443, so one Caddy serves every site: the one in `sanath-upadhya/server-edge` ([HTTPS](#https)), whose `churn.caddy` forwards Churn of Ages' name to its nginx on `127.0.0.1:3200`.
 - **Memory.** Hold'em's limits add up to about 5.1 GB and Churn of Ages' to about 1.7 GB, on an 8 GB server with 2 GB of swap. Limits are ceilings, not reserved memory; real use was about 2.1 GB for Hold'em in December 2026. The "Memory low", "Swap in use" and "Container near its memory limit" alerts cover its containers too.
 - **Monitoring.** Alloy ships its containers' logs to Loki with `project="churn"` (discovery `churn` in `infra/alloy/config.alloy`), cAdvisor already sees its containers, and with `PROBE_CHURN_URL=https://churn.sanathupadhya.com/` in `/etc/holdem/holdem.env` its address is probed like the site's, with the [Churn of Ages not answering](alerts.md#churn-of-ages-not-answering) and certificate alerts. Its backup service's failures raise [Churn of Ages backup failed](alerts.md#churn-of-ages-backup-failed), separate from Hold'em's [Backup failed](alerts.md#backup-failed).
 - **Backups and mail.** Its backups use the same age key and B2 credentials (`/etc/holdem/rclone.conf`) under their own folder, and its emails the same Brevo login.
@@ -281,7 +279,7 @@ cd /opt/holdem
 ./scripts/deploy.sh 1a2b3c4      # a commit with released images (a release's, or an old sha- build)
 ```
 
-The script fetches the tags, checks out the release's commit (the Compose files and `infra/` configs come from the checkout) and carries on with that commit's own copy of the script, so a change to the deploy steps applies to the deploy that brings it. It then pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend, and finally starts Caddy if it isn't running and reloads its Caddyfile. A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
+The script fetches the tags, checks out the release's commit (the Compose files and `infra/` configs come from the checkout) and carries on with that commit's own copy of the script, so a change to the deploy steps applies to the deploy that brings it. It then pulls its images (and stops if there are none), backs up the database, updates OpenBao, Postgres, Valkey and the log services, then replaces `backend`, waits until it is healthy, then `backend-2`, then the frontend, and stops there: Caddy has its own repo ([HTTPS](#https)). A stopping backend lets running hands finish and hands its tables to the other one, and nginx sends requests to whichever backend is up, so players stay connected; replacing the frontend container is a blip of about a second. Going back to an earlier commit only works when no migration since then has to be undone (migrations only go forward); otherwise restore the backup the deploy made.
 
 ### Deploy from Admin
 

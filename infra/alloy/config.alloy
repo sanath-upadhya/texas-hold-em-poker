@@ -69,6 +69,28 @@ loki.source.docker "churn" {
   forward_to       = [loki.write.local.receiver]
 }
 
+// Caddy (HTTPS for every site on the server), its own Compose project server-edge (repo
+// sanath-upadhya/server-edge, /opt/server-edge): its output goes to the same Loki with
+// project="server-edge", service="caddy". Nothing matches where it doesn't run (locally, CI).
+discovery.docker "server_edge" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=server-edge"]
+  }
+}
+
+loki.source.docker "server_edge" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.docker.server_edge.targets
+  relabel_rules    = discovery.relabel.compose.rules
+  labels           = {"project" = "server-edge"}
+  refresh_interval = "10s"
+  forward_to       = [loki.write.local.receiver]
+}
+
 loki.process "backend" {
   // Spring Boot lines look like:
   // 2026-12-03T16:34:25.878Z  INFO 1 --- [holdem] [exec-10] [cf161511] com.poker...AuthService : Login failed: ...
