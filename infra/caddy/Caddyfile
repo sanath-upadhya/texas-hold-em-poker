@@ -37,6 +37,11 @@
 sanathupadhya.com {
 	header Strict-Transport-Security "max-age=31536000"
 	root * /srv/personal-website
+	# Keep PDFs (the resume, which has a phone number) out of search results. This needs the
+	# header, not a robots.txt rule: a file robots.txt blocks is never fetched, so search engines
+	# wouldn't see the noindex and could still list its address from the link on the page.
+	@pdf path *.pdf
+	header @pdf X-Robots-Tag "noindex"
 	encode zstd gzip
 	file_server
 }
