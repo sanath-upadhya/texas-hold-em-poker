@@ -11,7 +11,6 @@ const STEPS = [
   'Replace backend 1',
   'Replace backend 2',
   'Replace the website',
-  'Reload HTTPS',
 ];
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
@@ -24,7 +23,7 @@ const deploy = (over: Partial<DeployResponse> = {}): DeployResponse => ({
   requestedAt: minutesAgo(120),
   startedAt: minutesAgo(120),
   finishedAt: minutesAgo(115),
-  step: 7,
+  step: 6,
   error: null,
   ...over,
 });

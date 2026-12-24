@@ -2,7 +2,7 @@
 
 Step by step, from a freshly bought VPS to the app running on it. It follows what is in the repository today: `docker-compose.prod.yml`, the released images on GHCR, `scripts/deploy.sh`, the backup service and the OpenBao keys folder. The reasons behind each piece are in [Operations](operations.md).
 
-At the end, players open **https://poker.sanathupadhya.com**: Caddy, in front of the app, gets a Let's Encrypt certificate by itself and renews it ([Operations › HTTPS](operations.md#https)). Already set up a server before HTTPS existed? See [Appendix A](#a-adding-https-to-a-running-server).
+At the end, players open **https://poker.sanathupadhya.com**: Caddy, in front of the app, gets a Let's Encrypt certificate by itself and renews it. Caddy has its own repo, `sanath-upadhya/server-edge`, set up at the end of step 9 ([Operations › HTTPS](operations.md#https)). Already set up a server before HTTPS existed? See [Appendix A](#a-adding-https-to-a-running-server).
 
 Emails (registration and password reset codes) go out through **Brevo**'s SMTP relay, from `no-reply@poker.sanathupadhya.com` ([Operations › Email](operations.md#email)). Already running a server that sends to Mailpit? See [Appendix B](#b-switching-a-running-server-to-real-email).
 
@@ -262,7 +262,7 @@ root@server# cd /opt/holdem
 root@server# ./scripts/deploy.sh
 ```
 
-It checks out the newest release (the highest version tag, like `v1.4.0`; [Operations › Releases](operations.md#releases)), pulls its images, starts OpenBao, Postgres, Valkey and the log services, then the two backends, the frontend, the backup service and Caddy (HTTPS). It takes a few minutes the first time. The first start of OpenBao initialises it, generates every secret, revokes the root token and writes `unseal-key`, `init-role-id` and `init-secret-id` to `/etc/holdem/openbao`. "No backup service running yet (first deploy?)" is expected the first time.
+It checks out the newest release (the highest version tag, like `v1.4.0`; [Operations › Releases](operations.md#releases)), pulls its images, starts OpenBao, Postgres, Valkey and the log services, then the two backends, the frontend and the backup service. It takes a few minutes the first time. The first start of OpenBao initialises it, generates every secret, revokes the root token and writes `unseal-key`, `init-role-id` and `init-secret-id` to `/etc/holdem/openbao`. "No backup service running yet (first deploy?)" is expected the first time.
 
 If it stops with "No release yet", no version tag has been pushed: cut one first ([Operations › Cutting a release](operations.md#cutting-a-release-step-by-step)). If it stops with "No released images", that release's **Actions › Release images** run on GitHub failed or is still going: wait for it, or deploy the release before it (`./scripts/deploy.sh v1.3.0`).
 
@@ -270,14 +270,14 @@ If it stops with "No release yet", no version tag has been pushed: cut one first
 root@server# holdem && docker compose ps    # everything "running" or "healthy"; openbao-init "exited (0)"
 ```
 
-Caddy asks Let's Encrypt for the certificate within a few seconds of starting. Check it, from your computer:
+Then HTTPS: set up Caddy from `sanath-upadhya/server-edge` in `/opt/server-edge`, as its README's "First-time setup" says, and start it with its `./scripts/deploy.sh`. On a brand-new server there's no `holdem_caddy-data` volume yet; create it first with `docker volume create holdem_caddy-data` (the name Caddy's certificates have always been kept under). Caddy asks Let's Encrypt for the certificate within a few seconds of starting. Check it, from your computer:
 
 ```bash
 you@mac$ curl -sI https://poker.sanathupadhya.com | head -1             # HTTP/2 200
 you@mac$ curl -sI http://poker.sanathupadhya.com | grep -i location     # https://poker.sanathupadhya.com/
 ```
 
-If HTTPS doesn't answer, `docker compose logs caddy` on the server says why; almost always DNS doesn't point at the server yet (`dig +short poker.sanathupadhya.com`) or port 80 is closed (`ufw status`). Caddy keeps retrying by itself, so fixing the cause is enough. Don't recreate the `caddy-data` volume to retry: Let's Encrypt allows only 5 certificates per name per week.
+If HTTPS doesn't answer, `cd /opt/server-edge && docker compose logs caddy` on the server says why; almost always DNS doesn't point at the server yet (`dig +short poker.sanathupadhya.com`) or port 80 is closed (`ufw status`). Caddy keeps retrying by itself, so fixing the cause is enough. Don't recreate the `holdem_caddy-data` volume to retry: Let's Encrypt allows only 5 certificates per name per week.
 
 ## 10. Save the OpenBao unseal key off the server
 
@@ -467,6 +467,8 @@ See [Roadmap › Before real production](roadmap.md#before-real-production) for 
 Only for a server that was running before these were added. A server set up with the steps above already has them, except D (releases from tags), which every server set up before tags needs once.
 
 ### A. Adding HTTPS to a running server
+
+Caddy has since moved to its own repo, `sanath-upadhya/server-edge`: for step 4 below, follow its README instead.
 
 Only for a server set up with this guide before HTTPS was added (the app on `127.0.0.1:3000` only). After the HTTPS pull request is merged and its **Release images** run on GitHub is green:
 

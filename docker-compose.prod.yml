@@ -15,9 +15,9 @@
 # - OpenBao's unseal key and the limited login openbao-init uses on every start live in a host
 #   folder only root can read (OPENBAO_KEYS_DIR, default /etc/holdem/openbao), not in a Docker
 #   volume, and no root token is kept anywhere (infra/openbao/init.sh).
-# - HTTPS: Caddy (infra/caddy/Caddyfile) on ports 80 and 443 gets and renews a Let's Encrypt
-#   certificate for PUBLIC_ORIGIN's host and forwards to the frontend on 127.0.0.1:3000, which
-#   stays published there only (for an SSH tunnel too). DNS must point straight at the server.
+# - HTTPS isn't here: Caddy, on ports 80 and 443 for every site on the server, has its own repo
+#   (sanath-upadhya/server-edge, /opt/server-edge) and forwards poker.sanathupadhya.com to the
+#   frontend on 127.0.0.1:3000, which stays published there only (for an SSH tunnel too).
 #
 # Settings read from the environment:
 #
@@ -29,10 +29,8 @@
 #                   an address the mail provider has verified
 #   MAIL_SECRETS_DIR  host folder with the file smtp-password, the SMTP key (default
 #                   /etc/holdem/mail; mode 700, owner root). Never put the key in holdem.env
-#   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com); Caddy
-#                   gets the certificate for its host
-#   PERSONAL_SITE_DIR  checkout of sanath-upadhya/personal-website, whose public/ folder Caddy
-#                   serves at sanathupadhya.com (default /opt/personal-website)
+#   PUBLIC_ORIGIN   the address players open (default https://poker.sanathupadhya.com), for CORS
+#                   and the probe of the public address
 #   BACKUP_AGE_RECIPIENT   age public key the nightly backups are encrypted to (required)
 #   BACKUP_REMOTE          rclone destination off the machine, e.g. storagebox:holdem-backups
 #                          (required); its credentials are in /etc/holdem/rclone.conf, or the
@@ -53,8 +51,6 @@
 #   ALERT_TIMEZONE         this time zone (default America/New_York)
 #   HEALTHCHECKS_HEARTBEAT_URL  Healthchecks.io ping URL Grafana calls every minute (optional)
 #   HEALTHCHECKS_BACKUP_URL     Healthchecks.io ping URL called after every backup (optional)
-#   CADDY_SITES_DIR        host folder with other apps' Caddy site files, imported by the Caddyfile
-#                          (default /etc/caddy-sites; docs/operations.md, "Other apps on this server")
 #   PROBE_CHURN_URL        Churn of Ages' public address, probed like the site (optional; e.g.
 #                          https://churn.sanathupadhya.com/). Empty: not probed
 #
@@ -153,34 +149,3 @@ services:
       PROBE_SITE_URL: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}/
       # Churn of Ages on the same server, e.g. https://churn.sanathupadhya.com/ (empty: not probed).
       PROBE_CHURN_URL: ${PROBE_CHURN_URL:-}
-
-  # HTTPS (infra/caddy/Caddyfile). On the host's network so it sees players' real addresses (also
-  # over IPv6, which Docker's port publishing would replace with its gateway's) and ufw applies.
-  caddy:
-    image: caddy:2.11.9-alpine
-    network_mode: host
-    logging: *prod-logging
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 128m
-    environment:
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}
-    volumes:
-      # The folder, not the file: a file mount would keep the old file after a git checkout.
-      - ./infra/caddy:/etc/caddy:ro
-      # The personal site's files (infra/caddy/Caddyfile, sanathupadhya.com).
-      - ${PERSONAL_SITE_DIR:-/opt/personal-website}/public:/srv/personal-website:ro
-      # Site files of other apps on this server (infra/caddy/Caddyfile imports them).
-      - ${CADDY_SITES_DIR:-/etc/caddy-sites}:/etc/caddy-sites:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      frontend:
-        condition: service_healthy
-
-volumes:
-  # Certificates and the ACME account; keep it, or every redeploy asks Let's Encrypt again.
-  caddy-data:
-  caddy-config:

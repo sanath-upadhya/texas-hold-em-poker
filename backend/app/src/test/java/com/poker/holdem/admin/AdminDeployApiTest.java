@@ -45,7 +45,7 @@ class AdminDeployApiTest extends ApiTestBase {
         jdbc.update("INSERT INTO deploy_changes (position, pr, title, migration) VALUES (1, NULL, 'A direct commit', false)");
         jdbc.update("""
                 INSERT INTO deploys (version, status, requested_at, started_at, finished_at, step)
-                VALUES ('sha-f8ef712', 'SUCCEEDED', ?, ?, ?, 7)""",
+                VALUES ('sha-f8ef712', 'SUCCEEDED', ?, ?, ?, 6)""",
                 ago(Duration.ofHours(3)), ago(Duration.ofHours(3)), ago(Duration.ofHours(2)));
 
         overview(admin)
@@ -64,7 +64,7 @@ class AdminDeployApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.current").value(nullValue()))
                 .andExpect(jsonPath("$.recent[0].requestedBy").value(nullValue()))
                 .andExpect(jsonPath("$.recent[0].status").value("SUCCEEDED"))
-                .andExpect(jsonPath("$.steps", hasSize(7)));
+                .andExpect(jsonPath("$.steps", hasSize(6)));
     }
 
     @Test

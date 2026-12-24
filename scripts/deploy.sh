@@ -26,8 +26,9 @@
 #   5. Replace backend, wait until it's healthy, then backend-2, then the frontend. A stopping
 #      backend lets running hands finish and hands its tables to the other one, and nginx sends
 #      requests to whichever is up, so players stay connected.
-#   6. Start Caddy (HTTPS) if it isn't running, and reload infra/caddy/Caddyfile, which
-#      keeps open connections.
+#
+# HTTPS isn't part of this deploy: Caddy has its own repo (sanath-upadhya/server-edge, deployed from
+# /opt/server-edge), and forwards to the frontend on 127.0.0.1:3000 whatever version runs here.
 #
 # Each deploy is recorded in the database (deploys) with its progress, and shows in Admin › Deploy.
 # One deploy at a time: a second one waits for the lock. The deploy helper
@@ -118,7 +119,7 @@ log "Deploying $HOLDEM_VERSION: $(git log -1 --format=%s "$commit")"
 # Best effort: the database may not be up yet (first deploy) or be restarting (step 3); the deploy
 # itself never depends on it. Step numbers and names match AdminDeploys.STEPS in the backend.
 STEP_NAMES=("" "Pull the new images" "Back up the database" "Update OpenBao, Postgres, Valkey and logs"
-  "Replace backend 1" "Replace backend 2" "Replace the website" "Reload HTTPS")
+  "Replace backend 1" "Replace backend 2" "Replace the website")
 DEPLOY_ID="${HOLDEM_DEPLOY_ID:-}"
 STEP=0
 FAILURE=""
@@ -173,7 +174,7 @@ step 1
 if ! docker compose pull --quiet backend frontend backup; then
   fail "No released images for $HOLDEM_VERSION. Only version tags are released: see the \"Release images\" workflow on GitHub (it may have failed or still be running)."
 fi
-docker compose pull --quiet openbao db valkey loki alloy victoriametrics postgres-exporter grafana caddy \
+docker compose pull --quiet openbao db valkey loki alloy victoriametrics postgres-exporter grafana \
   || log "Warning: could not pull the other images; using the ones already here."
 
 # ---- 3. Backup ------------------------------------------------------------------------------
@@ -195,11 +196,6 @@ step 5
 docker compose up -d --no-deps --wait backend-2 || fail "backend-2 didn't become healthy; backend runs the new version."
 step 6
 docker compose up -d --no-deps --wait frontend backup
-
-# ---- 6. HTTPS ------------------------------------------------------------------------------
-step 7
-docker compose up -d --no-deps --wait caddy
-docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --address unix//config/admin.sock
 
 log "Deployed $HOLDEM_VERSION."
 docker compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}'
