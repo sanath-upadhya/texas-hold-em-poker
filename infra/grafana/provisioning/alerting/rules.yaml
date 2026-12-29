@@ -707,11 +707,15 @@ groups:
     - refId: A
       datasourceUid: metrics
       relativeTimeRange:
-        from: 600
+        from: 86400
         to: 0
       model:
         refId: A
-        expr: min(predict_linear(node_filesystem_avail_bytes{mountpoint="/",job="host"}[6h], 3 * 86400))
+        # A day's window, not 6 hours, and only once the disk is over half full: an evening of
+        # deploys drops free space in steps, and a 6-hour fit extrapolates that step into a
+        # runaway writer (it fired at 34% full on 2026-12-28). No sample = not firing, which
+        # noDataState below treats as OK.
+        expr: (min(predict_linear(node_filesystem_avail_bytes{mountpoint="/",job="host"}[24h], 3 * 86400)) < 0) and (max(1 - node_filesystem_avail_bytes{mountpoint="/",job="host"} / node_filesystem_size_bytes{mountpoint="/",job="host"}) > 0.5)
         instant: true
         range: false
         intervalMs: 1000
@@ -736,7 +740,7 @@ groups:
     labels:
       severity: warning
     annotations:
-      summary: At the last 6 hours' rate the disk is full within 3 days.
+      summary: At the last day's rate the disk is full within 3 days, and it's already over half full.
       description: 'Something is writing a lot: logs, backups or the database.'
       runbook_url: https://github.com/sanath-upadhya/texas-hold-em-poker/blob/master/docs/alerts.md#disk-filling
     isPaused: false

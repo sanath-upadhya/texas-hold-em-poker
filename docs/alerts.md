@@ -163,10 +163,10 @@ A player's personal invite code brought `app.invites.code-pause-sign-ups` (20) s
 
 ### Disk filling
 
-The root disk is over 80% full (warning), over 90% (urgent), or will be full within 3 days at the last 6 hours' rate. Postgres stops when it's full.
+The root disk is over 80% full (warning), over 90% (urgent), or will be full within 3 days at the last day's rate and is already over half full. The day-long window and the half-full floor keep an evening of deploys, which drops free space in steps, from looking like something writing non-stop. Postgres stops when it's full.
 
-- `df -h /` and `sudo du -xh --max-depth=2 /var/lib/docker | sort -h | tail`.
-- Old images: `docker image prune -a` (removes images no container uses).
+- `df -h /`, then `docker system df` for images and build cache (usually the bulk of it; image layers live in the containerd store, so `du /var/lib/docker` doesn't show them). For the rest: `sudo du -xh --max-depth=2 /var/lib/containerd /var/lib/docker 2>/dev/null | sort -h | tail`.
+- Old images: `docker image prune -a` (removes images no container uses, including rollback versions and anything built on the server that can't be re-pulled, so check `docker images` first).
 - Logs are capped per container; metrics keep 30 days (about 1 GB); backups keep 3 locally.
 
 ### Memory low
