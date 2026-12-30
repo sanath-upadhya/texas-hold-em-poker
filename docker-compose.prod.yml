@@ -53,6 +53,10 @@
 #   HEALTHCHECKS_BACKUP_URL     Healthchecks.io ping URL called after every backup (optional)
 #   PROBE_CHURN_URL        Churn of Ages' public address, probed like the site (optional; e.g.
 #                          https://churn.sanathupadhya.com/). Empty: not probed
+#   PROBE_CRICKET_URL      Cricket Predictor's public address, the same way (optional; e.g.
+#                          https://cricket.sanathupadhya.com/). Empty: not probed
+#   PROBE_MIND_URL         Mind Palace's public address, the same way (optional; e.g.
+#                          https://mind.sanathupadhya.com/). Empty: not probed
 #
 # scripts/deploy.sh reads these from /etc/holdem/holdem.env (settings, not secrets).
 
@@ -149,3 +153,6 @@ services:
       PROBE_SITE_URL: ${PUBLIC_ORIGIN:-https://poker.sanathupadhya.com}/
       # Churn of Ages on the same server, e.g. https://churn.sanathupadhya.com/ (empty: not probed).
       PROBE_CHURN_URL: ${PROBE_CHURN_URL:-}
+      # Cricket Predictor and Mind Palace, for the status page's uptime bars (empty: not probed).
+      PROBE_CRICKET_URL: ${PROBE_CRICKET_URL:-}
+      PROBE_MIND_URL: ${PROBE_MIND_URL:-}
