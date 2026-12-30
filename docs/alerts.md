@@ -41,6 +41,8 @@ Step by step in [VPS setup, step 15](vps-setup.md#15-alerts-on-your-phone-and-ch
 
 For planned work, **Alerting › Silences › New silence** with a matcher such as `alertname = Disk filling` and an end time. Silences survive restarts.
 
+An app switched off on purpose with App controls (`sanathupadhya.com/controls/`, server-edge's `app-switch`) needs no silence: while Hold'em is off, [Site not answering](#site-not-answering), [Both backends down](#both-backends-down) and [One backend down](#one-backend-down) stay quiet, and while Churn of Ages is off, [Churn of Ages not answering](#churn-of-ages-not-answering) does. They read `app_switched_off{app="poker"}` and `{app="churn"}`, which App controls writes to `/var/lib/app-switch/metrics/app_switch.prom` and Alloy reads with its textfile collector. Postgres, Valkey, backups and monitoring keep running and keep their alerts. UptimeRobot's check from outside ([Site down from outside](#site-down-from-outside)) can't see this: pause that monitor in UptimeRobot while Hold'em is off.
+
 ## Site and services
 
 ### Site down from outside
@@ -52,7 +54,7 @@ From UptimeRobot: `/health` failed from outside. Either no backend can serve (se
 
 ### Site not answering
 
-The server's own probe of the public address (`PUBLIC_ORIGIN`) has failed for 3 minutes. Players probably can't load the site.
+The server's own probe of the public address (`PUBLIC_ORIGIN`) has failed for 3 minutes. Players probably can't load the site. (Not while Hold'em is switched off with App controls: see [Silencing an alert](#silencing-an-alert).)
 
 - `docker compose ps` on the server: is `frontend` running and healthy? And Caddy, which has its own repo: `cd /opt/server-edge && docker compose ps`.
 - `docker compose logs --tail 50 frontend`, and `cd /opt/server-edge && docker compose logs --tail 50 caddy`.

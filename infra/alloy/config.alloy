@@ -152,6 +152,14 @@ prometheus.exporter.unix "host" {
                         "hwmon", "thermal_zone", "powersupplyclass", "rapl", "netclass", "softnet",
                         "timex", "entropy", "conntrack"]
 
+  // App controls (server-edge's app-switch) writes app_switched_off{app="..."} here, 1 while an
+  // app is switched off on purpose; the alerts for the site, the backends and Churn of Ages add
+  // it so they stay quiet then. A missing folder (local runs, a server without App controls)
+  // only gives node_textfile_scrape_error 1, and every app counts as on.
+  textfile {
+    directory = "/host/root/var/lib/app-switch/metrics"
+  }
+
   filesystem {
     // Docker's own mounts would show up once per container.
     mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+)($|/)"

@@ -20,7 +20,9 @@ groups:
         to: 0
       model:
         refId: A
-        expr: (max(probe_success{job="probe",probe="site"})) or vector(0)
+        # Plus 1 while Hold'em is switched off on purpose with App controls (server-edge's app-switch,
+        # app_switched_off from its file, read by Alloy's textfile collector), so it stays quiet then.
+        expr: ((max(probe_success{job="probe",probe="site"})) or vector(0)) + ((max(app_switched_off{app="poker"})) or vector(0))
         instant: true
         range: false
         intervalMs: 1000
@@ -61,7 +63,8 @@ groups:
       model:
         refId: A
         # No "or vector(0)": with PROBE_CHURN_URL unset there is no probe and no data, which is OK.
-        expr: max(probe_success{job="probe",probe="churn"})
+        # Plus 1 while Churn of Ages is switched off on purpose with App controls (as for the site).
+        expr: max(probe_success{job="probe",probe="churn"}) + ((max(app_switched_off{app="churn"})) or vector(0))
         instant: true
         range: false
         intervalMs: 1000
@@ -101,7 +104,8 @@ groups:
         to: 0
       model:
         refId: A
-        expr: (sum(up{job="backend"})) or vector(0)
+        # Plus 1 while Hold'em is switched off on purpose with App controls (as for the site).
+        expr: ((sum(up{job="backend"})) or vector(0)) + ((max(app_switched_off{app="poker"})) or vector(0))
         instant: true
         range: false
         intervalMs: 1000
@@ -141,7 +145,8 @@ groups:
         to: 0
       model:
         refId: A
-        expr: up{job="backend"}
+        # Plus 1 while Hold'em is switched off on purpose with App controls (as for the site).
+        expr: up{job="backend"} + on() group_left() ((max(app_switched_off{app="poker"})) or vector(0))
         instant: true
         range: false
         intervalMs: 1000
