@@ -272,6 +272,9 @@ services:
       PROBE_SITE_URL: http://frontend:8080/
       # Churn of Ages' public address, production only (docker-compose.prod.yml). Empty: no probe.
       PROBE_CHURN_URL: ""
+      # Cricket Predictor and Mind Palace, production only too. Empty: no probe.
+      PROBE_CRICKET_URL: ""
+      PROBE_MIND_URL: ""
     volumes:
       - ./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

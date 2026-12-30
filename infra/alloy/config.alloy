@@ -271,6 +271,19 @@ prometheus.exporter.blackbox "probes" {
     address = coalesce(sys.env("PROBE_CHURN_URL"), "off")
     module  = "http_2xx"
   }
+  // Cricket Predictor and Mind Palace, the other apps on this server (PROBE_CRICKET_URL and
+  // PROBE_MIND_URL, production only), the same way. These feed the status page's 90-day bars
+  // (server-edge's scripts/uptime-history.sh); no alert reads them yet.
+  target {
+    name    = "cricket"
+    address = coalesce(sys.env("PROBE_CRICKET_URL"), "off")
+    module  = "http_2xx"
+  }
+  target {
+    name    = "mind"
+    address = coalesce(sys.env("PROBE_MIND_URL"), "off")
+    module  = "http_2xx"
+  }
 }
 
 discovery.relabel "probes" {
