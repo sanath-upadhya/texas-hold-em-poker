@@ -176,7 +176,7 @@ The root disk is over 80% full (warning), over 90% (urgent), or will be full wit
 Under 10% of the server's memory is free for 10 minutes, or over 25% of swap is in use.
 
 - **Server and containers** › Memory used shows which container grew.
-- Every container has a memory limit, so the usual fix is restarting the one that grew: `docker compose up -d --force-recreate --no-deps <service>`.
+- Every container has a memory limit, so the usual fix is restarting the one that grew: `docker compose up -d --force-recreate --no-deps <service>`. On the server, load the production settings first (`export COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`, `/etc/holdem/holdem.env` and `HOLDEM_VERSION`; [Operations › Production settings](operations.md#production-settings)): a bare recreate gives the container the local settings instead — for Grafana that means Mailpit SMTP, the default local alert address and a muted heartbeat, while Grafana itself still looks healthy. Grafana's entrypoint refuses that downgrade once production alerting has run (it leaves a marker in the `grafana-data` volume), so a Grafana that exits with that message was recreated the bare way; recreate it again with the settings loaded.
 
 ### Container near its memory limit
 
@@ -251,3 +251,4 @@ From Healthchecks.io: Grafana's heartbeat stopped. The server is down, Docker or
 
 - Can you SSH in? If not, check the server in netcup's SCP (and reboot it there if needed, then unseal OpenBao: [OpenBao sealed](#openbao-sealed)).
 - `docker compose ps`, then `docker compose logs --tail 50 grafana victoriametrics`.
+- If Grafana is up and healthy but the pings don't resume, it may have been recreated without the production settings, which mutes the heartbeat and points alert email at the local Mailpit (`lookup mailpit: no such host` in its log). Recreate it with both compose files and `/etc/holdem/holdem.env` loaded ([Operations › Production settings](operations.md#production-settings)); the pings and the Healthchecks.io recovery mail follow within a minute or two.
