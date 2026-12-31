@@ -59,6 +59,42 @@ else
   log "no HEALTHCHECKS_HEARTBEAT_URL; the heartbeat alert is muted"
 fi
 
+# Refuse to silently downgrade a production Grafana to the local settings. Recreating the
+# container on the server without docker-compose.prod.yml and /etc/holdem/holdem.env (a bare
+# `docker compose up -d --force-recreate grafana`) gives it Mailpit SMTP, the default local
+# ALERT_EMAIL and no heartbeat URL: alert email then fails on the missing mailpit host and the
+# heartbeat is muted, while Grafana itself looks healthy (Dec 2026). Production settings leave
+# a marker in the data volume; a later start with only local settings stops instead, loudly.
+# Local development never writes the marker, so it is unaffected. To retire a production
+# Grafana on purpose, delete the marker file named in the error.
+PROD_MARKER=/var/lib/grafana/.holdem-prod-alerting
+case "${GF_SMTP_HOST:-}" in
+  mailpit|mailpit:*) LOCAL_SMTP=1 ;;
+  *) LOCAL_SMTP=0 ;;
+esac
+if [ "$LOCAL_SMTP" = 1 ] && { [ -n "$HEARTBEAT_URL" ] || [ -n "${TELEGRAM_CHAT_ID:-}" ] || [ "$ALERT_EMAIL" != "alerts@holdem.local" ]; }; then
+  echo "grafana-start: production alert settings are set (heartbeat/Telegram/ALERT_EMAIL) but" >&2
+  echo "grafana-start: GF_SMTP_HOST is '${GF_SMTP_HOST:-}', the local Mailpit. On the server," >&2
+  echo "grafana-start: recreate Grafana with both compose files and /etc/holdem/holdem.env" >&2
+  echo "grafana-start: loaded (docs/operations.md, Production settings), not a bare compose up." >&2
+  exit 1
+fi
+if [ "$LOCAL_SMTP" = 0 ] || [ -n "$HEARTBEAT_URL" ]; then
+  # Production alerting: remember it in the data volume (best effort; a read-only volume
+  # only loses the guard below, never alerting itself).
+  printf 'production alerting configured; see grafana-start.sh\n' > "$PROD_MARKER" 2>/dev/null \
+    || log "warning: could not write $PROD_MARKER; the local-settings guard is off"
+elif [ -e "$PROD_MARKER" ]; then
+  echo "grafana-start: this Grafana data volume was configured for production alerting, but" >&2
+  echo "grafana-start: it is starting with the local settings (Mailpit SMTP, no heartbeat URL)." >&2
+  echo "grafana-start: That usually means it was recreated on the server without" >&2
+  echo "grafana-start: docker-compose.prod.yml and /etc/holdem/holdem.env. Recreate it with" >&2
+  echo "grafana-start: both compose files and that env loaded (docs/operations.md, Production" >&2
+  echo "grafana-start: settings). If local settings are intended, delete $PROD_MARKER" >&2
+  echo "grafana-start: from the grafana-data volume and start again." >&2
+  exit 1
+fi
+
 # Quiet hours: HH:MM-HH:MM, past midnight allowed (23:00-07:00 = 23:00-24:00 and 00:00-07:00).
 QUIET="${ALERT_QUIET_HOURS-23:00-07:00}"
 TZ_NAME="${ALERT_TIMEZONE:-America/New_York}"
