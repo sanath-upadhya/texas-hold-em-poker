@@ -356,7 +356,10 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          # Fresh Grafana already used about 400 MB in production (Dec 2026), and about
+          # 463 MB after two days: 512 MB left too little headroom and tripped the
+          # near-memory-limit alert. 768 MB puts that use at roughly 52-60%.
+          memory: 768m
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana/admin-password
