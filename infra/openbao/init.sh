@@ -7,6 +7,10 @@
 #   Every run:  unseal OpenBao, log in with the limited "holdem-init" AppRole, (re)write the
 #               backend credential and the Postgres and Grafana password files
 #
+# OPENBAO_EXTERNAL=true (docker-compose.openbao-external.yml): OpenBao is server-edge's. This
+# script then never initialises it, and unseals it only with a key still in /bootstrap; otherwise it
+# waits up to 90s for server-edge to unseal it.
+#
 # Volumes (never inside the repository):
 #   /bootstrap            unseal key + holdem-init login       (only this container mounts it;
 #                         in production a root-only host folder, see docker-compose.prod.yml)
@@ -56,6 +60,13 @@ done
 chmod 700 "$BOOTSTRAP"
 
 if bao status 2>/dev/null | grep -Eq '^Initialized[[:space:]]+false'; then
+  if [ "${OPENBAO_EXTERNAL:-}" = true ]; then
+    # docker-compose.openbao-external.yml: the shared OpenBao in server-edge. An empty one means
+    # its data volume is missing; a new OpenBao from here would have none of the app's secrets.
+    echo "ERROR: the shared OpenBao at $BAO_ADDR isn't initialised. It's set up in server-edge," >&2
+    echo "never from here: check its data volume (docs/operations.md, OpenBao in server-edge)." >&2
+    exit 1
+  fi
   echo "Initialising OpenBao (first run) ..."
   bao operator init -key-shares=1 -key-threshold=1 > /tmp/init.out
   awk '/^Unseal Key 1:/ {print $NF}' /tmp/init.out > "$BOOTSTRAP/unseal-key"
@@ -64,15 +75,37 @@ if bao status 2>/dev/null | grep -Eq '^Initialized[[:space:]]+false'; then
   rm -f /tmp/init.out
 fi
 
-if [ ! -s "$BOOTSTRAP/unseal-key" ]; then
-  echo "ERROR: OpenBao is initialised but $BOOTSTRAP/unseal-key is missing." >&2
-  echo "Put the unseal key there (see docs/operations.md, OpenBao keys)." >&2
-  exit 1
-fi
+sealed() { bao status 2>/dev/null | grep -Eq '^Sealed[[:space:]]+true'; }
 
-if bao status 2>/dev/null | grep -Eq '^Sealed[[:space:]]+true'; then
-  echo "Unsealing ..."
-  bao operator unseal "$(cat "$BOOTSTRAP/unseal-key")" >/dev/null
+if [ "${OPENBAO_EXTERNAL:-}" = true ]; then
+  # The shared OpenBao is unsealed by server-edge (openbao-unseal.timer, every minute). Use the
+  # unseal key here only if it's still in this folder; otherwise wait for server-edge.
+  if sealed && [ -s "$BOOTSTRAP/unseal-key" ]; then
+    echo "Unsealing ..."
+    bao operator unseal "$(cat "$BOOTSTRAP/unseal-key")" >/dev/null
+  fi
+  attempts=0
+  while sealed; do
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge 90 ]; then
+      echo "ERROR: the shared OpenBao is still sealed after 90s. Check server-edge's" >&2
+      echo "openbao-unseal timer: journalctl -u openbao-unseal -n 20" >&2
+      exit 1
+    fi
+    [ "$attempts" -eq 1 ] && echo "Waiting for server-edge to unseal OpenBao ..."
+    sleep 1
+  done
+else
+  if [ ! -s "$BOOTSTRAP/unseal-key" ]; then
+    echo "ERROR: OpenBao is initialised but $BOOTSTRAP/unseal-key is missing." >&2
+    echo "Put the unseal key there (see docs/operations.md, OpenBao keys)." >&2
+    exit 1
+  fi
+
+  if sealed; then
+    echo "Unsealing ..."
+    bao operator unseal "$(cat "$BOOTSTRAP/unseal-key")" >/dev/null
+  fi
 fi
 
 if [ -s "$BOOTSTRAP/root-token" ]; then

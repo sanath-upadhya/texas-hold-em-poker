@@ -1,0 +1,55 @@
+# OpenBao run by server-edge instead of this project (production, optional third file):
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.openbao-external.yml
+#
+# set in /etc/holdem/holdem.env. scripts/deploy.sh, scripts/deploy-helper.sh and the `holdem`
+# shortcut (docs/vps-setup.md) all take COMPOSE_FILE from there. Without that line nothing here
+# applies and OpenBao runs inside this project as before.
+#
+# With it:
+# - This project's `openbao` service never starts (profile `local-openbao`). OpenBao runs in the
+#   Compose project `openbao` of sanath-upadhya/server-edge (/opt/server-edge/openbao/), which
+#   also unseals it at boot. Same data (the volume holdem_openbao-data), same secrets, policies
+#   and logins, so nothing here is set up again.
+# - openbao-init, both backends and Alloy also join the Docker network `openbao` (created once by
+#   hand: `docker network create openbao`), where that OpenBao answers as `openbao`, so BAO_ADDR,
+#   VAULT_URI and the OpenBao probe keep their address http://openbao:8200.
+# - openbao-init only logs in as holdem-init and writes its files. It never initialises the
+#   shared OpenBao, and unseals it only if the unseal key is still in OPENBAO_KEYS_DIR
+#   (infra/openbao/init.sh, OPENBAO_EXTERNAL).
+# - The data volume is external here, so `docker compose down -v` in this project can't delete
+#   it. It's server-edge's now.
+#
+# The switch, with a check and a way back: docs/operations.md, "OpenBao in server-edge".
+
+services:
+  openbao:
+    profiles: ["local-openbao"]
+
+  openbao-init:
+    environment:
+      OPENBAO_EXTERNAL: "true"
+    networks: [default, openbao]
+    depends_on: !override
+      # Started first so the shipper sees every other container from its first line.
+      - alloy
+
+  backend:
+    networks: [default, openbao]
+
+  backend-2:
+    networks: [default, openbao]
+
+  # The OpenBao probe (job "probe", probe="openbao").
+  alloy:
+    networks: [default, openbao]
+
+networks:
+  openbao:
+    external: true
+    name: openbao
+
+volumes:
+  openbao-data:
+    external: true
+    name: holdem_openbao-data
