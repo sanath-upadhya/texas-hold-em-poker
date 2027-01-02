@@ -22,7 +22,8 @@
 #   2. Pull its images. A version without images stops here: its "Release images" run failed or
 #      hasn't finished.
 #   3. Back up the database (before any migration runs), if the backup service is running.
-#   4. Start or update OpenBao, Postgres, Valkey and the log and metrics services.
+#   4. Start or update OpenBao, Postgres, Valkey and the log and metrics services (OpenBao only if it
+#      runs here: with docker-compose.openbao-external.yml in COMPOSE_FILE it's server-edge's).
 #   5. Replace backend, wait until it's healthy, then backend-2, then the frontend. A stopping
 #      backend lets running hands finish and hands its tables to the other one, and nginx sends
 #      requests to whichever is up, so players stay connected.
@@ -174,7 +175,15 @@ step 1
 if ! docker compose pull --quiet backend frontend backup; then
   fail "No released images for $HOLDEM_VERSION. Only version tags are released: see the \"Release images\" workflow on GitHub (it may have failed or still be running)."
 fi
-docker compose pull --quiet openbao db valkey loki alloy victoriametrics postgres-exporter grafana \
+# The services besides the app. Only those this project runs: with
+# docker-compose.openbao-external.yml, OpenBao is server-edge's, and naming it here would start this
+# project's copy anyway.
+ACTIVE=" $(docker compose config --services | tr '\n' ' ') "
+INFRA=()
+for svc in openbao db valkey loki alloy victoriametrics postgres-exporter grafana; do
+  case "$ACTIVE" in *" $svc "*) INFRA+=("$svc") ;; esac
+done
+docker compose pull --quiet "${INFRA[@]}" \
   || log "Warning: could not pull the other images; using the ones already here."
 
 # ---- 3. Backup ------------------------------------------------------------------------------
@@ -187,7 +196,7 @@ fi
 
 # ---- 4. Everything but the app --------------------------------------------------------------
 step 3
-docker compose up -d --wait openbao db valkey loki alloy victoriametrics postgres-exporter grafana
+docker compose up -d --wait "${INFRA[@]}"
 
 # ---- 5. The app, one server at a time -------------------------------------------------------
 step 4

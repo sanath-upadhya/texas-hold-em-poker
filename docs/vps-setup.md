@@ -245,7 +245,8 @@ Paste it with nano, not with `echo`, so it doesn't end up in the shell's history
 holdem() {
   cd /opt/holdem || return
   set -a; . /etc/holdem/holdem.env; set +a
-  export COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+  # From holdem.env if it sets one (docs/operations.md, "OpenBao in server-edge")
+  export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml:docker-compose.prod.yml}"
   # The running release's tag (v1.4.0), or sha-<commit> for a build from before tags
   HOLDEM_VERSION=$(git tag --points-at HEAD -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
   export HOLDEM_VERSION="${HOLDEM_VERSION:-sha-$(git rev-parse --short=7 HEAD)}"

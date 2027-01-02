@@ -180,7 +180,7 @@ Registration and password reset codes go out through [Brevo](https://www.brevo.c
 
 `SmtpStartTlsTest` sends through Mailpit set up to require STARTTLS and a login, and checks that a server without STARTTLS is refused.
 
-After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run `./scripts/deploy.sh` with the running commit (`git rev-parse --short HEAD`) once.
+After the server reboots, Docker restarts the services, but OpenBao comes back sealed and the backends can't start until `openbao-init` unseals it: run `./scripts/deploy.sh` with the running commit (`git rev-parse --short HEAD`) once. With OpenBao in server-edge ([OpenBao in server-edge](#openbao-in-server-edge)), its `openbao-unseal` timer unseals it by itself instead.
 
 ### OpenBao keys
 
@@ -191,7 +191,30 @@ What's in the keys folder (`openbao-bootstrap` volume locally, `/etc/holdem/open
 - **Keep an offline copy of `unseal-key`** (a password manager). Without it a sealed OpenBao can't be opened; with it, anyone who also has OpenBao's data can read every secret. That is still the main gap: the key is on the same machine, only out of Docker's volumes and readable by root alone. Auto-unseal from a cloud KMS would remove it.
 - To look at the secrets (OpenBao UI at `:8200` over an SSH tunnel, method Token, or the `bao` CLI): `sudo ./scripts/openbao-token.sh` prints a `holdem-init` token valid for 10 minutes.
 - If the keys folder is lost but OpenBao's data isn't, put `unseal-key` back from the offline copy. If the `init-*` files are lost too, the simplest way back is a fresh OpenBao: stop the stack, delete the `openbao-data` volume and the keys folder, and start again. New secrets are generated: the database password changes (set the new one in Postgres with `ALTER USER holdem PASSWORD '...'` from `docker compose exec db psql -U holdem`, reading it with `openbao-token.sh` and `bao kv get secret/holdem`), and everyone signs in again because the token signing key changed.
-- Changing what `holdem-init` or the backend may do (a new policy rule, a new AppRole) needs a root token, which isn't kept, and OpenBao 2.5+ won't mint one from the unseal key alone. Do it with a fresh OpenBao, as above: the first start writes the policies from `infra/openbao/policies/`.
+- Changing what `holdem-init` or the backend may do (a new policy rule, a new AppRole) needs a root token, which isn't kept. OpenBao 2.5.3+ refuses to mint one from the unseal key unless the listener sets `disable_unauthed_generate_root_endpoints = false`, and from 2.6 the `bao operator generate-root` command only uses the signed-in endpoint, so call `/v1/sys/generate-root/attempt` and `/update` with curl and decode the token yourself. Turn the setting off again and revoke the token when done. Or start a fresh OpenBao, as above: the first start writes the policies from `infra/openbao/policies/`.
+
+### OpenBao in server-edge
+
+OpenBao can run in `sanath-upadhya/server-edge` (`/opt/server-edge/openbao/`, its own Compose project `openbao`) instead of inside this project, so other apps can keep their secrets in it and a Hold'em deploy never restarts it. It's the same OpenBao: the same data volume (`holdem_openbao-data`), secrets, policies and logins, so nothing is set up again. server-edge unseals it at boot and whenever it comes back sealed (`openbao-unseal.timer`, every minute), and takes a nightly snapshot.
+
+This project switches over with one line in `/etc/holdem/holdem.env`:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.openbao-external.yml
+```
+
+`docker-compose.openbao-external.yml` then keeps this project's `openbao` service from starting, puts `openbao-init`, both backends and Alloy on the Docker network `openbao` (where server-edge's OpenBao answers as `openbao`, so every address stays `http://openbao:8200`), and makes the data volume external here. `openbao-init` then never initialises OpenBao and unseals it only if `unseal-key` is still in the keys folder; otherwise it waits up to 90 seconds for server-edge. `scripts/deploy.sh` leaves OpenBao out of its pull and `up`. The `holdem` shortcut has to read `COMPOSE_FILE` from the file too ([VPS setup](vps-setup.md), step 8).
+
+The switch, in order (server-edge's README, "OpenBao", has the same steps with the commands on its side):
+
+1. Release a version with this file and deploy nothing yet. Merge and pull the server-edge change (its deploy-on-merge starts nothing for OpenBao).
+2. On the server: `docker network create openbao`, and copy the unseal key: `install -m 600 /etc/holdem/openbao/unseal-key /etc/server-edge/openbao/unseal-key`.
+3. Stop this project's OpenBao: `holdem`, then `docker compose stop openbao` and `docker compose rm -f openbao`. The backends keep running on the secrets they've loaded; until step 6 a backend that restarts can't start.
+4. In `/opt/server-edge`, start the shared OpenBao and its unseal timer (server-edge's README), and check `curl -s http://127.0.0.1:8200/v1/sys/health` says `"sealed":false`.
+5. Add the `COMPOSE_FILE` line above to `/etc/holdem/holdem.env` and update the `holdem` shortcut.
+6. Deploy the release from step 1 (`./scripts/deploy.sh vX.Y.Z` or Admin › Deploy). Then check `sudo ./scripts/openbao-token.sh` prints a token, a sign-in works, and Grafana's `probe="openbao"` is green.
+
+Never run both OpenBaos at once: they share one data volume. To go back: stop server-edge's (`docker compose -p openbao -f openbao/docker-compose.yml down` in `/opt/server-edge`, never `-v`, and disable its `openbao-unseal.timer`), remove the `COMPOSE_FILE` line, and deploy again; this project's OpenBao starts on the same data.
 
 ## Other apps on this server
 
