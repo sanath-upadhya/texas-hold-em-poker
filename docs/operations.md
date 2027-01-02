@@ -216,6 +216,30 @@ The switch, in order (server-edge's README, "OpenBao", has the same steps with t
 
 Never run both OpenBaos at once: they share one data volume. To go back: stop server-edge's (`docker compose -p openbao -f openbao/docker-compose.yml down` in `/opt/server-edge`, never `-v`, and disable its `openbao-unseal.timer`), remove the `COMPOSE_FILE` line, and deploy again; this project's OpenBao starts on the same data.
 
+### Monitoring in server-edge
+
+Logs, metrics and alerts can run in `sanath-upadhya/server-edge` (`/opt/server-edge/monitoring/`,
+its own Compose project `monitoring`, its README's "Monitoring") instead of in this project, so
+every app on the server shares one Loki, VictoriaMetrics, Alloy and Grafana. It's the same data:
+server-edge uses this project's four volumes (`holdem_loki-data`, `holdem_metrics-data`,
+`holdem_grafana-data`, `holdem_alloy-data`), with the same dashboards and alert rules.
+
+This project switches over by adding `docker-compose.monitoring-external.yml` to the end of the
+`COMPOSE_FILE` line in `/etc/holdem/holdem.env` (after the OpenBao file). Its `loki`, `alloy`,
+`victoriametrics` and `grafana` then never start here; `backend`, `backend-2`, `valkey` and
+`postgres-exporter` join the Docker network `monitoring` as `holdem-backend`, `holdem-backend-2`,
+`holdem-valkey` and `holdem-postgres-exporter`, where server-edge's Alloy scrapes them; and
+`scripts/deploy.sh` no longer needs `ALERT_EMAIL` (the alert settings are in server-edge's
+`/etc/server-edge/monitoring.env`). Local development and CI keep this project's own copy.
+
+The switch, in order, is in server-edge's README ("Monitoring", "Moving it here, once"): create
+the network and the settings file, add the file to `COMPOSE_FILE`, deploy a release that has it,
+stop this project's monitoring (`docker compose --profile local-monitoring stop grafana alloy loki
+victoriametrics`, then `rm -f` the same), and start server-edge's. Never run both at once: they
+share the volumes and port 3001. To go back: stop server-edge's (`docker compose -p monitoring -f
+monitoring/docker-compose.yml down` in `/opt/server-edge`, never `-v`), remove the file from
+`COMPOSE_FILE` and deploy again.
+
 ## Other apps on this server
 
 The server also runs **Churn of Ages** (repo `sanath-upadhya/churn-of-ages`, setup in its `docs/hosting.md`): its own Compose project `churn` in `/opt/churn`, with its own MongoDB, PostgreSQL, backups and deploys, at `https://churn.sanathupadhya.com`. What it shares with Hold'em:
