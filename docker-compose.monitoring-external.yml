@@ -1,0 +1,58 @@
+# Optional production file: logs, metrics and alerts come from server-edge's monitoring stack
+# (sanath-upadhya/server-edge, monitoring/, its README "Monitoring") instead of this project's own
+# Loki, Alloy, VictoriaMetrics and Grafana. Used by adding it to COMPOSE_FILE in
+# /etc/holdem/holdem.env, after docker-compose.openbao-external.yml:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.openbao-external.yml:docker-compose.monitoring-external.yml
+#
+# Without it nothing changes. With it:
+#   - loki, alloy, victoriametrics and grafana get the profile local-monitoring, so they never
+#     start here (their data volumes are server-edge's now);
+#   - the services server-edge's Alloy scrapes join the Docker network `monitoring` (created once
+#     by hand) under names of their own: holdem-backend, holdem-backend-2, holdem-valkey and
+#     holdem-postgres-exporter;
+#   - openbao-init no longer waits for this project's Alloy.
+# Local development and CI keep using this project's own copy (docker-compose.yml).
+# docs/operations.md, "Monitoring in server-edge", has the switch and the way back.
+
+services:
+  loki:
+    profiles: ["local-monitoring"]
+  alloy:
+    profiles: ["local-monitoring"]
+  victoriametrics:
+    profiles: ["local-monitoring"]
+  grafana:
+    profiles: ["local-monitoring"]
+
+  openbao-init:
+    depends_on: !override
+      openbao:
+        condition: service_started
+        required: false
+
+  backend:
+    networks:
+      default: {}
+      monitoring:
+        aliases: [holdem-backend]
+  backend-2:
+    networks:
+      default: {}
+      monitoring:
+        aliases: [holdem-backend-2]
+  valkey:
+    networks:
+      default: {}
+      monitoring:
+        aliases: [holdem-valkey]
+  postgres-exporter:
+    networks:
+      default: {}
+      monitoring:
+        aliases: [holdem-postgres-exporter]
+
+networks:
+  monitoring:
+    external: true
+    name: monitoring

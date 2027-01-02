@@ -173,8 +173,16 @@ jobs:
           # With OpenBao in server-edge: valid, and this project's openbao doesn't start.
           MAIL_HOST=smtp.example.com BACKUP_AGE_RECIPIENT=age1example BACKUP_REMOTE=storagebox:holdem HOLDEM_VERSION=sha-0000000 \
             docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.openbao-external.yml config --services > services.txt
-          ! grep -qx openbao services.txt
+          # (An `if`, not `! grep`: bash's -e ignores a negated command, so `! grep` can't fail a step.)
+          if grep -qx openbao services.txt; then echo "::error::openbao would start"; exit 1; fi
           grep -qx openbao-init services.txt
+          # With monitoring in server-edge too: valid, and this project's monitoring doesn't start.
+          MAIL_HOST=smtp.example.com BACKUP_AGE_RECIPIENT=age1example BACKUP_REMOTE=storagebox:holdem HOLDEM_VERSION=sha-0000000 \
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.openbao-external.yml -f docker-compose.monitoring-external.yml config --services > services.txt
+          for svc in openbao loki alloy victoriametrics grafana; do
+            if grep -qx "$svc" services.txt; then echo "::error::$svc would start"; exit 1; fi
+          done
+          grep -qx postgres-exporter services.txt
 
       - name: Build and start the stack
         run: docker compose up --build -d --wait --wait-timeout 300

@@ -169,16 +169,20 @@ SQL
 trap finished EXIT
 
 # ---- 2. Images ------------------------------------------------------------------------------
+# The services this project runs: with docker-compose.openbao-external.yml or
+# docker-compose.monitoring-external.yml, OpenBao or the monitoring services are server-edge's.
+ACTIVE=" $(docker compose config --services | tr '\n' ' ') "
 # Grafana needs somewhere to send alerts, or it won't start (infra/grafana/start/grafana-start.sh).
-[ -n "${ALERT_EMAIL:-}" ] || fail "Set ALERT_EMAIL in $ENV_FILE to the address alerts are emailed to (docs/alerts.md)."
+case "$ACTIVE" in
+  *" grafana "*)
+    [ -n "${ALERT_EMAIL:-}" ] || fail "Set ALERT_EMAIL in $ENV_FILE to the address alerts are emailed to (docs/alerts.md)." ;;
+esac
 step 1
 if ! docker compose pull --quiet backend frontend backup; then
   fail "No released images for $HOLDEM_VERSION. Only version tags are released: see the \"Release images\" workflow on GitHub (it may have failed or still be running)."
 fi
-# The services besides the app. Only those this project runs: with
-# docker-compose.openbao-external.yml, OpenBao is server-edge's, and naming it here would start this
-# project's copy anyway.
-ACTIVE=" $(docker compose config --services | tr '\n' ' ') "
+# The services besides the app. Only those this project runs (ACTIVE, above): naming one that's
+# server-edge's here would start this project's copy anyway.
 INFRA=()
 for svc in openbao db valkey loki alloy victoriametrics postgres-exporter grafana; do
   case "$ACTIVE" in *" $svc "*) INFRA+=("$svc") ;; esac
